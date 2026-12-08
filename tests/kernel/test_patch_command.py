@@ -12,7 +12,9 @@ pre=r'''
 #include <string.h>
 #define CP32_IRAM_EXT
 #define CP32_MINIX_PATH_MAX 255
+#define CP32_FS_ALL_MODES 06777U
 #define CP32_SUPER_IO 4
+#define CP32_FILE_BUSY 13
 static char cp32_shell_cwd[]="/",output[512],path_seen[256],text_seen[65];
 static unsigned calls,offset_seen;static int result=5;
 static void cp32_shell_print(const char *p){strcat(output,p);}
@@ -66,11 +68,16 @@ static int cp32_minix_unlink(int (*read)(unsigned,char *,int),int (*write)(unsig
 '''
 pre += r'''
 static char dest_seen[256];
-static int cp32_shell_state,cp32_app_state;static char cp32_shell_previous[256];
-static int cp32_fproc_move(int *p,int *other,char *previous,int (*read)(unsigned,char *,int),int (*write)(unsigned,const char *,int),
+static int cp32_shell_state,cp32_app_state;static struct {char cwd[256],previous[256];} cp32_shell_paths;
+struct cp32_minix_stat {unsigned inode;};
+static int cp32_minix_stat(int (*read)(unsigned,char *,int),unsigned cap,const char *path,struct cp32_minix_stat *st)
+{(void)read;(void)cap;(void)path;st->inode=4;return 0;}
+static int cp32_fproc_dir_busy(unsigned ino,const int *active,const int *other)
+{assert(ino==4 && active==&cp32_shell_state && other==&cp32_app_state);return 0;}
+static int cp32_fproc_move(int *p,int *other,void *paths,int (*read)(unsigned,char *,int),int (*write)(unsigned,const char *,int),
  unsigned capacity,const char *oldpath,const char *newpath){
  assert(read==cp32_shell_disk_read && write==cp32_shell_disk_write && capacity==65536);
- assert(p==&cp32_shell_state && other==&cp32_app_state && previous==cp32_shell_previous);
+ assert(p==&cp32_shell_state && other==&cp32_app_state && paths==&cp32_shell_paths);
  calls++;strcpy(path_seen,oldpath);strcpy(dest_seen,newpath);return result;
 }
 '''

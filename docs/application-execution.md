@@ -1,6 +1,6 @@
 # Application execution — current contract
 
-Image 207 APP-SLICE uses service ABI 37. MM (`src/mm/process.c`) owns each live
+Image 222 SYS-REBOOT uses service ABI 37. MM (`src/mm/process.c`) owns each live
 process's image allocation and lifecycle; the kernel table carries its endpoint,
 PID/parent/group, registers, maps and accounting. FS owns stable descriptor and
 namespace records. PID1 is a kernel-linked INIT task that waits for adopted
@@ -24,21 +24,70 @@ through explicit IPC, preserving cache/descriptor serialization. Exec loads into
 an MM-owned temporary image; validation/load errors preserve the caller, and
 CLOEXEC files close only when successful staging is ready for commit.
 
-Wait/read continuations are persistent per-process MM state. Nonblocking TTY
-polls never retain application pointers; coalesced ticks retry reads without
-blocking other clients. Pending unmasked signals interrupt reads/waits with
-EINTR. Handlers use an MM-owned full register snapshot and a trusted trampoline;
-sigreturn restores the exact frame and mask. Caught signals defer during another
-handler; unmaskable SIGKILL still terminates. Exec resets caught handlers while
-preserving ignored dispositions, masks and pending signals. Credentials control
-PID/group signal delivery. Hardware exceptions retain the terminal-fault policy.
+The execv ABI supplies the default HOME, PATH and USER entries. Execve
+accepts up to eight caller-supplied environment strings using a total of 128
+bytes including terminators. A null or empty environment produces a null
+first envp entry. MM snapshots the arguments and environment before FS stages
+the replacement, so failure leaves the old image and descriptors intact.
 
-`hello --t` runs the current concurrent acceptance suite; see
-[hardware procedure](hardware/pending-tests.md). Host results and ELF validation
-are recorded in `plan.md`. Image 206 completed the suite request and entered the
-first fork on the Cardputer. Its trace sampled the child at the return from
-IPC. Image 207's first swap timing and both saved PCs can be checked on USB.
-[Image 206 hardware capture](hardware/excm-loops-v206-process-stall.log).
+MM keeps pending reads, waits, pause and sigsuspend requests with each
+process. A caught signal interrupts a blocked caller with EINTR. Sigsuspend
+installs its temporary mask and checks for pending signals under the same
+lock. MM saves the interrupted Xtensa registers and the mask to restore
+before entering a handler. Sigaction handlers use their configured mask and can receive nested
+signals. Legacy signal handlers can explicitly admit a nested signal through
+sigsuspend. Up to 16 saved contexts fit in the process metadata page.
+Exec clears caught handlers and preserves ignored dispositions, the signal mask
+and pending signals. Signal permission checks use the process's bound real
+and effective credentials. Applications can query both UID and GID pairs. MM updates both members of
+a pair on setuid or setgid. An effective UID of zero permits any 16-bit
+value. Other callers may only select their existing real UID or GID.
+
+FS evaluates `access(path, mode)` against the real user and group, checking
+search permission on the path components and the requested final permission.
+If permissions allow writing but the volume is read-only, FS returns EROFS.
+Ordinary file opens, directory reads, stat, chdir and exec use effective IDs.
+FS stages an executable from the inode it authorized, including execute-only
+files. Creation records the effective owner, group and masked mode before
+linking the inode into its parent directory. Namespace edits require write
+and search on the affected parent directories. The owner or root can change
+mode. A successful ownership change clears set-user-ID and set-group-ID.
+On successful exec, MM applies those bits using the authorized executable’s
+owner and group. Real IDs survive replacement. Ordinary exec retains the
+process’s effective IDs. There is no debugger attachment state in this port.
+
+FS holds a root and working directory by inode for each process. Chroot
+requires effective UID zero. Absolute paths start at the held root. A
+user-supplied `..` at that root stays there. Chroot preserves an already
+open descriptor and the existing working directory. When the working
+directory is outside the root, getcwd returns ENOENT. Fork inherits both
+directories and exec retains them.
+
+The process descriptor table holds slots 0 through 6. Opens and dup choose
+the lowest free slot. Dup2, close and descriptor flags also apply to stdin,
+stdout and stderr. Fork shares the underlying open description, and exec
+closes descriptor references marked CLOEXEC. The v37 runtime queries
+capabilities before choosing between descriptor I/O and the older callbacks.
+
+Applications may query console attributes with TCGETS and TIOCGWINSZ and
+apply attributes with immediate TCSETS. FS validates the local descriptor
+and relays the request to TTY. The physical display has 16 columns and
+12 rows on a 240 × 135 panel. A file redirected onto stdin remains a file.
+
+A normal reboot requires effective UID zero. The serialized FS request
+synchronizes the medium, reclaims unlinked inodes still held open and
+synchronizes any resulting changes before requesting a hardware reset.
+A failed synchronization returns an error to the caller.
+
+An application alarm counts 60 Hz ticks and delivers SIGALRM through MM.
+Replacement or cancellation returns the whole seconds left, rounded down.
+Fork starts a child without an alarm. Exec retains the deadline. The
+absolute brk and relative sbrk calls use the same per-process bounds and
+zero newly exposed heap bytes.
+
+Image 208 passed the process suite on the updater, normal firmware and a
+direct power-on boot. The operator confirmed five LCD progress dots and
+the input cursor. [Power-on hardware capture](hardware/usb-tty-v208-power-on.log).
 
 # Historical implementation notes
 

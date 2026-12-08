@@ -50,7 +50,7 @@ int main(int argc,char **argv)
   assert(!cp32_fd_close(fd));assert(allocated(ino)==!!linked);
  }
  /* Process close-on-exec and exit use exactly the same final-close lifetime. */
- reset();struct cp32_fproc p={.pid=1,.root_inode=1,.cwd="/"},child={0};
+ reset();struct cp32_fproc p={.pid=1,.root_inode=1,.cwd_inode=1},child={0};
  fd=open_new();p.fds[0]=fd+1;assert(!cp32_fproc_clone(&child,&p,2));
  assert(!cp32_fd_fstat(fd,&st));ino=st.inode;
  assert(!cp32_fproc_file(&p,rd,wr,sizeof(disk),CP32_APP_UNLINK,0,"/gone",6));

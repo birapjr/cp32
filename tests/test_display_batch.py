@@ -12,7 +12,7 @@ names=['display_cursor_hide','cardputer_display_cursor','cardputer_display_clear
        'cardputer_display_defer_newline','cardputer_display_write']
 bodies=[extract_function(ROOT/'src/kernel/display.c',n) for n in names]
 bodies.append(extract_function(ROOT/'src/kernel/tty.c','cp32_cardputer_key'))
-PRELUDE=r'''
+PRELUDE=f'#include "{ROOT}/src/kernel/display.h"\n'+r'''
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>

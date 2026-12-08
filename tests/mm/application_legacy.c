@@ -226,7 +226,7 @@ CP32_IRAM_EXT __attribute__((noinline)) static int application_replace(struct pr
   struct cp32_image image;
   const char *argv[9],*env[]={"HOME=/","PATH=/boot","USER=root"};
   uintptr_t p=(uintptr_t)request->m1_p1;
-  unsigned i,n=0,size,base;
+  unsigned i,n=0,base;
   const char *name,*scan;
   uint32_t sp;
   unsigned char *stage;
@@ -246,7 +246,8 @@ CP32_IRAM_EXT __attribute__((noinline)) static int application_replace(struct pr
     if(n==sizeof(copy.args))return -7;
     n++;
   }
-  fd=cp32_shell_exec_open(copy.path,&size);
+  struct cp32_exec_file file;
+  fd=cp32_shell_exec_open(copy.path,&file);
   if(fd<0)return fd;
   memset(&mm,0,sizeof(mm));mm.m_type=CP32_MM_ALLOCATE;mm.m1_i1=32768U>>CLICK_SHIFT;
   r=_sendrec(MM_PROC_NR,&mm);
@@ -254,7 +255,7 @@ CP32_IRAM_EXT __attribute__((noinline)) static int application_replace(struct pr
     cp32_shell_exec_close(fd);return -12;
   }
   base=(unsigned)mm.m1_i1;stage=(unsigned char *)(uintptr_t)(base<<CLICK_SHIFT);
-  r=cp32_image_load(cp32_shell_app_read,&fd,size,stage,stage+16384,&image);
+  r=cp32_image_load(cp32_shell_app_read,&fd,file.size,stage,stage+16384,&image);
   cp32_shell_exec_close(fd);
   if(r)r=r==-1 ? -8 : -5;
   if(!r) {

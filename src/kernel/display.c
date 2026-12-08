@@ -51,9 +51,9 @@
 #define CS 37u
 #define BIT(p) (1u << (p))
 static unsigned ready, x, y, spi_fault, spi_transactions, spi_timeouts;
-static char textbuf[12][16];
+static char textbuf[CARDPUTER_DISPLAY_ROWS][CARDPUTER_DISPLAY_COLS];
 /* Last character actually painted in each opaque 15x10 text cell. */
-static char painted[12][16];
+static char painted[CARDPUTER_DISPLAY_ROWS][CARDPUTER_DISPLAY_COLS];
 static unsigned display_batch, display_redraw_pending;
 static void out(unsigned p,int v){
   if (p < 32u) *(volatile uint32_t *)(v?GPIO_OUT_W1TS:GPIO_OUT_W1TC)=BIT(p);
@@ -146,7 +146,7 @@ void cardputer_display_init(void){
   cmd(0x13);cmd(0x29);
   cmd(0x3A);dat(0x55);cmd(0x36);dat(0x60);cmd(0x21);
   x=y=0;ready=1;
-  { unsigned row,col; for(row=0;row<12;row++) for(col=0;col<16;col++) textbuf[row][col]=' '; }
+  { unsigned row,col; for(row=0;row<CARDPUTER_DISPLAY_ROWS;row++) for(col=0;col<CARDPUTER_DISPLAY_COLS;col++) textbuf[row][col]=' '; }
 }
 static void glyph_scaled(char c);
 static unsigned cursor_visible,cursor_active,cursor_x,cursor_y,cursor_tick;
@@ -172,7 +172,7 @@ void cardputer_display_cursor(int active,unsigned ticks){
   cursor_active=cursor_visible=1;
   /* Pending wrap stays on the final cell, like a terminal's wrap latch.
    * Do not consume the newline or force a scroll just to paint a cursor. */
-  cursor_x=x<240 ? x:225;cursor_y=y;
+  cursor_x=x<CARDPUTER_DISPLAY_WIDTH ? x:225;cursor_y=y;
   win(cursor_x,cursor_y,cursor_x+14,cursor_y+9);out(DC,1);out(CS,0);
   for(row=0;row<10;row++)for(col=0;col<15;col++)
     px(col>=2 && col<12 ? 0xFFFF:0x0000);
@@ -182,12 +182,12 @@ void cardputer_display_clear(void){
   unsigned n,row,col;
   if(!ready||spi_fault)return;
   display_cursor_hide(1);
-  win(0,0,239,134);
+  win(0,0,CARDPUTER_DISPLAY_WIDTH-1,CARDPUTER_DISPLAY_HEIGHT-1);
   out(DC,1); out(CS,0);
-  for(n=0;n<240u*135u;n++) px(0x0000);
+  for(n=0;n<CARDPUTER_DISPLAY_WIDTH*CARDPUTER_DISPLAY_HEIGHT;n++) px(0x0000);
   out(CS,1);
   x=y=0;
-  for(row=0;row<12;row++) for(col=0;col<16;col++) textbuf[row][col]=painted[row][col]=' ';
+  for(row=0;row<CARDPUTER_DISPLAY_ROWS;row++) for(col=0;col<CARDPUTER_DISPLAY_COLS;col++) textbuf[row][col]=painted[row][col]=' ';
   display_redraw_pending=0;
 }
 static void glyph_scaled(char c);
@@ -204,7 +204,7 @@ void cardputer_display_end_batch(void){
   display_redraw_pending=0;
   if (!ready || spi_fault) return;
   saved_x=x; saved_y=y;
-  for(row=0;row<12;row++) for(col=0;col<16;col++) {
+  for(row=0;row<CARDPUTER_DISPLAY_ROWS;row++) for(col=0;col<CARDPUTER_DISPLAY_COLS;col++) {
     if(textbuf[row][col]==painted[row][col]) continue;
     x=col*15; y=row*11; glyph_scaled(textbuf[row][col]);
     painted[row][col]=textbuf[row][col];
@@ -257,9 +257,9 @@ static void cardputer_display_layout_char(char c){
   if(c=='\n'){
     x=0; y+=11;
     if(y<=123)return;
-    for(row=0;row<11;row++) for(col=0;col<16;col++)
+    for(row=0;row+1<CARDPUTER_DISPLAY_ROWS;row++) for(col=0;col<CARDPUTER_DISPLAY_COLS;col++)
       textbuf[row][col]=textbuf[row+1][col];
-    for(col=0;col<16;col++) textbuf[11][col]=' ';
+    for(col=0;col<CARDPUTER_DISPLAY_COLS;col++) textbuf[CARDPUTER_DISPLAY_ROWS-1][col]=' ';
     x=0; y=121;
     display_redraw_pending=1;
     return;
@@ -271,10 +271,10 @@ static void cardputer_display_layout_char(char c){
   }
   /* Delay wrap until the next printable character; newline after a full
    * line advances exactly once. Scrolling must update textbuf too. */
-  if(x>=240) cardputer_display_layout_char('\n');
+  if(x>=CARDPUTER_DISPLAY_WIDTH) cardputer_display_layout_char('\n');
   row=y/11; col=x/15;
-  if(row<12 && col<16) textbuf[row][col]=c;
-  if(row<12 && col<16) display_redraw_pending=1;
+  if(row<CARDPUTER_DISPLAY_ROWS && col<CARDPUTER_DISPLAY_COLS) textbuf[row][col]=c;
+  if(row<CARDPUTER_DISPLAY_ROWS && col<CARDPUTER_DISPLAY_COLS) display_redraw_pending=1;
   x+=15;
 }
 void cardputer_display_putc(char c){

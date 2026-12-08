@@ -1,17 +1,33 @@
 #ifndef CP32_APP_IO_H
 #define CP32_APP_IO_H
 #include "../hello/abi.h"
-/* Bootstrap standard streams: fd 0 reads console; 1/2 write console.
- * ABI v9 supplies readable/writable file descriptors 3..6. Errors set application-local cp32_errno. Return bytes transferred or -1; zero
- * count is a no-op for a valid stream. Read may return at most 64 bytes.
- * Writes collect short transfers and return progress if a later call fails. */
+/* Descriptor-capable ABI 37 kernels expose seven slots, including 0/1/2.
+ * On earlier kernels the runtime uses the original console callbacks.
+ * Reads and writes return bytes transferred or -1 with cp32_errno. */
 /* Positive MINIX error numbers; scoped names avoid kernel _SIGN macros.
  * Success/EOF does not clear the previous error. Single-threaded runtime. */
 /* Return0 with a complete snapshot, or -1 with cp32_errno. */
 int cp32_times(struct cp32_app_times *times);
+/* Set the absolute heap end. Returns 0 or -1 with cp32_errno. */
+int cp32_brk(void *address);
+#define CP32_F_OK 0
+#define CP32_X_OK 1
+#define CP32_W_OK 2
+#define CP32_R_OK 4
+int cp32_access(const char *path,int mode);
+int cp32_reboot(int mode);
+int cp32_ioctl(int fd,unsigned request,void *record);
+int cp32_getuid(void);
+int cp32_geteuid(void);
+int cp32_getgid(void);
+int cp32_getegid(void);
+int cp32_setuid(int id);
+int cp32_setgid(int id);
 int cp32_getpgrp(void);
 int cp32_setsid(void);
 int cp32_yield(void);
+int cp32_pause(void);
+unsigned cp32_alarm(unsigned seconds);
 /* Positive PID, 0 caller group, -1 all applications, -pgrp.
  * Delivery is asynchronous at safe user returns; kernel services excluded. */
 int cp32_kill(int pid,int signal);
@@ -23,11 +39,13 @@ int cp32_sigdelset(cp32_sigset_t *set, int signo);
 int cp32_sigismember(const cp32_sigset_t *set, int signo);
 int cp32_sigprocmask(int how,const unsigned *set,unsigned *old);
 int cp32_sigpending(unsigned *set);
+int cp32_sigsuspend(const cp32_sigset_t *mask);
 /* Returns previous disposition/address, or -1; signals1..15.
  * SIGKILL cannot change disposition. */
 int cp32_signal(int signal,unsigned disposition);
+/* Either record may be null. A shared old/new record is supported. */
+int cp32_sigaction(int signo,const struct cp32_sigaction *action,struct cp32_sigaction *previous);
 /* v37: return previous disposition/address, or -1 with errno. */
-typedef void (*cp32_sighandler_t)(int);
 int cp32_signal_handler(int signal,cp32_sighandler_t handler);
 int cp32_fork(void);
 int cp32_wait(int *status);
@@ -49,6 +67,7 @@ int cp32_waitpid(int pid,int *status,unsigned options);
 int cp32_rename_noreplace(const char *source,const char *destination);
 int cp32_link(const char *source,const char *destination);
 /* chmod accepts rwx bits 0000..0777; umask does not apply. */
+int cp32_chown(const char *path,unsigned owner,unsigned group);
 int cp32_chmod(const char *path,unsigned mode);
 int cp32_mkdir(const char *path,unsigned mode);
 /* Explicit offsets leave shared position unchanged; pwrite ignores APPEND. */
@@ -59,6 +78,7 @@ int cp32_fchmod(int fd,unsigned mode);
 int cp32_ftruncate(int fd,int length);
 int cp32_rmdir(const char *path);
 int cp32_unlink(const char *path);
+int cp32_chroot(const char *);
 int cp32_chdir(const char *path);
 char *cp32_getcwd(char *buffer,unsigned size);
 int cp32_umask(unsigned mask);
@@ -95,6 +115,7 @@ int cp32_fcntl(int fd,int command,unsigned argument);
 #define CP32_ESRCH 3
 #define CP32_EAGAIN 11
 #define CP32_EBADF 9
+#define CP32_ENOTTY 25
 #define CP32_EFAULT 14
 #define CP32_EINVAL 22
 extern int cp32_errno;
@@ -103,16 +124,19 @@ int cp32_io_init(const struct cp32_app_services *services);
  * v9 access/create/exclusive/truncate/append behavior. dup shares offsets.
  * Paths resolve against the calling process's cwd, inherited at fork.
  * Seek offsets/results use signed 32-bit bytes; whence 0=start,1=current,2=end.
- * Only application file descriptors can be closed; exit closes any leftovers. */
+ * Exit closes remaining descriptor references. */
 /* v8: successful exec never returns; failure preserves image and handles.
  * Up to nine argv entries including argv[0], 256 bytes total. Fixed initial
  * HOME/PATH/USER environment is recreated; this is not general execve. */
 int cp32_execv(const char *path,const char *const argv[]);
+/* Up to 8 environment strings, 128 bytes including terminators.
+ * A NULL envp or a first NULL entry gives an empty environment. */
+int cp32_execve(const char *path,const char *const argv[],const char *const envp[]);
 int cp32_open(const char *path);
 int cp32_open_flags(const char *path,unsigned flags,unsigned mode);
 int cp32_creat(const char *path,unsigned mode);
 int cp32_dup(int fd);
-/* Select a file slot 3..6; standard streams are not descriptor-backed yet. */
+/* Select a descriptor slot 0..6 on kernels advertising CP32_CAP_STDFD. */
 int cp32_dup2(int source,int target);
 /* v7: opendir returns an owned fd; readdir returns 1/0/-1 for entry/EOF/error.
  * Records are unchanged on EOF/error. Close directories with cp32_close;

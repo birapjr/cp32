@@ -4,6 +4,7 @@
 #include <string.h>
 #include "fs.h"
 #include "fproc.h"
+#include "../../src/apps/hello/abi.h"
 static unsigned char disk[65536],original[65536];
 static unsigned writes,fail_at,after,read_fail;
 static int raw_read(unsigned at,char *p,int n)
@@ -35,7 +36,7 @@ static void check_file(const char *path,const char *text,unsigned n)
   cp32_cache_invalidate();assert(!cp32_minix_file_open(read_disk,sizeof(disk),path,&f));
   assert(f.size==n && cp32_minix_file_read(&f,bytes,sizeof(bytes))==(int)n && !memcmp(bytes,text,n));
   assert(!cp32_minix_stat(read_disk,sizeof(disk),path,&st));
-  assert(st.mode==0100644 && st.links==1 && st.size==n);
+  assert(st.mode==0100644 && st.links==1 && st.size==n && st.uid==0 && st.gid==0);
   assert(!cp32_fs_allocated(read_disk,2048,st.inode,f.super.swapped));
   if(f.zones[0]) {
     assert(!cp32_fs_allocated(read_disk,3072,f.zones[0]-5,f.super.swapped));
@@ -235,7 +236,8 @@ static void run_writable(unsigned swap)
   assert(!cp32_fd_seek(other,0,0,0));assert(cp32_fd_read(other,bytes,1)==1 && bytes[0]=='z');
   assert(cp32_fd_open_mode(read_disk,write_disk,sizeof(disk),"/w",CP32_O_RDONLY|CP32_O_TRUNC,0)==-CP32_SUPER_INVALID);
   assert(cp32_fd_open_mode(read_disk,write_disk,sizeof(disk),"/boot",CP32_O_RDWR,0)==-CP32_FILE_IS_DIR);
-  assert(cp32_fd_open_mode(read_disk,write_disk,sizeof(disk),"/readme",CP32_O_WRONLY,0)==-CP32_FILE_ACCESS);
+  other=cp32_fd_open_mode(read_disk,write_disk,sizeof(disk),"/readme",CP32_O_WRONLY,0);
+  assert(other>=0 && !cp32_fd_close(other)); /* trusted root may open read-only mode bits */
   assert(cp32_fd_write(alias,0,0)==0);
   assert(!cp32_fd_seek(alias,263*1024,0,0));assert(cp32_fd_write(alias,"x",1)==-CP32_FILE_BIG);
   close_all();
@@ -606,12 +608,88 @@ static void check_directory(const char *path,unsigned parent)
 {
   struct cp32_minix_dir dir;struct cp32_minix_stat st;unsigned ino;char name[15];
   cp32_cache_invalidate();assert(!cp32_minix_stat(read_disk,sizeof(disk),path,&st));
-  assert(st.mode==0040755 && st.links==2 && st.size==32);
+  assert(st.mode==0040755 && st.links==2 && st.size==32 && st.uid==0 && st.gid==0);
   assert(!cp32_minix_dir_open(read_disk,sizeof(disk),path,&dir));
   assert(cp32_minix_root_next(&dir,&ino,name)==1 && ino==st.inode && !strcmp(name,"."));
   assert(cp32_minix_root_next(&dir,&ino,name)==1 && ino==parent && !strcmp(name,".."));
   assert(!cp32_minix_root_next(&dir,&ino,name));
 }
+static int owned_request(struct cp32_fproc *creator,unsigned op,struct cp32_app_open_request *q)
+{
+  return cp32_fproc_file(creator,read_disk,write_disk,sizeof(disk),op,0,q,sizeof(*q));
+}
+
+/* Let the non-root creator write the fixture root without counting a setup
+ * write in the fault sequence. */
+static void reset_public_root(unsigned swap)
+{
+  reset();put16(4096,0040777,swap);
+}
+
+/* A caller-resolved parent selects the inode used by every mutation, even
+ * with the same leaf in another directory. A bound operand is one leaf. */
+static void run_at(void)
+{
+  const struct cp32_fs_target inside={"same",2},outside={"same",1};
+  const struct cp32_fs_target alias={"alias",2},dir={"tmp",2},bad={"../same",2};
+  struct cp32_minix_stat st;unsigned a,b,d;
+  reset();
+  assert(!cp32_fs_create_at(read_disk,write_disk,sizeof(disk),&outside,0100600,1,2,&a));
+  assert(!cp32_fs_create_at(read_disk,write_disk,sizeof(disk),&inside,0100600,3,4,&b));
+  assert(a!=b && !cp32_minix_stat(read_disk,sizeof(disk),"/boot/same",&st) && st.inode==b);
+  assert(!cp32_fs_link_at(read_disk,write_disk,sizeof(disk),b,&alias));
+  unsigned n=writes;
+  assert(cp32_fs_create_at(read_disk,write_disk,sizeof(disk),&bad,0100600,1,2,0)<0 && n==writes);
+  assert(cp32_fs_rename_at(read_disk,write_disk,sizeof(disk),&inside,&outside)==-CP32_FILE_EXISTS && n==writes);
+  assert(!cp32_fs_move_at(read_disk,write_disk,sizeof(disk),&inside,&outside));
+  assert(!cp32_minix_stat(read_disk,sizeof(disk),"/same",&st) && st.inode==b);
+  assert(!cp32_fs_remove_at(read_disk,write_disk,sizeof(disk),&alias,0));
+  assert(!cp32_fs_create_at(read_disk,write_disk,sizeof(disk),&dir,0040700,3,4,&d));
+  assert(cp32_fs_remove_at(read_disk,write_disk,sizeof(disk),&dir,d)==-CP32_FILE_BUSY);
+  assert(!cp32_fs_remove_at(read_disk,write_disk,sizeof(disk),&dir,1));
+  assert(!cp32_fs_remove_at(read_disk,write_disk,sizeof(disk),&outside,0));
+}
+static void run_owned(unsigned swap,unsigned directory)
+{
+  struct cp32_fproc creator={.pid=2,.fds=CP32_STANDARD_FDS,.root_inode=1,.cwd_inode=1,.mask=0027,
+                             .uid=7,.gid=9,.euid=0xfedc,.egid=0xabcd};
+  struct cp32_app_open_request q={"/owned",directory ? 0:CP32_O_RDWR|CP32_O_CREAT|CP32_O_EXCL,0777};
+  unsigned op=directory ? CP32_APP_MKDIR:CP32_APP_OPEN_MODE;
+  unsigned mode=(directory ? 0040000:0100000)|0750;
+  struct cp32_minix_stat st;
+  unsigned steps;
+  reset_public_root(swap);
+  assert(owned_request(&creator,op,&q)==(directory ? 0:3));
+  steps=writes;
+  if(!directory)assert(!cp32_fproc_file(&creator,read_disk,write_disk,sizeof(disk),CP32_APP_CLOSE,3,0,0));
+  cp32_cache_invalidate();assert(!cp32_minix_stat(read_disk,sizeof(disk),q.path,&st));
+  assert(st.mode==mode && st.uid==creator.euid && st.gid==creator.egid);
+  unsigned at=4096+(st.inode-1)*64;
+  assert(get16(at,swap)==mode && get16(at+4,swap)==creator.euid && get16(at+6,swap)==creator.egid);
+  q.mode=0;
+  assert(owned_request(&creator,op,&q)==-17 && writes==steps);
+  if(!directory) {
+    q.flags=CP32_O_RDWR|CP32_O_CREAT;
+    assert(owned_request(&creator,op,&q)==3 && writes==steps);
+    assert(!cp32_fproc_file(&creator,read_disk,write_disk,sizeof(disk),CP32_APP_CLOSE,3,0,0));
+    assert(!cp32_minix_stat(read_disk,sizeof(disk),q.path,&st) && st.mode==mode);
+    reset_public_root(swap);
+    assert(owned_request(&creator,op,&q)==3); /* The creating fd can write a mode-zero file. */
+    assert(cp32_fproc_file(&creator,read_disk,write_disk,sizeof(disk),CP32_APP_WRITE,3,"x",1)==1);
+    assert(!cp32_fproc_file(&creator,read_disk,write_disk,sizeof(disk),CP32_APP_CLOSE,3,0,0));
+    assert(owned_request(&creator,op,&q)==-13);
+    q.flags|=CP32_O_EXCL;
+  }
+  q.mode=0777;
+  for(unsigned commit=0;commit<2;commit++)for(unsigned fail=1;fail<=steps;fail++) {
+    reset_public_root(swap);fail_at=fail;after=commit;
+    assert(owned_request(&creator,op,&q)==-5 && writes==fail && !creator.fds[3]);
+    cp32_cache_invalidate();
+    int r=cp32_minix_stat(read_disk,sizeof(disk),q.path,&st);
+    assert(r==-CP32_FILE_NOT_FOUND || (!r && st.mode==mode && st.uid==creator.euid && st.gid==creator.egid));
+  }
+}
+
 static void run_mkdir(unsigned swap)
 {
   struct cp32_minix_stat st;char cwd[256]="/";
@@ -702,8 +780,8 @@ static void run_rmdir(unsigned swap)
 }
 static void run_move(void)
 {
-  struct cp32_minix_stat a,b;struct cp32_fproc p={.pid=10,.root_inode=1,.cwd="/"},q={.pid=1,.root_inode=1,.cwd="/"};
-  char previous[256]="/";char bytes[8];int held;
+  struct cp32_minix_stat a,b;struct cp32_fproc p={.pid=10,.fds=CP32_STANDARD_FDS,.root_inode=1,.cwd_inode=1},q={.pid=1,.fds=CP32_STANDARD_FDS,.root_inode=1,.cwd_inode=1};
+  struct cp32_fs_shell_paths paths={.cwd="/left/sub",.previous="/left"};char bytes[8];int held;
   reset();assert(cp32_minix_create(read_disk,write_disk,sizeof(disk),"/a","new",3)==3);
   assert(cp32_minix_create(read_disk,write_disk,sizeof(disk),"/b","old",3)==3);
   held=cp32_fd_open(read_disk,sizeof(disk),"/b");assert(held>=0);
@@ -714,23 +792,23 @@ static void run_move(void)
   assert(!cp32_minix_mkdir(read_disk,write_disk,sizeof(disk),"/right"));
   assert(!cp32_minix_mkdir(read_disk,write_disk,sizeof(disk),"/left/sub"));
   assert(!cp32_fproc_chdir(&p,read_disk,sizeof(disk),"/left/sub"));
-  strcpy(q.cwd,"/left");strcpy(previous,"/left/sub");
+  assert(!cp32_fproc_chdir(&q,read_disk,sizeof(disk),"/left"));
   assert(!cp32_minix_stat(read_disk,sizeof(disk),"/left",&a));
   held=cp32_fd_open(read_disk,sizeof(disk),"/left");assert(held>=0);
-  assert(!cp32_fproc_move(&p,&q,previous,read_disk,write_disk,sizeof(disk),"/left","/right/moved"));
-  assert(!strcmp(p.cwd,"/right/moved/sub") && !strcmp(q.cwd,"/right/moved") && !strcmp(previous,p.cwd));
+  assert(!cp32_fproc_move(&p,&q,&paths,read_disk,write_disk,sizeof(disk),"/left","/right/moved"));
+  assert(!strcmp(paths.cwd,"/right/moved/sub") && !strcmp(paths.previous,"/right/moved"));
   assert(!cp32_fd_fstat(held,&b) && b.inode==a.inode);assert(!cp32_fd_close(held));
   assert(!cp32_minix_stat(read_disk,sizeof(disk),"/right/moved/..",&a));
   assert(!cp32_minix_stat(read_disk,sizeof(disk),"/right",&b) && a.inode==b.inode && b.links==3);
-  writes=0;assert(cp32_fproc_move(&p,&q,previous,read_disk,write_disk,sizeof(disk),"/right","/right/moved/sub/bad")==-CP32_SUPER_INVALID && !writes);
+  writes=0;assert(cp32_fproc_move(&p,&q,&paths,read_disk,write_disk,sizeof(disk),"/right","/right/moved/sub/bad")==-CP32_SUPER_INVALID && !writes);
   assert(!cp32_minix_mkdir(read_disk,write_disk,sizeof(disk),"/empty"));
-  assert(!cp32_fproc_move(&p,&q,previous,read_disk,write_disk,sizeof(disk),"/right/moved","/empty"));
-  assert(!strcmp(p.cwd,"/empty/sub") && !strcmp(q.cwd,"/empty"));
+  assert(!cp32_fproc_move(&p,&q,&paths,read_disk,write_disk,sizeof(disk),"/right/moved","/empty"));
+  assert(!strcmp(paths.cwd,"/empty/sub") && !strcmp(paths.previous,"/empty"));
   assert(cp32_minix_move(read_disk,write_disk,sizeof(disk),"/b","/empty")==-CP32_FILE_IS_DIR);
   assert(cp32_minix_move(read_disk,write_disk,sizeof(disk),"/empty","/b")==-CP32_FILE_NOT_DIR);
   assert(!cp32_minix_mkdir(read_disk,write_disk,sizeof(disk),"/other"));
   assert(cp32_minix_move(read_disk,write_disk,sizeof(disk),"/other","/empty")==-CP32_FILE_NOT_EMPTY);
-  assert(!cp32_fproc_chdir(&p,read_disk,sizeof(disk),"/"));strcpy(q.cwd,"/");
+  assert(!cp32_fproc_chdir(&p,read_disk,sizeof(disk),"/"));assert(!cp32_fproc_chdir(&q,read_disk,sizeof(disk),"/"));
   assert(!cp32_minix_rmdir(read_disk,write_disk,sizeof(disk),"/empty/sub","/"));
   assert(!cp32_minix_rmdir(read_disk,write_disk,sizeof(disk),"/empty","/"));
   assert(!cp32_minix_rmdir(read_disk,write_disk,sizeof(disk),"/right","/"));
@@ -829,7 +907,8 @@ int main(int argc,char **argv)
   assert(argc==2);FILE *f=fopen(argv[1],"rb");assert(f);
   assert(fread(original,1,sizeof(original),f)==sizeof(original));fclose(f);
   unsigned char *little=malloc(sizeof(original));assert(little);memcpy(little,original,sizeof(original));
-  run_move();run_growth(0);run(0);run_link(0);run_link_path();run_patch_span(0);run_copy();run_empty(0);run_writable(0);run_resize(0);run_position();run_unlink(0);run_rename(0);run_chmod(0);run_create_path(0);run_mkdir(0);run_rmdir(0);memcpy(disk,little,sizeof(disk));
+  run_owned(0,0);run_owned(0,1);
+  run_at();run_move();run_growth(0);run(0);run_link(0);run_link_path();run_patch_span(0);run_copy();run_empty(0);run_writable(0);run_resize(0);run_position();run_unlink(0);run_rename(0);run_chmod(0);run_create_path(0);run_mkdir(0);run_rmdir(0);memcpy(disk,little,sizeof(disk));
   for(unsigned at=1024;at<1036;at+=2)put16(at,get16(at,0),1);
   put32(1036,get32(1036,0),1);put16(1040,get16(1040,0),1);
   put16(1042,get16(1042,0),1);put32(1044,get32(1044,0),1);
@@ -841,6 +920,8 @@ int main(int argc,char **argv)
   }
   for(unsigned zone=6;zone<=7;zone++)for(unsigned at=0;at<1024;at+=16)
     put16(zone*1024+at,get16(zone*1024+at,0),1);
-  memcpy(original,disk,sizeof(disk));run_move();run_growth(1);run(1);run_link(1);run_link_path();run_patch_span(1);run_copy();run_empty(1);run_writable(1);run_resize(1);run_position();run_unlink(1);run_rename(1);run_chmod(1);run_create_path(1);run_mkdir(1);run_rmdir(1);free(little);
+  memcpy(original,disk,sizeof(disk));run_at();run_move();run_growth(1);run(1);run_link(1);run_link_path();run_patch_span(1);run_copy();run_empty(1);run_writable(1);run_resize(1);run_position();run_unlink(1);run_rename(1);run_chmod(1);run_create_path(1);run_mkdir(1);run_rmdir(1);free(little);
+  run_owned(1,0);run_owned(1,1);
+  puts("create ownership: effective IDs, masked modes, exclusive creates and interrupted publication pass");
   puts("create: little/big endian, allocation, zeroing, remount, duplicate/full/invalid cases and every interrupted-write boundary pass");
 }

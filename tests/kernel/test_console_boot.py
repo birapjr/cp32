@@ -105,13 +105,20 @@ int main(void) {
     fifo_conf = USBJ_IN_EP_DATA_FREE;
     usbj_print("R");
     assert(USBJ_EP1 == 'R' && !usbj_stalled);
+    assert(usbj_getc() == -1);
+    fifo_conf = 1u << 2;
+    USBJ_EP1 = 0xff80;
+    assert(usbj_getc() == 0x80);
+    USBJ_EP1 = 0;
+    assert(usbj_getc() == 0);
 
     setup(2);
     startup_usb_conn();
     assert(steps == 8 && console_standalone);
     assert(!fifo_reads); /* No FIFO writes or waits during standalone boot. */
-    fifo_conf = 0;
+    fifo_conf = 1u << 2;
     for (unsigned i = 0; i < 10000; ++i) {
+        assert(usbj_getc() == -1);
         usbj_print("IRQ and shell diagnostics\r\n");
         usbj_print_u32(i);
         usbj_print_hex32(i);

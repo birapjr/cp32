@@ -1,5 +1,9 @@
 #ifndef CP32_DISPLAY_H
 #define CP32_DISPLAY_H
+#define CARDPUTER_DISPLAY_ROWS 12
+#define CARDPUTER_DISPLAY_COLS 16
+#define CARDPUTER_DISPLAY_WIDTH 240
+#define CARDPUTER_DISPLAY_HEIGHT 135
 void cardputer_display_init(void);
 void cardputer_display_clear(void);
 void cardputer_display_begin_batch(void);

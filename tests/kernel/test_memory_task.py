@@ -23,7 +23,7 @@ prelude = r'''
 #include <limits.h>
 #define CP32_ROOT_RAM 1
 #include "rootdisk.h"
-#include "fs.h"
+#include "fproc.h"
 #include "../lib/posix/dirent.h"
 extern int errno;
 long strtol(const char *,char **,int);
@@ -54,6 +54,7 @@ static unsigned user_size=1024, copies,max_copy;
 static int shell_mode, requests, fail_request, partial_write, corrupt_reply;
 static int receives,sends,traces,panic_mode;
 static char console[10000];
+static struct cp32_fproc cp32_shell_state={.pid=2,.root_inode=1,.cwd_inode=1};
 static char cp32_shell_cwd[256]="/";
 static char cp32_shell_previous[256];
 static void cp32_shell_print(const char *text) {
@@ -505,7 +506,7 @@ with tempfile.TemporaryDirectory(prefix='cp32-memory-task-') as folder:
                     '-I' + str(ROOT / 'src/kernel'), '-I' + str(ROOT / 'src/fs'), '-I' + str(p), str(p / 'test.c'),
                     str(ROOT / 'src/kernel/ramdisk.c'),
                     *[str(ROOT / 'src/fs' / name) for name in
-                      ('cache.c','super.c','utility.c','inode.c','path.c','misc.c','filedes.c','open.c','read.c','timestamp.c','stadir.c','create.c','write.c')],
+                      ('fproc.c','cache.c','super.c','utility.c','inode.c','path.c','misc.c','filedes.c','open.c','read.c','timestamp.c','stadir.c','create.c','write.c')],
                     *[str(ROOT / 'src/lib/posix' / name) for name in ('opendir.c','readdir.c','closedir.c','rewinddir.c')],
                     str(ROOT / 'src/lib/other/seekdir.c'), str(ROOT / 'src/lib/other/telldir.c'),
                     str(p/'strtol.o'), str(ROOT/'src/lib/other/errno.c'),

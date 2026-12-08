@@ -17,6 +17,9 @@ struct cp32_app_services {
   /* v6: file operations return a value or negative MINIX errno. */
   int (*file)(unsigned operation,int fd,void *buffer,unsigned argument);
 };
+/* Absolute counterpart to the sbrk callback. Optional v37 MM operation.
+ * buffer is the requested break address, including the exclusive heap end. */
+#define CP32_APP_BRK 56
 #define CP32_APP_OPEN 0
 #define CP32_APP_READ 1
 #define CP32_APP_CLOSE 2
@@ -36,6 +39,15 @@ struct cp32_app_stat_request {char path[256];struct cp32_app_stat info;};
 /* v8 exec: bounded NUL-separated argv, copied before replacing the image. */
 struct cp32_app_exec_request {char path[256],args[256];unsigned argc;};
 #define CP32_APP_EXEC 10
+/* Optional v37 execve preserves the legacy path/argument layout and adds a
+ * distinct NUL-separated environment. Empty strings and duplicate keys survive. */
+#define CP32_APP_EXECVE 58
+#define CP32_APP_EXEC_ENVC_MAX 8
+struct cp32_app_execve_request {
+  struct cp32_app_exec_request program;
+  char env[128];
+  unsigned envc;
+};
 /* v9 keeps the service-table prefix; operations use fixed-width records. */
 struct cp32_app_open_request {char path[256];unsigned flags,mode;};
 #define CP32_APP_OPEN_MODE 11
@@ -135,4 +147,45 @@ struct cp32_app_times {unsigned user,system,children_user,children_system,uptime
 /* v34 extends KILL selectors to application groups and saved ancestors. */
 /* v37: independently scheduled processes and validated signal return. */
 #define CP32_APP_SIGRETURN 50
+/* Optional v37 operations. fd selects the real (0) or effective (1) ID.
+ * Earlier v37 kernels reply ENOSYS to these operations. */
+#define CP32_APP_GETUID 51
+#define CP32_APP_GETGID 52
+/* MM sets both IDs. fd supplies the new unsigned 16-bit value. */
+#define CP32_APP_SETUID 61
+#define CP32_APP_CHROOT 63 /* FS: current process root directory. */
+#define CP32_APP_SETGID 62
+#define CP32_APP_PAUSE 53 /* MM waits for signal delivery, then replies EINTR. */
+#define CP32_APP_SIGSUSPEND 54 /* pointer to one unsigned temporary signal mask */
+#define CP32_APP_ALARM 55 /* arg is seconds, return whole seconds remaining. */
+#define CP32_APP_REBOOT 67 /* mode in fd, no payload; privileged FS barrier */
+#define CP32_RBT_REBOOT 1 /* MINIX RBT_REBOOT */
+/* The CP32 terminal accepts the native MINIX requests below. The file callback
+ * carries fd, a record pointer and the request number. */
+#define CP32_APP_IOCTL 64
+/* Optional services under the stable v37 entry table. Probe with zero arguments. */
+#define CP32_APP_FD_CAPS 65
+#define CP32_CAP_STDFD 1U
+#define CP32_TCGETS 0x5408U
+#define CP32_TCSETS 0x5409U
+#define CP32_TIOCGWINSZ 0x5410U
+struct cp32_termios {
+  unsigned c_iflag,c_oflag,c_cflag,c_lflag,c_ispeed,c_ospeed;
+  unsigned char c_cc[14];
+};
+struct cp32_winsize {unsigned short ws_row,ws_col,ws_xpixel,ws_ypixel;};
+
+/* The MM action ABI implements the two delivery flags used by MINIX 2.
+ * ONSTACK, RESTART, SIGINFO, NOCLDWAIT and NOCLDSTOP return EINVAL. */
+#define CP32_APP_CHOWN 60 /* FS: owner in fd, path in buffer, group in argument. */
+#define CP32_APP_ALL_MODES 06777U /* MINIX V2 S_ISUID, S_ISGID and rwx */
+#define CP32_APP_ACCESS 59 /* FS: real IDs, mode and bounded NUL-terminated path. */
+#define CP32_APP_SIGACTION 57
+#define CP32_SA_RESETHAND 0x0002U
+#define CP32_SA_NODEFER   0x0004U
+typedef void (*cp32_sighandler_t)(int);
+struct cp32_sigaction {
+  cp32_sighandler_t handler;
+  unsigned mask,flags;
+};
 #endif

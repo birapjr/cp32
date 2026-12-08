@@ -1,5 +1,12 @@
 #ifndef CP32_FS_TYPE_H
 #define CP32_FS_TYPE_H
+/* Credentials supplied by the FS caller for a permission-aware path walk. */
+struct cp32_fs_credentials {unsigned uid,gid;};
+/* Snapshot of the regular inode FS actually opened for this image. */
+struct cp32_exec_file {unsigned size;unsigned short mode,uid,gid;};
+/* A positive parent binds a leaf name to that directory inode. Trusted
+ * volume tools use parent zero to resolve an ordinary volume-root path. */
+struct cp32_fs_target {const char *name;unsigned parent;};
 /* Byte-oriented device reader: count/error result, offsets in bytes. */
 typedef int (*cp32_disk_reader)(unsigned offset, char *buffer, int count);
 typedef int (*cp32_disk_writer)(unsigned offset, const char *buffer, int count);

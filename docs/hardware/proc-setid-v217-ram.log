@@ -1,0 +1,152 @@
+[
+main() started                          ...
+init process table                      ...
+init stack                              ...
+init TASKS                              ...
+systemer irq start                      ...
+[FEATURE PROC-SETID 217]1
+[KBD probe=1]
+[MM probe alloc=1 release=1 deny=1 zero=1 huge=1 adjacent=1 merge=1 owned=1 clear=1]
+[KBD V122 init=1 stale=0 int=0 status=1 fifo=0]
+[ROOT V217 backend=ram result=0 capacity=65536]
+[LCD clear-done]
+[TTY user-ready nr=1 pc=0x4037DB98 sp=0x3FCB5000 flags=0]
+[BOOT SYSTIMER V44 conf=0xC7000000 target=0x00000000 ena=0x00000001 raw=0x00000000]
+[TEST SCHEDULER 2]
+[CORE readyq=1]
+[CORE heldq=1]
+[CORE blockedowner=1]
+[CORE blockedframe=1]
+[CORE runtime=1]
+[CORE maps=1]
+[CORE flags=1]
+[CORE contexts=1]
+[CORE owners=1]
+[CORE ipcstate=1]
+[CORE ipcqueue=1]
+[CORE ipclinks=1]
+[CORE proctab=1]
+[CORE tasks=1]
+[CORE systask=1]
+[TEST PROC-SETID 217]
+
+STABLE idle-entry                       ...
+[CTX V203 stack=1 ok=1]
+[SCHED return-state owner=4294967287 flags=0 selected=4294967287 fs=4294967295]
+[RFE publish target=4294967287 current=4294967287 seq=1]
+[RFE target=4294967287 current=4294967287 seq=1 pc=0x40381D34 ps=0x00000100]
+[SYSTIMER V44 n=1 before now=0x00000000:0x098F50AA target=0x00000000:0x098F3D6C conf=0xC7000000 raw=0x00000001 st=0x00000001]
+[SYSTIMER V44 n=1 after now=0x00000000:0x098F51FC target=0x00000000:0x09936310 conf=0xC7000000 raw=0x00000000 st=0x00000000]
+[SYSTIMER V44 return deadline=0x00000000:0x09936310 ena=0x00000001 ien=0x00000004 pending=0x00000000 ps=0x00060530 pc=0x40381D34 sp=0x3FCD7840 psout=0x00000100 frame=1]
+[IRQ V68 count=1 nest=1 owner=4294967289 selected=4294967287 handoff=1 gates=1 unknown=0 clock-msgs=0]
+[CTX V203 stack=2 ok=1]
+[IPC count=1 op=2 src=132]
+[IPC V44 op=2 n=1 owner=4294967287 blocked=1 next=0 frame=1]
+[MM_TASK]
+[IPC blocked-resume=1 owner=0 result=0]
+[IPC V44 op=3 n=1 owner=2 blocked=1 next=4294967292 frame=1]
+[SCHED fs-selected pc=0x4037DB98 sp=0x3FCB5000 nest=0]
+[TTY user-entry]
+[CLOCK_TASK]
+[MM V44 received=1 op=2007 source=2 resumed=1]
+[SYSTIMER V44 n=2 before now=0x00000000:0x09936402 target=0x00000000:0x09936310 conf=0xC7000000 raw=0x00000001 st=0x00000001]
+[SYSTIMER V44 n=2 after now=0x00000000:0x09936554 target=0x00000000:0x09977668 conf=0xC7000000 raw=0x00000000 st=0x00000000]
+[SYSTIMER V44 return deadline=0x00000000:0x09977668 ena=0x00000001 ien=0x00000004 pending=0x00000000 ps=0x00000110 pc=0x4037330B sp=0x3FCD7720 psout=0x00000100 frame=1]
+[IPC V44 op=1 n=1 owner=4294967287 blocked=0 next=4294967287 frame=1]
+[CLOCK V44 received=1 type=2 source=4294967295 tick=6 owner=4294967293 resumed=1]
+[CLOCK V44 received=2 type=2 source=4294967295 tick=12 owner=4294967293 resumed=1]
+[TTY READ V46 reply=14 n=1]
+[TTY line=hello --setid]
+[DISK V125 op=3 result=1024 n=1]
+[DISK V125 op=3 result=1024 n=2]
+[DISK V125 op=3 result=1024 n=3]
+[DISK V125 op=3 result=1024 n=4]
+[DISK V125 op=3 result=1024 n=5]
+[DISK V125 op=3 result=1024 n=6]
+[DISK V125 op=3 result=1024 n=7]
+[DISK V125 op=3 result=1024 n=8]
+[SCHED fs-publish flags=0 pc=0x40374EC7 sp=0x3FCB4A50 owner=1]
+[IRQ return-frame=1 owner=1]
+[CTX V44 FS-RETURN n=1 tick=229 pc=0x40374EC7 sp=0x3FCB4A50 a0=0x40372841 a15=0x3FCB4A50 sar=0x00000000 lcount=0x00000000 frame=1]
+[CTX V44 FS-RETURN n=2 tick=236 pc=0x40374EC7 sp=0x3FCB4A50 a0=0x40372841 a15=0x3FCB4A50 sar=0x00000000 lcount=0x00000000 frame=1]
+[CTX V207 launch=1 load=0x403D8000]
+[MM V44 received=2 op=2100 source=1 resumed=1]
+[CTX V207 launch=1 accept=0x3FCEFFB0]
+[CTX V207 launch=1 alloc=0x0003FCB5]
+[CTX V207 launch=1 slot=0x00000003]
+[CTX V207 launch=1 files=0x00000000]
+[CTX V207 launch=1 publish=0x00000064]
+[CTX V207 launch=1 reply=0x00000000]
+[CTX V207 launch=1 rfe=0x403D8000]
+[CTX V203 stack=8 ok=1]
+[CTX V207 launch=1 fs-resume=0x00000000]
+[CTX V207 launch=1 fork-slot=0x00000004]
+[CTX V207 launch=1 swap-counts=0x0000C077]
+[CTX V203 stack=4 ok=1]
+[SCHED fs-selected pc=0x40374EC7 sp=0x3FCB4870 nest=0]
+[CTX V207 launch=1 exit=0x00000000]
+[CTX V207 launch=1 fs-drop=0x00000004]
+Set IDs OK (read-only)
+[CTX V207 launch=1 done=0x00000000]
+Hello exit=0
+[TTY WRITE V48 bytes=40 ticks=42]
+[TTY line=hello --ids]
+[CTX V207 launch=2 load=0x403D8000]
+[CTX V207 launch=2 accept=0x3FCEFFB0]
+[CTX V207 launch=2 alloc=0x0003FCB5]
+[CTX V207 launch=2 slot=0x00000003]
+[CTX V207 launch=2 files=0x00000000]
+[CTX V207 launch=2 publish=0x00000066]
+[CTX V207 launch=2 reply=0x00000000]
+[CTX V207 launch=2 rfe=0x403D8000]
+[CTX V207 launch=2 fs-resume=0x00000000]
+uid=0 euid=0 gid=0 egid=0
+[CTX V207 launch=2 exit=0x00000000]
+[CTX V207 launch=2 fs-drop=0x00000003]
+[CTX V207 launch=2 done=0x00000000]
+Hello exit=0
+[TTY WRITE V48 bytes=43 ticks=46]
+[SCHED fs-selected pc=0x40374EC7 sp=0x3FCB4ED0 nest=0]
+[TTY line=hello --meta]
+Metadata read-only OK
+Hello exit=0
+[TTY WRITE V48 bytes=39 ticks=192]
+[TTY line=hello --t]
+[SCHED fs-selected pc=0x40374EC7 sp=0x3FCB49F0 nest=0]
+[TTY WRITE V48 bytes=2 ticks=198]
+[TEST --process]
+[SCHED fs-selected pc=0x40374EC7 sp=0x3FCB4900 nest=0]
+Concurrent process OK
+[TTY WRITE V48 bytes=1 ticks=2]
+[TEST --signals]
+[SCHED fs-selected pc=0x40374EC7 sp=0x3FCB4920 nest=0]
+Async signals OK
+[TTY WRITE V48 bytes=1 ticks=1]
+[TEST --orphan]
+[SCHED fs-selected pc=0x40374EC7 sp=0x3FCB4900 nest=0]
+INIT adoption OK
+[TTY WRITE V48 bytes=1 ticks=1]
+[TEST --io-exec]
+[IPC V44 op=2 n=5000 owner=4294967292 blocked=1 next=1 frame=1]
+[SCHED fs-selected pc=0x40374EC7 sp=0x3FCB4920 nest=0]
+[SCHED fs-selected pc=0x40374EC7 sp=0x3FCB4C30 nest=0]
+[SCHED fs-selected pc=0x40374EC7 sp=0x3FCB4920 nest=0]
+Concurrent I/O exec OK
+[TTY WRITE V48 bytes=1 ticks=1]
+EP PID ST U/S NAME
+-9 0 RCV 561/0 tty
+-8 0 STP 0/0 reserved
+-7 0 RDY 424/267 idle
+-6 0 STP 0/0 reserved
+-5 0 STP 0/0 reserved
+-4 0 RCV 467/0 disk
+-3 0 RCV 0/0 clock
+-2 0 RCV 0/0 system
+-1 0 RDY 0/0 hardware
+0 0 RCV 11/0 mm
+1 2 RUN 163/750 shell
+ children 401/94
+2 1 RCV 0/2 init
+[TEST mm]
+[TEST ALL PASS]
+Hello exit=0

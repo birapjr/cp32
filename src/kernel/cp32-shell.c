@@ -18,12 +18,13 @@
 extern int _sendrec(int dest, message *m);
 static int cp32_shell_input_fd=-1;
 static char cp32_tty_line[64];
-static struct cp32_fproc cp32_shell_state={.pid=2,.root_inode=1,.mask=0022,.cwd="/"};
+static struct cp32_fproc cp32_shell_state={.pid=2,.root_inode=1,.mask=0022,.cwd_inode=1,.fds=CP32_STANDARD_FDS};
 static struct cp32_fproc cp32_root_files;
 static struct cp32_fproc *cp32_active_files=&cp32_root_files;
 #define cp32_app_state (*cp32_active_files)
-#define cp32_shell_cwd cp32_shell_state.cwd
-static char cp32_shell_previous[CP32_MINIX_PATH_MAX+1];
+static struct cp32_fs_shell_paths cp32_shell_paths={.cwd="/"};
+#define cp32_shell_cwd cp32_shell_paths.cwd
+#define cp32_shell_previous cp32_shell_paths.previous
 static unsigned cp32_tty_line_len;
 static char cp32_shell_output[256];
 static unsigned cp32_shell_output_len;
@@ -150,7 +151,7 @@ CP32_IRAM_EXT __attribute__((noinline)) static void cp32_shell_chmod(const char 
     if(digits==4)goto usage;
     mode=mode*8+(unsigned)(*args++-'0');digits++;
   }
-  if(!digits || mode>0777 || (*args!=' ' && *args!='\t'))goto usage;
+  if(!digits || (mode&~CP32_FS_ALL_MODES) || (*args!=' ' && *args!='\t'))goto usage;
   while(*args==' ' || *args=='\t')args++;
   while(*args && *args!=' ' && *args!='\t') {
     if(n==CP32_MINIX_PATH_MAX)goto usage;name[n++]=*args++;
@@ -167,7 +168,7 @@ CP32_IRAM_EXT __attribute__((noinline)) static void cp32_shell_chmod(const char 
   } else cp32_shell_print("Mode updated");
   cp32_shell_print("\r\n");return;
 usage:
-  cp32_shell_print("Usage: chmod octal-mode path (000-777)\r\n");
+  cp32_shell_print("Usage: chmod octal-mode path (rwx, setuid, setgid)\r\n");
 }
 CP32_IRAM_EXT static void cp32_shell_rename(const char *args)
 {
@@ -187,7 +188,7 @@ CP32_IRAM_EXT static void cp32_shell_rename(const char *args)
   }
   while(*args==' ' || *args=='\t')args++;
   if(*args)goto usage;
-  r=cp32_fproc_move(&cp32_shell_state,&cp32_app_state,cp32_shell_previous,cp32_shell_disk_read,cp32_shell_disk_write,
+  r=cp32_fproc_move(&cp32_shell_state,&cp32_app_state,&cp32_shell_paths,cp32_shell_disk_read,cp32_shell_disk_write,
                       cp32_root_capacity(),paths[0],paths[1]);
 failure:
   if(r<0) {
@@ -265,6 +266,11 @@ CP32_IRAM_EXT static void cp32_shell_remove(const char *args,int directory)
   if(*args || n==start || (n-start==1 && name[start]=='.') ||
      (n-start==2 && name[start]=='.' && name[start+1]=='.'))goto usage;
   r=cp32_minix_abspath(cp32_shell_cwd,name,path);
+  if(!r && directory) {
+    struct cp32_minix_stat st;
+    r=cp32_minix_stat(cp32_shell_disk_read,cp32_root_capacity(),path,&st);
+    if(!r && cp32_fproc_dir_busy(st.inode,&cp32_shell_state,&cp32_app_state))r=-CP32_FILE_BUSY;
+  }
   if(!r)r=directory ?
     cp32_minix_rmdir(cp32_shell_disk_read,cp32_shell_disk_write,
                      cp32_root_capacity(),path,cp32_shell_cwd):
@@ -711,13 +717,18 @@ CP32_IRAM_EXT int cp32_shell_app_read(void *context,uint32_t offset,
 }
 /* Nonblocking TTY poll for MM-owned interruptible reads. FS never waits for
  * a line on behalf of an application; the shell's own read remains blocking. */
-CP32_IRAM_EXT int cp32_shell_app_poll(char *buffer,unsigned count)
+CP32_IRAM_EXT int cp32_shell_app_poll(int fd,char *buffer,unsigned count)
 {
   char input[64];message request;int result;
+  int handle=cp32_fproc_handle(&cp32_app_state,fd);
+  if(handle<=0 && handle!=CP32_TTY_INPUT)return -9;
   if(count>sizeof(input))return -22;
-  if(!count)return 0;
+  if(!count && handle==CP32_TTY_INPUT)return 0;
   cp32_shell_flush();
-  if(cp32_app_state.input)result=cp32_fd_read(cp32_app_state.input-1,input,count);
+  if(handle>0){
+    result=cp32_fd_read(handle-1,input,count);
+    if(result<0)return cp32_fs_errno(result);
+  }
   else {
     memset(&request,0,sizeof(request));request.m_type=DEV_READ;
     request.TTY_LINE=0;request.PROC_NR=FS_PROC_NR;request.COUNT=count;
@@ -727,6 +738,8 @@ CP32_IRAM_EXT int cp32_shell_app_poll(char *buffer,unsigned count)
        request.REP_PROC_NR!=FS_PROC_NR)return -5;
     result=request.REP_STATUS;
     if(result==SUSPEND)return -5;
+    if(result==-11 && !(cp32_fproc_flags(&cp32_app_state,fd,CP32_F_GETFL,0)&CP32_O_NONBLOCK))
+      return CP32_READ_PENDING;
   }
   if(result>0 && (unsigned)result<=count)memcpy(buffer,input,result);
   return result>(int)count ? -5:result;
@@ -740,36 +753,35 @@ CP32_IRAM_EXT int cp32_shell_app_input(char *buffer,unsigned count)
   /* TTY copies into the FS caller's mapped stack, then FS copies into the
    * already validated application buffer while that child remains blocked. */
   cp32_shell_flush();
-  result=cp32_app_state.input ? cp32_fd_read(cp32_app_state.input-1,input,count) :
-         cp32_shell_tty_io(DEV_READ,input,count);
+  int handle=cp32_fproc_handle(&cp32_app_state,0);
+  if(handle<=0 && handle!=CP32_TTY_INPUT)return -9;
+  result=handle>0 ? cp32_fd_read(handle-1,input,count):cp32_shell_tty_io(DEV_READ,input,count);
   if(result>0 && (unsigned)result<=count) memcpy(buffer,input,result);
   return result;
 }
 
-/* Child fd 3..6 never exposes the shell's executable or redirected input fd.
- * Store backing fd+1 so zero-initialized state is empty. */
+/* Clone only descriptors inherited from the shell. Its executable handle is private. */
 #if defined(__XTENSA__)
 #pragma GCC push_options
 #pragma GCC optimize ("Os")
 #endif
 CP32_IRAM_EXT void cp32_shell_app_files_reset(void)
 { cp32_fproc_exit(&cp32_app_state); }
-CP32_IRAM_EXT int cp32_shell_app_files_start(unsigned pid)
+CP32_IRAM_EXT static int clone_shell_files(struct cp32_fproc *dst,unsigned pid)
 {
-  int r;
-  cp32_shell_state.input=cp32_shell_input_fd+1;
-  r=cp32_fproc_clone(&cp32_app_state,&cp32_shell_state,pid);
-  cp32_shell_state.input=0; /* shell launch owns the original redirect handle */
+  int saved=cp32_shell_state.fds[0],r;
+  if(cp32_shell_input_fd>=0)cp32_shell_state.fds[0]=cp32_shell_input_fd+1;
+  r=cp32_fproc_clone(dst,&cp32_shell_state,pid);
+  cp32_shell_state.fds[0]=saved;
   return r;
 }
+CP32_IRAM_EXT int cp32_shell_app_files_start(unsigned pid)
+{ return clone_shell_files(&cp32_app_state,pid); }
 /* FS serializes registry changes with its file/cache operations. MM invokes
  * clone_launch only while FS is blocked in the initial launch handshake. */
 CP32_IRAM_EXT int cp32_shell_clone_launch(struct cp32_fproc *dst,unsigned pid)
 {
-  int r;
-  cp32_shell_state.input=cp32_shell_input_fd+1;
-  r=cp32_fproc_clone(dst,&cp32_shell_state,pid);
-  cp32_shell_state.input=0;
+  int r=clone_shell_files(dst,pid);
   if(!r){dst->suspended=cp32_fproc_suspended;cp32_fproc_suspended=dst;}
   return r ? cp32_fs_errno(r):0;
 }
@@ -839,13 +851,34 @@ CP32_IRAM_EXT void cp32_shell_app_files_exec(void)
 { cp32_fproc_exec(&cp32_app_state); }
 CP32_IRAM_EXT int cp32_shell_app_files_owner(unsigned pid)
 { return pid && cp32_app_state.pid==pid; }
-CP32_IRAM_EXT int cp32_shell_exec_open(const char *name,unsigned *size)
-{ return cp32_fproc_exec_open(&cp32_app_state,cp32_shell_disk_read,cp32_root_capacity(),name,size); }
+CP32_IRAM_EXT int cp32_shell_exec_open(const char *name,struct cp32_exec_file *file)
+{ return cp32_fproc_exec_open(&cp32_app_state,cp32_shell_disk_read,cp32_root_capacity(),name,file); }
 CP32_IRAM_EXT void cp32_shell_exec_close(int fd) {cp32_fd_close(fd);}
 
 #if defined(__XTENSA__)
 #pragma GCC pop_options
 #endif
+
+/* The selected application is pinned for this entire FS request. Only FS can
+ * submit root-device operations. No queued mutation can run before reset. */
+CP32_IRAM_EXT int cp32_shell_reboot(int mode,const void *buffer,unsigned count)
+{
+  int result;
+  if(cp32_app_state.euid)return -1;
+  if(mode!=CP32_RBT_REBOOT || buffer || count)return -22;
+  result=cp32_shell_disk_io(CP32_DEV_SYNC,0,0,0);
+  if(result!=OK)return result<0 ? result:-5;
+  /* Linked files have no dirty write-back state. Last-close reclamation of
+   * open, unlinked inodes is the only persistent application exit work. */
+  result=cp32_fd_shutdown();
+  if(result<0)return cp32_fs_errno(result);
+  if(result) {
+    result=cp32_shell_disk_io(CP32_DEV_SYNC,0,0,0);
+    if(result!=OK)return result<0 ? result:-5;
+  }
+  cp32_hardware_reset();
+  return -5;
+}
 
 /* Both records are nine 32-bit unsigned fields in the same declared order. */
 typedef char cp32_stat_layout_check[(sizeof(struct cp32_app_stat)==
@@ -857,6 +890,9 @@ CP32_IRAM_EXT int cp32_shell_app_file(unsigned op,int fd,void *buffer,unsigned a
 #else
   cp32_disk_writer write=cp32_shell_disk_write;
 #endif
+  /* The SD backend locks further writes after a verification failure. */
+  if((op==CP32_APP_ACCESS || op==CP32_APP_OPEN_MODE || op==CP32_APP_CHMOD ||
+      op==CP32_APP_FCHMOD || op==CP32_APP_CHOWN || op==CP32_APP_UTIME) && !cp32_root_writable())write=0;
   if(op==CP32_APP_TIME || op==CP32_APP_STIME) {
     if(op==CP32_APP_STIME && cp32_app_state.euid)return -1;
     return cp32_shell_clock(op==CP32_APP_STIME,buffer);
@@ -872,14 +908,9 @@ CP32_IRAM_EXT int cp32_shell_app_file(unsigned op,int fd,void *buffer,unsigned a
     if(r)return r;
     return cp32_shell_disk_io(CP32_DEV_SYNC,0,0,0)==OK ? 0:-5;
   }
-  if(op==CP32_APP_RENAME) {
-    struct cp32_app_link_request *q=buffer;
-    int r=cp32_fproc_move(&cp32_app_state,&cp32_shell_state,cp32_shell_previous,
-      cp32_shell_disk_read,write,cp32_root_capacity(),q->source,q->destination);
-    return r ? cp32_fs_errno(r):0;
-  }
-  if(op==CP32_APP_RMDIR)return cp32_fproc_rmdir(&cp32_app_state,&cp32_shell_state,
-      cp32_shell_disk_read,write,cp32_root_capacity(),buffer);
+  if(cp32_fproc_namespace_op(op))
+    return cp32_fproc_namespace(&cp32_app_state,&cp32_shell_state,&cp32_shell_paths,
+      cp32_shell_disk_read,cp32_root_writable() ? write:0,cp32_root_capacity(),op,buffer);
   return cp32_fproc_file(&cp32_app_state,cp32_shell_disk_read,write,
                           cp32_root_capacity(),op,fd,buffer,arg);
 }
@@ -961,7 +992,7 @@ CP32_IRAM_EXT __attribute__((noinline)) static void cp32_shell_test_progress(cha
 }
 /* Removable acceptance runner. Start each case as a fresh foreground job
  * and drain its adopted descendants before checking the next case. */
-CP32_IRAM_EXT static int cp32_shell_app_tests(int *fd,unsigned size)
+CP32_IRAM_EXT static int cp32_shell_app_tests(int *fd,const struct cp32_exec_file *file)
 {
   static const char *const cases[]={"--process","--signals","--orphan","--io-exec"};
   const char *argv[]={"hello",0};unsigned i;int result,status;
@@ -969,7 +1000,7 @@ CP32_IRAM_EXT static int cp32_shell_app_tests(int *fd,unsigned size)
   for(i=0;i<sizeof(cases)/sizeof(cases[0]);i++) {
     argv[1]=cases[i];cp32_shell_print("[TEST ");cp32_shell_print(cases[i]);cp32_shell_print("]\r\n");
     status=0;
-    result=cp32_application_run(cp32_shell_app_read,fd,size,2,argv,cp32_shell_app_output,&status);
+    result=cp32_application_run(cp32_shell_app_read,fd,file,2,argv,cp32_shell_app_output,&status);
     if(result || status) {
       cp32_shell_print("[TEST FAIL]\r\n");
       return result ? -1:status;
@@ -985,7 +1016,7 @@ CP32_IRAM_EXT static int cp32_shell_app_tests(int *fd,unsigned size)
 
 CP32_IRAM_EXT static void cp32_shell_launch(const char *args,int mode)
 {
-  struct cp32_minix_stat info;
+  struct cp32_exec_file file;
   char copy[64], full[CP32_MINIX_PATH_MAX+1], *p;
   const char *argv[9],*input_path;
   int hello=mode==1;
@@ -1012,16 +1043,10 @@ CP32_IRAM_EXT static void cp32_shell_launch(const char *args,int mode)
   if(result) { cp32_shell_print("Invalid executable path\r\n"); return; }
   suite=argc==2 && !strcmp(argv[1],"--t") && !strcmp(full,"/boot/hello");
   if(suite && input_path) {cp32_shell_print("[TEST no redirection]\r\n");return;}
-  fd=cp32_shell_open_file(full);
+  fd=cp32_fproc_exec_open(&cp32_shell_state,cp32_shell_disk_read,cp32_root_capacity(),full,&file);
   if(fd<0) {
-    cp32_shell_print(mode==2 ? "Command not found\r\n" : "Cannot open executable\r\n");
-    return;
-  }
-  result=cp32_fd_fstat(fd,&info);
-  /* Trusted single-client policy until MM credentials exist. */
-  if(!result && !(info.mode & 0111)) {
-    cp32_fd_close(fd);
-    cp32_shell_print("File is not executable\r\n");
+    if(fd==-13)cp32_shell_print("File is not executable\r\n");
+    else cp32_shell_print(mode==2 ? "Command not found\r\n" : "Cannot open executable\r\n");
     return;
   }
   if(!result && input_path) {
@@ -1032,11 +1057,11 @@ CP32_IRAM_EXT static void cp32_shell_launch(const char *args,int mode)
     }
   }
   if(suite){cp32_shell_flush();cp32_shell_usb_only=1;}
-  if(!result) result=cp32_application_run(cp32_shell_app_read,&fd,info.size,
+  if(!result) result=cp32_application_run(cp32_shell_app_read,&fd,&file,
                                         argc,argv,cp32_shell_app_output,&status);
   if(!result && suite) {
     if(status==CP32_HELLO_TEST_REQUEST) {
-      status=cp32_shell_app_tests(&fd,info.size);
+      status=cp32_shell_app_tests(&fd,&file);
       if(status<0)result=-1;
     } else {cp32_shell_print("[TEST unavailable: update hello]\r\n");status=201;}
   }
@@ -1239,6 +1264,7 @@ CP32_IRAM_EXT __attribute__((noinline)) static void cp32_shell_cd(const char *pa
   strcpy(next, cp32_shell_cwd);
   result = cp32_minix_chdir(cp32_shell_disk_read, cp32_root_capacity(),
                            next, previous ? cp32_shell_previous : path);
+  if(!result)result=cp32_fproc_chdir(&cp32_shell_state,cp32_shell_disk_read,cp32_root_capacity(),next);
   if (result) {
     cp32_shell_print("Directory change failed: ");
     cp32_shell_print_u32((unsigned)-result); cp32_shell_print("\r\n");

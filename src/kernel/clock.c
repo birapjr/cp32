@@ -159,7 +159,8 @@ CP32_IRAM_EXT PUBLIC void cp32_trace_exception_stack(unsigned kind)
 
 /* IRQ entry supplies INTERRUPT & INTENABLE. Dispatch each enabled pending
  * CPU line; keep enabled unregistered sources visible in unknown_count. */
-CP32_IRAM_EXT PUBLIC void cp32_irq_dispatch(cp32_irq_frame_t *frame, uint32_t pending)
+/* Entered directly from the level-1 assembly stub in low IRAM. */
+PUBLIC void cp32_irq_dispatch(cp32_irq_frame_t *frame, uint32_t pending)
 {
   unsigned line;
   cp32_trace_exception_stack(cp32_irq_saved_owner != NIL_PROC &&
@@ -665,8 +666,7 @@ int irq;
 
   /* Wakeups can select another process; account the interrupted owner first. */
   cp32_tty_poll_tick();
-  /* MM polls FS when a terminal read is parked. Accounting and scheduler
-   * handoff remain active on every tick, including CPU-only workloads. */
+  /* MM wakes for a parked read or an expired application alarm. */
   if(cp32_runtime_needs_tick())interrupt(MM_PROC_NR);
 
   /* Step 4: Accumulate ticks; compute virtual 'now' for alarm/TTY checks. */
@@ -701,7 +701,8 @@ int irq;
 }
 
 /* Called from the level-1 handler; disabled until scheduler handoff is safe. */
-CP32_IRAM_EXT PUBLIC void cp32_timer_irq_dispatch(cp32_irq_frame_t *frame)
+/* Keep the periodic IRQ entry with the low-IRAM dispatcher. */
+PUBLIC void cp32_timer_irq_dispatch(cp32_irq_frame_t *frame)
 {
   static unsigned rfe_trace_count;
   cp32_clock_irq_bridge_calls++;

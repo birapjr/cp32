@@ -21,25 +21,41 @@
 #define CP32_MM_FS_EXIT 2105
 #define CP32_RUNTIME_WAIT 1U
 #define CP32_RUNTIME_READ 2U
+#define CP32_RUNTIME_PAUSE 3U
+#define CP32_RUNTIME_SUSPEND 4U
 struct cp32_runtime_launch {
   unsigned entry,sp,heap,services;
   char name[16];
+  struct cp32_exec_file file;
 };
 struct cp32_runtime_exec {
   struct proc *caller;
-  struct cp32_app_exec_request request;
-  unsigned backing,entry,sp,heap;
+  struct cp32_app_execve_request request;
+  unsigned caller_env,backing,entry,sp,heap;
   char name[16];
+  struct cp32_exec_file file;
+};
+/* Nested handlers save exact call0 contexts in the process metadata page. */
+#define CP32_SIGNAL_FRAMES 16
+struct cp32_signal_context {
+  struct stackframe_s registers;
+  unsigned short mask,allow_nested;
+};
+struct cp32_action_policy {
+  unsigned short mask,flags;
 };
 /* Kept behind fproc.lifecycle to preserve the assembly-visible proc layout. */
 struct cp32_fork_state {
   struct proc *owner;
   unsigned backing;
   unsigned waiting;
+  uint32_t alarm_deadline;
   message request;
   unsigned handlers[16];
-  struct stackframe_s signal_frame;
-  unsigned signal_mask,signal_active;
+  struct cp32_action_policy actions[16];
+  struct cp32_signal_context frames[CP32_SIGNAL_FRAMES];
+  unsigned signal_depth;
+  unsigned short suspended,suspend_mask;
 };
 CP32_IRAM_EXT struct cp32_fork_state *cp32_runtime_state(struct proc *);
 CP32_IRAM_EXT int cp32_runtime_is_app(const struct proc *);
@@ -60,6 +76,8 @@ CP32_IRAM_EXT struct proc *cp32_application_window_owner(void);
 CP32_IRAM_EXT unsigned cp32_application_window_busy(void);
 /* Signal module: MM requests and final user return preparation. */
 CP32_IRAM_EXT int cp32_runtime_signal_request(struct proc *,message *,int *);
+CP32_IRAM_EXT void cp32_runtime_queue_signal(struct proc *,unsigned);
+CP32_IRAM_EXT unsigned cp32_runtime_next_signal(const struct proc *,const struct cp32_fork_state *);
 CP32_IRAM_EXT void cp32_runtime_signal_return(struct proc *);
 CP32_IRAM_EXT void cp32_runtime_signal_exec(struct proc *);
 CP32_IRAM_EXT void cp32_runtime_signal_fork(struct proc *,struct proc *);

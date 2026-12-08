@@ -17,27 +17,47 @@ def words(text):
 fs = words('cp32_tty_read_client cp32_shell_launch cp32_application_run')
 app = fs + words('application_file_request cp32_shell_app_file')
 disk = words('cp32_shell_disk_read cp32_cache_read cp32_shell_disk_uncached cp32_shell_disk_io _sendrec')
-lookup = words('cp32_fs_resolve_path cp32_fs_open_directory cp32_fs_allocated')
+lookup = words('cp32_fs_resolve_path walk cp32_fs_open_directory_as cp32_fs_allocated')
+checked_lookup = words('cp32_fs_lookup_as walk cp32_fs_open_directory_as cp32_fs_allocated')
 timestamp = words('cp32_fs_inode_time cp32_fs_stamp cp32_shell_time_now cp32_shell_clock _sendrec')
-mutation = words('cp32_minix_move remove_node mutation_location$part$0') + lookup
+mutation = words('cp32_fs_move_display cp32_fs_move_at cp32_fs_remove_at mutation_location cp32_fs_open_directory cp32_fs_open_directory_as cp32_fs_allocated')
 fs_paths = {
-    'exec-open': fs + words('application_stage cp32_shell_exec_open cp32_fproc_exec_open cp32_fd_open_mode cp32_fd_open') + lookup + disk,
+    'exec-vector': fs + words('application_stage exec_vector'),
+    'exec-stack': fs + words('application_stage cp32_exec_stack stack_word'),
+    'exec-open': fs + words('application_stage cp32_shell_exec_open cp32_fproc_exec_open open_typed') + checked_lookup + disk,
     'exec-load': fs + words('application_stage cp32_image_load cp32_image_read cp32_shell_app_read cp32_fd_read cp32_minix_file_read') + disk,
     'clone': fs + words('cp32_shell_clone_process cp32_fproc_clone cp32_fd_dup'),
     'exit': fs + words('cp32_shell_drop_process cp32_fproc_exit cp32_fd_close'),
+    'reboot-sync': fs + words('application_file_request cp32_shell_reboot cp32_shell_disk_io _sendrec'),
+    'reboot-reap': fs + words('application_file_request cp32_shell_reboot cp32_fd_shutdown cp32_fs_reap_inode snapshot_zones cp32_fs_allocated') + disk,
+    'terminal-ioctl': fs + words('application_file_request application_ioctl _sendrec'),
+    'terminal-write': fs + words('application_output cp32_shell_app_output cp32_shell_print cp32_shell_display cp32_shell_flush cp32_shell_tty_io _sendrec'),
+    'redirected-write': fs + words('application_output cp32_shell_app_file cp32_fproc_file cp32_fd_write cp32_fs_write_inode') + disk,
     'terminal-poll': fs + words('cp32_shell_app_poll cp32_shell_flush cp32_shell_tty_io _sendrec'),
-    'rename-time': app + words('cp32_fproc_move cp32_minix_move cp32_minix_rename directory_store') + timestamp,
+    'rename-time': app + words('cp32_fproc_namespace cp32_fproc_move cp32_fs_move_display cp32_fs_move_at cp32_fs_rename_at directory_store') + timestamp,
     'readdir-time': app + words('cp32_fproc_file cp32_fd_readdir cp32_fs_data_time') + timestamp,
+    'app-access': app + words('cp32_fproc_file cp32_minix_access') + checked_lookup + disk,
+    'namespace-search': app + words('cp32_fproc_namespace check_entry') + checked_lookup + disk,
+    'namespace-mkdir': app + words('cp32_fproc_namespace cp32_fs_create_at create_node mutation_location cp32_fs_open_directory cp32_fs_open_directory_as cp32_fs_allocated') + disk,
+    'app-open': app + words('cp32_fproc_file cp32_fd_open_mode_as') + checked_lookup + disk,
+    'app-create': app + words('cp32_fproc_file cp32_fd_open_mode_as cp32_fs_create_at create_node mutation_location cp32_fs_open_directory cp32_fs_open_directory_as cp32_fs_allocated') + disk,
+    'app-chdir': app + words('cp32_fproc_file cp32_fproc_chdir change_directory') + checked_lookup + disk,
+    'app-chroot': app + words('cp32_fproc_file cp32_fproc_chroot change_directory') + checked_lookup + disk,
+    'root-edge': app + words('cp32_fproc_file cp32_fproc_chroot change_directory cp32_fs_lookup_as walk cp32_fs_check_dir_edge cwd_links cp32_minix_root_next cp32_fs_read_map') + disk,
+    'cwd-read': app + words('cp32_fproc_file cp32_fs_getcwd cwd_links cp32_minix_root_next cp32_fs_read_map') + disk,
+    'cwd-directory': app + words('cp32_fproc_file cp32_fs_getcwd cp32_fs_open_directory cp32_fs_open_directory_as cp32_fs_allocated') + disk,
     'app-read-time': app + words('cp32_fproc_file cp32_fd_read cp32_minix_file_read cp32_fs_data_time') + timestamp,
-    'app-utime': app + ['cp32_fproc_utime'] + lookup + disk,
-    'shell-touch': words('cp32_tty_read_client cp32_shell_touch cp32_fproc_utime') + lookup + disk,
-    'app-rename': app + ['cp32_fproc_move'] + mutation + disk,
+    'app-utime': app + ['cp32_fproc_utime'] + checked_lookup + disk,
+    'app-chmod': app + words('cp32_fproc_file set_protection') + checked_lookup + disk,
+    'app-chown-time': app + words('cp32_fproc_file set_protection cp32_fs_set_attrs cp32_fs_stamp cp32_shell_time_now cp32_shell_clock _sendrec'),
+    'shell-touch': words('cp32_tty_read_client cp32_shell_touch cp32_fproc_utime') + checked_lookup + disk,
+    'app-rename': app + words('cp32_fproc_namespace cp32_fproc_move') + mutation + disk,
     'shell-rename': words('cp32_tty_read_client cp32_shell_rename cp32_fproc_move') + mutation + disk,
-    'rename-cwd': app + words('cp32_fproc_move cp32_minix_chdir cp32_minix_dir_open') + lookup + disk,
+    'rename-cwd': app + words('cp32_fproc_namespace cp32_fproc_move cp32_fs_move_display entry_path cp32_fs_getcwd cwd_links cp32_minix_root_next cp32_fs_read_map') + disk,
 }
 mm = words('mm_task cp32_runtime_dispatch')
 mm_paths = {
-    'launch-files': mm + words('launch cp32_shell_clone_launch cp32_fproc_clone cp32_fd_dup'),
+    'launch-files': mm + words('launch cp32_shell_clone_launch clone_shell_files cp32_fproc_clone cp32_fd_dup'),
     'fork-allocate': mm + words('fork_process process_allocate memset'),
     'fork-frame': mm + words('fork_process cp32_proc_clone memcpy'),
     'fork-files': mm + words('fork_process fs_request _sendrec'),
@@ -47,7 +67,10 @@ mm_paths = {
     'exit-reap': mm + words('exit_process wake_waiters wait_result cp32_proc_release'),
     'exit-wakeup': mm + words('exit_process wake_waiters cp32_runtime_reply _send'),
     'read-retry': mm + words('cp32_runtime_tick fs_request _sendrec'),
-    'signal-interrupt': mm + words('cp32_runtime_signal_request signal_queue cp32_runtime_interrupt cp32_runtime_reply _send'),
+    'sigaction-address': mm + words('cp32_runtime_signal_request process_sigaction numap cp32_mem_owned'),
+    'alarm-expiry': mm + words('cp32_runtime_tick refresh_alarms cp32_runtime_queue_signal cp32_runtime_interrupt cp32_runtime_reply _send'),
+    'alarm-replacement': mm + words('process_alarm refresh_alarms cp32_runtime_queue_signal cp32_runtime_interrupt cp32_runtime_reply _send'),
+    'signal-interrupt': mm + words('cp32_runtime_signal_request cp32_runtime_queue_signal cp32_runtime_interrupt cp32_runtime_reply _send'),
     'signal-return': mm + words('cp32_runtime_signal_request lock_ready ready proc_is_ready_queued'),
 }
 # Explicit assembly stack reservations precede each C entry; final restore
@@ -63,13 +86,21 @@ irq_paths = {
 }
 inline_objects = {
     'application_stage': 'application.o',
+    'cwd_links': 'fs/stadir.o',
+    'entry_path': 'fs/rename.o',
+    'cp32_fs_open_directory': 'fs/inode.o',
+    'change_directory': 'fs/fproc.o',
+    'cp32_minix_mkdir_owned': 'fs/create.o',
+    'stack_word': 'mm/exec.o',
     'application_file_request': 'application.o',
+    'application_ioctl': 'application.o',
     'cp32_fd_open_mode': 'fs/filedes.o',
     'launch': 'mm/process.o',
     'fork_process': 'mm/process.o',
     'exit_process': 'mm/process.o',
     'wake_waiters': 'mm/process.o',
-    'signal_queue': 'mm/signal.o',
+    'process_alarm': 'mm/process.o',
+    'process_sigaction': 'mm/signal.o',
     'clock_handler': 'clock.o',
 }
 
@@ -115,7 +146,7 @@ for folder in folders:
         return amount
     groups = {
         'FS': (stack_bytes-1024, {name: total(path) for name, path in fs_paths.items()
-                                if folder != 'build-ram' or name in ('exec-open', 'exec-load', 'clone', 'exit', 'terminal-poll')}),
+                                if folder != 'build-ram' or name in ('exec-vector', 'exec-stack', 'exec-open', 'exec-load', 'clone', 'exit', 'terminal-write', 'terminal-poll', 'terminal-ioctl', 'reboot-sync', 'app-access', 'app-open', 'app-chdir', 'app-chroot', 'root-edge', 'cwd-read', 'cwd-directory', 'namespace-search')}),
         'MM': (4096-512, {name: total(path) for name, path in mm_paths.items()}),
         'IRQ': (16384-1024, {name: total(path, entry) for name, (entry, path) in irq_paths.items()}),
         'INIT': (4096-512, {'wait': total(words('cp32_init_task _sendrec'))}),

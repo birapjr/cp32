@@ -13,6 +13,9 @@ typedef struct cp32_irq_frame cp32_irq_frame_t;
 _PROTOTYPE( void main, (void)						);
 _PROTOTYPE( void panic, (const char *s, int n)				);
 
+/* hardware_init.c */
+_PROTOTYPE( void cp32_hardware_reset, (void) );
+
 /* misc.c */
 _PROTOTYPE( void mem_init, (void)					);
 

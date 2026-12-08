@@ -212,7 +212,11 @@ PRIVATE struct termios termios_defaults = {
         [VDISCARD] = TDISCARD_DEF,
   },
 };
-PRIVATE struct winsize winsize_defaults;	/* = all zeroes */
+/* Other lines keep their unspecified dimensions. */
+PRIVATE const struct winsize winsize_defaults[2] = {
+  {0,0,0,0},
+  {CARDPUTER_DISPLAY_ROWS,CARDPUTER_DISPLAY_COLS,CARDPUTER_DISPLAY_WIDTH,CARDPUTER_DISPLAY_HEIGHT}
+};
 
 
 /*===========================================================================*
@@ -689,7 +693,7 @@ message *m_ptr;			/* pointer to message sent to task */
 	(*tp->tty_ocancel)(tp);
 	(*tp->tty_close)(tp);
 	tp->tty_termios = termios_defaults;
-	tp->tty_winsize = winsize_defaults;
+	tp->tty_winsize = winsize_defaults[tp == tty_addr(0)];
 	setattr(tp);
   }
   tty_reply(TASK_REPLY, m_ptr->m_source, m_ptr->PROC_NR, OK);
@@ -1458,6 +1462,7 @@ tty_t *tp;			/* TTY line to initialize. */
   tp->tty_intail = tp->tty_inhead = tp->tty_inbuf;
   tp->tty_min = 1;
   tp->tty_termios = termios_defaults;
+  tp->tty_winsize = winsize_defaults[tp == tty_addr(0)];
   tp->tty_icancel = tp->tty_ocancel = tp->tty_ioctl = tp->tty_close =
 								tty_devnop;
   if (tp < tty_addr(NR_CONS)) {
@@ -1607,8 +1612,20 @@ CP32_IRAM_EXT PRIVATE void cp32_console_write(tty_t *tp)
   tty_reply(tp->tty_outrepcode, tp->tty_outcaller, tp->tty_outproc, result);
 }
 
-/* Poll a bounded controller FIFO batch in TTY task context. The existing
- * decoder supplies characters; MINIX in_process supplies editing and EOT/EOF. */
+#if defined(__XTENSA__)
+#pragma GCC push_options
+#pragma GCC optimize ("Os")
+#endif
+CP32_IRAM_EXT static void cp32_console_input(tty_t *tp, char ch)
+{
+  /* The Cardputer key and some serial terminals send BS for Backspace. */
+  if (ch == '\b' && (tp->tty_termios.c_lflag & ICANON))
+    ch = tp->tty_termios.c_cc[VERASE];
+  in_process(tp, &ch, 1);
+}
+
+/* Bound each device independently so a serial paste cannot starve the
+ * keyboard. Both use the normal MINIX line discipline in TTY task context. */
 CP32_IRAM_EXT PRIVATE void cp32_console_read(tty_t *tp)
 {
   unsigned drained;
@@ -1617,14 +1634,22 @@ CP32_IRAM_EXT PRIVATE void cp32_console_read(tty_t *tp)
   for (drained = 0; drained < 8; drained++) {
     if (!cardputer_keyboard_interrupt_asserted()) break;
     if (cp32_read_keyboard_event(&event) <= 0) break;
-    if (!cp32_cardputer_key(event, &ch)) continue;
-    /* The physical Backspace key produces BS; the default MINIX erase is DEL.
-     * In raw mode preserve the original byte. */
-    if (ch == '\b' && (tp->tty_termios.c_lflag & ICANON))
-      ch = tp->tty_termios.c_cc[VERASE];
-    in_process(tp, &ch, 1);
+    if (cp32_cardputer_key(event, &ch)) cp32_console_input(tp, ch);
+  }
+  for (drained = 0; drained < 8; drained++) {
+    int byte;
+    /* Leave USB data in hardware while a full line or raw data awaits a
+     * reader. An unterminated full canonical line can still accept erase. */
+    if (tp->tty_incount == buflen(tp->tty_inbuf) &&
+        (tp->tty_eotct || !(tp->tty_termios.c_lflag & ICANON))) break;
+    byte = usbj_getc();
+    if (byte < 0) break;
+    cp32_console_input(tp, (char)byte);
   }
 }
+#if defined(__XTENSA__)
+#pragma GCC pop_options
+#endif
 
 CP32_IRAM_EXT PRIVATE void cp32_console_echo(tty_t *tp, int ch)
 {

@@ -64,6 +64,51 @@ with tempfile.TemporaryDirectory() as tmp:
         bit = zone-6+1
         assert bool(image[3072+bit//8] & (1 << (bit%8))) == (zone in (6, 7, 8))
 
+    class Credentials(C.Structure):
+        _fields_ = [('uid',C.c_uint),('gid',C.c_uint)]
+    lib.cp32_minix_access.argtypes=[Reader,C.c_uint,C.c_uint,C.c_uint,C.c_char_p,C.POINTER(Credentials),C.c_uint,C.c_int]
+    for swapped in (False,True):
+        disk=bytearray(image)
+        # Boot owner has no search, its group can read only; everyone else searches.
+        for ino,mode,uid,gid in ((1,0o40711,1,1),(2,0o40041,42,7),(3,0o100124,42,7)):
+            struct.pack_into('<H',disk,4096+(ino-1)*64,mode)
+            struct.pack_into('<HH',disk,4100+(ino-1)*64,uid,gid)
+        if swapped:disk=swapped_image(disk)
+        before=bytes(disk)
+        @Reader
+        def read_access(offset,buffer,count):
+            assert count>0 and offset+count<=len(disk)
+            C.memmove(buffer,bytes(disk[offset:offset+count]),count)
+            return count
+        def check(name,mode,uid,gid,expected,cwd=1,writable=1):
+            ids=Credentials(uid,gid)
+            assert lib.cp32_minix_access(read_access,len(disk),1,cwd,name,C.byref(ids),mode,writable)==expected,(name,uid,gid,swapped)
+        check(b'/boot',0,42,7,0)
+        for name in (b'/boot/.',b'/boot/..',b'/boot/missing',b'/boot/readme'):
+            check(name,0,42,7,-15);check(name,0,3,7,-15)
+        check(b'/boot/readme',4,3,9,0)
+        check(b'/readme',4,42,7,-15);check(b'/readme',1,42,7,0)
+        check(b'/readme',2,3,7,0);check(b'/readme',4,3,7,-15)
+        check(b'/readme',4,3,9,0);check(b'/readme',2,3,9,-15,writable=0)
+        check(b'/readme',7,0,0,0);check(b'/readme',2,0,0,-17,writable=0)
+        check(b'/readme/',0,0,0,-8);check(b'/readme/..',0,0,0,-8)
+        check(b'/..',0,0,0,0);check(b'/boot/no-such',0,0,0,-5)
+        check(b'',0,0,0,-5);check(b'/readme',8,0,0,-3)
+        # A spurious directory link must not cross a held subdirectory root.
+        endian='>' if swapped else '<'
+        struct.pack_into(endian+'H',disk,7*1024+32,1)
+        ids=Credentials(0,0)
+        assert lib.cp32_minix_access(read_access,len(disk),2,2,b'/readme',C.byref(ids),0,1)==-3
+        struct.pack_into(endian+'H',disk,7*1024+32,3)
+        assert bytes(disk)==before
+        endian='>' if swapped else '<'
+        struct.pack_into(endian+'H',disk,4096,0o40000)
+        struct.pack_into(endian+'H',disk,4096+2*64,0o100444)
+        check(b'readme',4,3,9,0,cwd=2);check(b'./readme',4,3,9,0,cwd=2)
+        check(b'/boot/readme',4,3,9,-15);check(b'../readme',4,3,9,-15,cwd=2)
+        check(b'/readme',1,0,0,-15);check(b'/',1,0,0,0);check(b'/boot/.',0,0,0,0)
+    print('ACCESS: search, real owner/group/other, root X, cwd-start and read-only precedence pass in both byte orders')
+
     def run(data, expected=0, expected_names=None, fail_at=None, short=False, path=None):
         snapshot = bytes(data)
         calls = []

@@ -17,12 +17,13 @@ def extract(name):
             depth-=1
             if depth==0:return source[m.start():opening+t.end()]
 names=['in_transfer','do_read','handle_events','in_process','echo','rawecho',
-       'back_over','reprint','out_process','cp32_console_echo','cp32_console_read',
+       'back_over','reprint','out_process','cp32_console_echo','cp32_console_input','cp32_console_read',
        'cp32_tty_poll_tick','tty_init','scr_init','cp32_cardputer_key']
 bodies=[extract(n) for n in names]
 # Preserve actual defaults and actual header indexes/layout in the harness.
 defaults=re.search(r'PRIVATE struct termios termios_defaults = \{.*?\n\};',source,re.S).group()
-prelude=r'''
+defaults+='\n'+re.search(r'PRIVATE const struct winsize winsize_defaults.*?\n\};',source,re.S).group()
+prelude=f'#include "{ROOT}/src/kernel/display.h"\n'+r'''
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -56,10 +57,19 @@ static volatile int cp32_console_ready;
 static int cursor_calls,cursor_enabled,runtime_read_pending;
 static int cp32_runtime_read_pending(void){return runtime_read_pending;}
 static unsigned get_uptime(void) {return 123;}
-static void cardputer_display_cursor(int active,unsigned ticks) {assert(ticks==123);cursor_calls++;cursor_enabled=!!active;}
+void cardputer_display_cursor(int active,unsigned ticks) {assert(ticks==123);cursor_calls++;cursor_enabled=!!active;}
 static int notifications,depth,used,replies,types[8],statuses[8],mask;
 static unsigned char events[64];
 static unsigned event_count,event_pos;
+static const unsigned char *usb_input;
+static unsigned usb_left;
+static int usbj_getc(void) {
+ if (!usb_left) return -1;
+ usb_left--; return *usb_input++;
+}
+static void usb(const char *text, unsigned count) {
+ usb_input=(const unsigned char *)text; usb_left=count;
+}
 static char output[4096], destination[130];
 static int allowed;
 static void tty_reply(int type,int caller,int proc,int status) {
@@ -76,10 +86,10 @@ static void unlock(void) {assert(mask);mask--;}
 static void interrupt(int task) {assert(task==TTY);notifications++;}
 static int cardputer_keyboard_interrupt_asserted(void) {return event_pos<event_count;}
 static int cp32_read_keyboard_event(unsigned char *e) {*e=events[event_pos++]; return 1;}
-static void cardputer_display_begin_batch(void) {depth++;}
-static void cardputer_display_end_batch(void) {assert(depth);depth--;}
-static void cardputer_display_putc(char c) {assert(depth);output[used++]=c;}
-static void cardputer_display_defer_newline(void) {
+void cardputer_display_begin_batch(void) {depth++;}
+void cardputer_display_end_batch(void) {assert(depth);depth--;}
+void cardputer_display_putc(char c) {assert(depth);output[used++]=c;}
+void cardputer_display_defer_newline(void) {
   assert(!depth); output[used++]='\r'; output[used++]='\n';
 }
 static void settimer(tty_t *tp,int on) {(void)tp;(void)on;}
@@ -93,11 +103,12 @@ static void rs_init(tty_t *tp) {(void)tp;}
 '''
 prototypes='\n'.join(' '.join(re.match(r'(?:CP32_IRAM_EXT )?(PUBLIC|PRIVATE|static) (\w+) (\w+)\(',b).groups())+'();' for b in bodies)
 prototypes=prototypes.replace('static int cp32_cardputer_key();', 'static int cp32_cardputer_key(unsigned char, char *);')
+prototypes=prototypes.replace('static void cp32_console_input();', 'static void cp32_console_input(tty_t *, char);')
 tests=r'''
 static tty_t *reset(int count) {
  tty_t *t=tty_table; memset(t,0,sizeof(*t)); tty_init(t);
  cursor_calls=cursor_enabled=0;
- notifications=depth=used=replies=event_pos=event_count=mask=0;
+ notifications=depth=used=replies=event_pos=event_count=mask=usb_left=0;
  allowed=count; memset(destination,0x55,sizeof(destination));
  return t;
 }
@@ -147,6 +158,21 @@ int main(void) {
  assert(replies==2 && statuses[1]==1 && destination[1]=='\b');
  t=reset(64);for(int i=0;i<10;i++)key('a');cp32_console_read(t);
  assert(event_pos==8 && t->tty_incount==8);cp32_console_read(t);assert(event_pos==10);
+ t=reset(64);read_request(t,64,0);usb("abx\bc\177d\r",8);handle_events(t);
+ assert(!usb_left && replies==2 && statuses[1]==4 && !memcmp(destination+1,"abd\n",4));
+ assert(!cursor_enabled);
+ t=reset(64);usb("ps\nmm\n",6);read_request(t,64,0);
+ assert(statuses[0]==3 && !memcmp(destination+1,"ps\n",3));read_request(t,64,0);
+ assert(statuses[1]==3 && !memcmp(destination+1,"mm\n",3));
+ t=reset(64);for(int i=0;i<10;i++)key('a');usb("1234567890",10);cp32_console_read(t);
+ assert(event_pos==8 && usb_left==2 && t->tty_incount==16);
+ cp32_console_read(t);assert(event_pos==10 && !usb_left && t->tty_incount==20);
+ t=reset(64);t->tty_termios.c_lflag=0;t->tty_termios.c_iflag=0;
+ usb("\r\n\b\177\200\0",6);read_request(t,64,0);
+ assert(!usb_left && statuses[0]==6 && !memcmp(destination+1,"\r\n\b\177\200\0",6));
+ for(unsigned i=0;i<buflen(t->tty_inbuf);i++) assert(in_process(t,"a",1)==1);
+ usb("b",1);cp32_console_read(t);assert(usb_left==1);
+ read_request(t,64,0);handle_events(t);assert(!usb_left);
  t=reset(64);read_request(t,0,0);assert(statuses[0]==EINVAL);
  t=reset(3);read_request(t,4,0);assert(statuses[0]==EFAULT);
  t=reset(64);read_request(t,64,0);read_request(t,64,0);assert(statuses[1]==EIO);

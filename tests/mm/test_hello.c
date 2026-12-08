@@ -2,6 +2,9 @@
 #include <string.h>
 #include <stdlib.h>
 #include <setjmp.h>
+#include <stdint.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #include "abi.h"
 int app_main(unsigned,char **,char **,const struct cp32_app_services *);
 static unsigned writes;
@@ -24,11 +27,90 @@ static void *heap_break(int delta) {
  if(used>old) memset(heap+old,0,used-old);
  return heap+old;
 }
+/* Exercise the on-board break test with real independent host children. */
+static int corrupt_growth;
+static int heap_file(unsigned op,int fd,void *buffer,unsigned arg) {
+ if(op==CP32_APP_FD_CAPS)return -38;
+ if(op==CP32_APP_FORK)return (int)fork();
+ if(op==CP32_APP_WAITPID)return (int)waitpid(fd,(int *)buffer,0);
+ assert(op==CP32_APP_BRK && !fd && !arg);
+ uintptr_t end=(uintptr_t)buffer,base=(uintptr_t)heap;
+ if(end<base || end-base>sizeof(heap))return -12;
+ unsigned size=(unsigned)(end-base);
+ if(size>used)memset(heap+used,corrupt_growth ? 1:0,size-used);
+ used=size;
+ return 0;
+}
+/* Independent process memory models the identities returned to --setid by
+ * the MM callback. The production grant rules are exercised by the MM tests. */
+static int test_uid,test_gid,test_mask=0022,grant_stime,occupied;
+static int setid_file(unsigned op,int value,void *buffer,unsigned arg) {
+ if(op==CP32_APP_FD_CAPS)return -38;
+ if(op==CP32_APP_FORK)return (int)fork();
+ if(op==CP32_APP_WAITPID)return (int)waitpid(value,buffer,0);
+ if(op==CP32_APP_MKDIR)return occupied ? -17:-30;
+ if(op==CP32_APP_UMASK){int old=test_mask;test_mask=(int)arg;return old;}
+ if(op==CP32_APP_TIME || op==CP32_APP_STIME) {
+   assert(buffer && arg==sizeof(unsigned));
+   if(op==CP32_APP_TIME){*(unsigned *)buffer=100;return 0;}
+   assert(*(unsigned *)buffer==100 && test_uid==257);return grant_stime ? 0:-1;
+ }
+ assert(!buffer && !arg);
+ switch(op) {
+ case CP32_APP_GETUID:return test_uid;
+ case CP32_APP_GETGID:return test_gid;
+ case CP32_APP_GETPGRP:return 2;
+ case CP32_APP_SETSID:return 12346;
+ case CP32_APP_SETGID:if(test_uid)return -1;assert(value==513);test_gid=value;return 0;
+ case CP32_APP_SETUID:if(test_uid)return -1;assert(value==257 && test_gid==513);test_uid=value;return 0;
+ case CP32_APP_KILL:assert(value==12345 || value==-2);return -1;
+ default:assert(0);return -38;
+ }
+}
 static int input(char *p,unsigned n) {assert(n==64);memcpy(p,"test\n",5);return 5;}
+static int credential_file(unsigned op,int effective,void *buffer,unsigned argument) {
+  if(op==CP32_APP_FD_CAPS)return -38;
+  assert(!buffer && !argument && (effective==0 || effective==1));
+  if(op==CP32_APP_GETUID)return effective ? 22:11;
+  assert(op==CP32_APP_GETGID);
+  return effective ? 65535:33;
+}
+static int unsupported_file(unsigned op,int fd,void *buffer,unsigned arg) {
+  (void)op;(void)fd;(void)buffer;(void)arg;
+  return -38;
+}
 static unsigned line_at;
 static int line_input(char *p,unsigned n) {static const char text[]="a longer line than sixteen\n";assert(n==1);if(!text[line_at])return 0;*p=text[line_at++];return 1;}
 int main(int argc,char **argv) {
   struct cp32_app_services services={1,output,quit,0,0,0,0,0};
+  if(argc>1 && (!strcmp(argv[1],"brk") || !strcmp(argv[1],"bad-brk"))) {
+    pid_t parent=getpid();
+    char *args[]={"hello","--brk",0};
+    services.version=37;services.read=input;services.sbrk=heap_break;services.file=heap_file;
+    corrupt_growth=!strcmp(argv[1],"bad-brk");
+    int r=app_main(2,args,0,&services);
+    if(getpid()!=parent)_exit(r);
+    assert(r==(corrupt_growth ? 2:0));
+    assert(!strcmp(captured,corrupt_growth ? "":"Absolute brk OK\n"));
+    return 0;
+  }
+  if(argc>1 && (!strcmp(argv[1],"setid") || !strcmp(argv[1],"bad-setid") || !strcmp(argv[1],"occupied-setid"))) {
+    pid_t parent=getpid();char *args[]={"hello","--setid",0};
+    services.version=37;services.read=input;services.getpid=get_pid;services.file=setid_file;
+    grant_stime=!strcmp(argv[1],"bad-setid");occupied=!strcmp(argv[1],"occupied-setid");
+    int r=app_main(2,args,0,&services);if(getpid()!=parent)_exit(r);
+    assert(r==(occupied ? 2:grant_stime ? 7:0) && !test_uid && !test_gid && test_mask==0022);
+    assert(!strcmp(captured,grant_stime || occupied ? "":"Set IDs OK (read-only)\n"));return 0;
+  }
+  if(argc>1 && (!strcmp(argv[1],"ids") || !strcmp(argv[1],"old-ids"))) {
+    int available=!strcmp(argv[1],"ids");
+    char *args[]={"hello","--ids",0};
+    services.version=37;services.read=input;
+    services.file=available ? credential_file:unsupported_file;
+    assert(app_main(2,args,0,&services)==(available ? 0:1));
+    assert(!strcmp(captured,available ? "uid=11 euid=22 gid=33 egid=65535\n":""));
+    return 0;
+  }
   if(argc>1 && !strcmp(argv[1],"errno")) {
     char *args[]={"hello","--errno",0};services.version=5;services.read=input;
     assert(!app_main(2,args,0,&services));assert(!strcmp(captured,"I/O errno OK\n"));return 0;

@@ -1,0 +1,30 @@
+[[TTY line=hello --t]
+[TEST --process]
+[SCHED fs-selected pc=0x40374623 sp=0x3FCA6A50 nest=0]
+[IPC V44 op=2 n=15000 owner=4294967287 blocked=1 next=7 frame=1]
+Concurrent process OK
+[TEST --signals]
+Async signals OK
+[TEST --orphan]
+INIT adoption OK
+[TEST --io-exec]
+[SCHED fs-selected pc=0x40374623 sp=0x3FCA6440 nest=0]
+Concurrent I/O exec OK
+EP PID ST U/S NAME
+-9 0 RCV 1418/0 tty
+-8 0 STP 0/0 reserved
+-7 0 RDY 4279/910 idle
+-6 0 STP 0/0 reserved
+-5 0 STP 0/0 reserved
+-4 0 RCV 545/0 disk
+-3 0 RCV 36/0 clock
+-2 0 RCV 1/0 system
+-1 0 RDY 0/0 hardware
+0 0 RCV 16/0 mm
+1 2 RUN 97/600 shell
+ children 1420/483
+2 1 RCV 0/75 init
+[TEST mm]
+[TEST ALL PASS]
+Hello exit=0
+[CTX kernel-running ticks=8446 heartbeat=4]

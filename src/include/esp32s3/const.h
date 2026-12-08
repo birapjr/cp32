@@ -13,17 +13,20 @@
 /* ── USB Serial/JTAG ──────────────────────────────────────────────────────────
  * The ESP32-S3 has a built-in USB Serial/JTAG controller that exposes a CDC
  * serial port over USB without any external chip. We use it as the kernel
- * console. EP1 is the IN endpoint (device → host).
+ * console. EP1 uses the same register address for the IN and OUT FIFOs.
  *
- * USBJ_EP1      : write one byte here to queue it for transmission
+ * USBJ_EP1      : write one byte to transmit, read one byte to receive
  * USBJ_EP1_CONF : control/status register for EP1
  *   bit 0 (WR_DONE)         : strobe — write 1 to commit the queued byte
- *   bit 1 (IN_EP_DATA_FREE) : 1 when the FIFO has room for another byte */
+ *   bit 1 (IN_EP_DATA_FREE) : 1 when the TX FIFO has room for another byte
+ *   bit 2 (OUT_EP_DATA_AVAIL): 1 when a byte can be read from the RX FIFO
+ * ESP-IDF v5.5.3 ESP32-S3 usb_serial_jtag_reg.h and usb_serial_jtag_ll.h. */
 #define USB_SERIAL_JTAG_BASE    0x60038000
 #define USBJ_EP1      (*(volatile uint32_t*)(USB_SERIAL_JTAG_BASE + 0x00))
 #define USBJ_EP1_CONF (*(volatile uint32_t*)(USB_SERIAL_JTAG_BASE + 0x04))
 #define USBJ_WR_DONE          (1u << 0)
 #define USBJ_IN_EP_DATA_FREE  (1u << 1)
+#define USBJ_OUT_EP_DATA_AVAIL (1u << 2)
 
 /* ESP-IDF v5.5.3 ESP32-S3 usb_serial_jtag_reg.h: RAW +0x08,
  * W1C +0x14, bit 8 records a host IN token for the serial endpoint.

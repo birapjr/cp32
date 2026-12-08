@@ -10,9 +10,14 @@ CP32_FS_TEXT int cp32_minix_chdir(cp32_disk_reader read, unsigned capacity,
 /* Internal descriptor inode view; owned by the single FS client. */
 CP32_FS_TEXT const struct cp32_minix_file *cp32_fd_file(int fd);
 CP32_FS_TEXT int cp32_fd_fstat(int fd,struct cp32_minix_stat *out);
+CP32_FS_TEXT int cp32_fs_check_dir_edge(cp32_disk_reader,const struct cp32_minix_super *,unsigned,unsigned,int);
+CP32_FS_TEXT int cp32_fs_getcwd(cp32_disk_reader,unsigned,unsigned,unsigned,char *,unsigned);
 CP32_FS_TEXT int cp32_fs_stat_inode(cp32_disk_reader,const struct cp32_minix_super *,unsigned,struct cp32_minix_stat *);
 CP32_FS_TEXT int cp32_fs_truncate_inode(cp32_disk_reader,cp32_disk_writer,unsigned,unsigned,unsigned);
 CP32_FS_TEXT int cp32_fs_write_inode(cp32_disk_reader,cp32_disk_writer,const struct cp32_minix_super *,unsigned,unsigned,const char *,unsigned);
+CP32_FS_TEXT int cp32_fd_open_inode(cp32_disk_reader,const struct cp32_minix_super *,unsigned);
+CP32_FS_TEXT int cp32_fd_open_mode_as(cp32_disk_reader,cp32_disk_writer,unsigned,unsigned,unsigned,
+    const char *,unsigned,unsigned,const struct cp32_fs_credentials *);
 CP32_FS_TEXT int cp32_fd_open_mode(cp32_disk_reader,cp32_disk_writer,unsigned,const char *,unsigned,unsigned);
 CP32_FS_TEXT int cp32_fd_write(int,const char *,unsigned);
 /* stadir.c */
@@ -24,6 +29,7 @@ CP32_FS_TEXT int cp32_cache_read(cp32_disk_reader read, unsigned capacity,
                                  unsigned offset, char *out, int count);
 /* filedes.c: single-client read-only descriptors; not syscall errno ABI. */
 CP32_FS_TEXT int cp32_fd_open(cp32_disk_reader read,unsigned capacity,const char *path);
+CP32_FS_TEXT int cp32_fd_shutdown(void);
 CP32_FS_TEXT int cp32_fd_close(int fd);
 CP32_FS_TEXT int cp32_fd_read(int fd,char *out,unsigned count);
 /* 1=entry, 0=EOF, negative status; shares the descriptor's byte offset. */
@@ -49,6 +55,13 @@ CP32_FS_TEXT int cp32_fs_open_directory(cp32_disk_reader read,
 CP32_FS_TEXT int cp32_fs_file_inode(cp32_disk_reader read,
     const struct cp32_minix_super *super, unsigned number, struct cp32_minix_file *file);
 /* path.c */
+CP32_FS_TEXT int cp32_fs_allowed(unsigned,unsigned,unsigned,const struct cp32_fs_credentials *,unsigned);
+CP32_FS_TEXT int cp32_fs_open_directory_as(cp32_disk_reader,const struct cp32_minix_super *,
+    unsigned,struct cp32_minix_dir *,const struct cp32_fs_credentials *);
+CP32_FS_TEXT int cp32_fs_lookup_as(cp32_disk_reader,unsigned,unsigned,unsigned,const char *,
+    const struct cp32_fs_credentials *,struct cp32_minix_super *,struct cp32_minix_stat *,struct cp32_fs_target *);
+CP32_FS_TEXT int cp32_minix_access(cp32_disk_reader,unsigned,unsigned,unsigned,const char *,
+    const struct cp32_fs_credentials *,unsigned,int);
 CP32_FS_TEXT int cp32_fs_resolve_path(cp32_disk_reader read, unsigned capacity,
     const char *path, struct cp32_minix_super *super, unsigned *number);
 /* 1=entry, 0=EOF, negative status=error; name receives a NUL terminator. */
@@ -66,7 +79,7 @@ CP32_FS_TEXT int cp32_minix_file_seek(struct cp32_minix_file *file,
                                       long offset, int whence);
 CP32_FS_TEXT int cp32_fs_read_map(struct cp32_minix_file *file,
                                   unsigned index, unsigned *zone);
-/* Trusted-shell chmod: numeric rwx bits only, no credential enforcement. */
+/* Numeric chmod for trusted filesystem clients; the application path checks ownership. */
 CP32_FS_TEXT int cp32_minix_chmod(cp32_disk_reader,cp32_disk_writer,
     unsigned,const char *,unsigned);
 /* Rename regular files to unused names in one-block directories. */
@@ -77,7 +90,7 @@ CP32_FS_TEXT int cp32_minix_rmdir(cp32_disk_reader,cp32_disk_writer,
     unsigned,const char *,const char *);
 CP32_FS_TEXT int cp32_fd_inode_open(cp32_disk_reader,unsigned);
 CP32_FS_TEXT int cp32_fd_defer_unlink(cp32_disk_reader,cp32_disk_writer,unsigned);
-CP32_FS_TEXT int cp32_fs_reap_inode(cp32_disk_reader,cp32_disk_writer,const struct cp32_minix_super *,unsigned);
+CP32_FS_TEXT int cp32_fs_reap_inode(cp32_disk_reader,cp32_disk_writer,const struct cp32_minix_super *,unsigned,int *);
 /* Unlink regular names; open inodes survive until their final close. */
 CP32_FS_TEXT int cp32_minix_unlink(cp32_disk_reader,cp32_disk_writer,
     unsigned,const char *);
@@ -116,10 +129,23 @@ CP32_FS_TEXT int cp32_minix_patch(cp32_disk_reader,cp32_disk_writer,unsigned,
 /* read.c: up to 64 bytes, zero at EOF, negative status on failure. */
 CP32_FS_TEXT int cp32_minix_file_read(struct cp32_minix_file *file,
                                       char *buffer, unsigned count);
+CP32_FS_TEXT int cp32_fs_create_at(cp32_disk_reader,cp32_disk_writer,unsigned,
+    const struct cp32_fs_target *,unsigned,unsigned short,unsigned short,unsigned *);
+CP32_FS_TEXT int cp32_fs_link_at(cp32_disk_reader,cp32_disk_writer,unsigned,unsigned,
+    const struct cp32_fs_target *);
+CP32_FS_TEXT int cp32_fs_remove_at(cp32_disk_reader,cp32_disk_writer,unsigned,
+    const struct cp32_fs_target *,unsigned);
+CP32_FS_TEXT int cp32_fs_rename_at(cp32_disk_reader,cp32_disk_writer,unsigned,
+    const struct cp32_fs_target *,const struct cp32_fs_target *);
+CP32_FS_TEXT int cp32_fs_move_at(cp32_disk_reader,cp32_disk_writer,unsigned,
+    const struct cp32_fs_target *,const struct cp32_fs_target *);
+CP32_FS_TEXT int cp32_minix_create_owned(cp32_disk_reader,cp32_disk_writer,unsigned,const char *,unsigned,unsigned short,unsigned short);
+CP32_FS_TEXT int cp32_minix_mkdir_owned(cp32_disk_reader,cp32_disk_writer,unsigned,const char *,unsigned,unsigned short,unsigned short);
 CP32_FS_TEXT int cp32_minix_mkdir_mode(cp32_disk_reader,cp32_disk_writer,unsigned,const char *,unsigned);
 CP32_FS_TEXT int cp32_fs_resize_inode(cp32_disk_reader,cp32_disk_writer,unsigned,unsigned,unsigned);
 CP32_FS_TEXT int cp32_fd_truncate(int,unsigned);
-CP32_FS_TEXT int cp32_fs_chmod_inode(cp32_disk_reader,cp32_disk_writer,const struct cp32_minix_super *,unsigned,unsigned);
+CP32_FS_TEXT int cp32_fs_set_attrs(cp32_disk_reader,cp32_disk_writer,const struct cp32_minix_super *,
+    const struct cp32_minix_stat *,unsigned,unsigned,unsigned);
 CP32_FS_TEXT int cp32_fd_pread(int,char *,unsigned,unsigned);
 CP32_FS_TEXT int cp32_fd_pwrite(int,const char *,unsigned,unsigned);
 CP32_FS_TEXT int cp32_minix_space_read(cp32_disk_reader,unsigned,struct cp32_minix_space *);

@@ -110,7 +110,7 @@ $(BUILD_DIR)/drivers/%.o: drivers/%.c drivers/sd_spi.h drivers/spi_fifo.h includ
 	$(CC) $(KERNEL_CFLAGS) -c $< -o $@
 
 $(C_OBJS) $(LIB_OBJS): Makefile
-$(C_OBJS): kernel/app_process.h kernel/proc.h include/esp32s3/app_layout.h kernel/rootdisk.h kernel/sdcard.h include/esp32s3/sd_gpio.h include/esp32s3/sd_spi2.h drivers/spi_fifo.h
+$(C_OBJS): kernel/app_process.h fs/type.h kernel/proc.h include/esp32s3/app_layout.h kernel/rootdisk.h kernel/sdcard.h include/esp32s3/sd_gpio.h include/esp32s3/sd_spi2.h drivers/spi_fifo.h
 
 $(BUILD_DIR)/lib/posix/%.o: lib/posix/%.c lib/posix/dirent.h $(FS_HEADERS) | $(BUILD_DIR)
 	mkdir -p $(@D)
@@ -132,18 +132,21 @@ $(BUILD_DIR)/mm/%.o: mm/%.c $(MM_HEADERS) | $(BUILD_DIR)
 	mkdir -p $(@D)
 	$(CC) $(KERNEL_CFLAGS) $(if $(filter main.c,$(<F)),-O0,-Os) -c $< -o $@
 
-# Filesystem C has no interrupt-entry/register-frame responsibilities.
-# Optimize this bounded service for SRAM size; kernel/assembly remain -O0.
+# FS and TTY call linked internal code directly. Device and application
+# callbacks retain indirect calls. Keep the TTY's existing optimization levels.
+$(BUILD_DIR)/tty.o: CFLAGS += -mno-target-align -mno-longcalls
 $(BUILD_DIR)/fs/%.o: fs/%.c $(FS_HEADERS) | $(BUILD_DIR)
 	mkdir -p $(@D)
-	$(CC) $(KERNEL_CFLAGS) -Os -mno-target-align -c $< -o $@
+	$(CC) $(KERNEL_CFLAGS) -Os -mno-target-align -mno-longcalls -c $< -o $@
 
 # Shell/FS services are ordinary call0 C, with no IRQ frame construction.
 # Use the same size policy as FS to retain heap/stacks as the service grows.
 $(BUILD_DIR)/lib/ansi/strtol.o: CFLAGS += -Os
 $(BUILD_DIR)/sdcard.o: CFLAGS += -Os
 $(BUILD_DIR)/memory.o: CFLAGS += -Os
-$(BUILD_DIR)/clock.o: CFLAGS += -Os
+# Clock code and direct callees are linked in internal SRAM; watchdog and
+# IRQ vector callbacks keep explicit indirect calls.
+$(BUILD_DIR)/clock.o: CFLAGS += -Os -mno-longcalls
 $(BUILD_DIR)/launch_trace.o: CFLAGS += -Os
 $(BUILD_DIR)/launch_trace.o: include/esp32s3/systimer.h
 $(BUILD_DIR)/launch_trace.o $(BUILD_DIR)/mm/process.o $(BUILD_DIR)/mm/signal.o $(BUILD_DIR)/application.o $(BUILD_DIR)/proc.o $(BUILD_DIR)/clock.o: kernel/launch_trace.h
@@ -198,7 +201,7 @@ $(BUILD_DIR)/$(TARGET).elf: $(SRC_DIR)/esp32s3.ld $(C_OBJS) $(LIB_OBJS) $(BUILD_
 	$(LD) $(LDFLAGS) $(C_OBJS) $(LIB_OBJS) $(BUILD_MPX32_O) $(BUILD_VECTORS_O) $(BUILD_IRQ_O) $(BUILD_KLIB32_O) -lgcc -o $@
 
 # Convert to raw binary for flashing
-$(BUILD_DIR)/$(TARGET).bin: $(BUILD_DIR)/$(TARGET).elf ../tools/check_call0.py
+$(BUILD_DIR)/$(TARGET).bin: $(BUILD_DIR)/$(TARGET).elf ../tools/check_call0.py ../tools/check_image_layout.py
 	python3 ../tools/check_call0.py --kernel $(BUILD_DIR)/$(TARGET).elf
 	esptool --chip esp32s3 elf2image \
 	  --flash-mode dio \
@@ -253,9 +256,11 @@ sections: $(BUILD_DIR)/$(TARGET).elf
 # Separate trusted application artifact; never flashed by this target.
 .PHONY: hello
 hello: $(BUILD_DIR)/hello.elf
-$(BUILD_DIR)/hello.elf: apps/hello/start.S apps/hello/hello.c apps/lib/heap.c apps/lib/heap.h apps/lib/io.c apps/lib/io.h lib/ansi/memcpy.c apps/hello/abi.h apps/hello/hello.ld | $(BUILD_DIR)
-	$(CC) $(CFLAGS) -Os -flto -mno-target-align -Wl,-u,memcpy -mno-longcalls -nostdlib -Wl,--gc-sections -Wl,--build-id=none -Wl,-n -Wl,-s -Wl,-T,apps/hello/hello.ld -Wl,-Map,$(BUILD_DIR)/hello.map apps/hello/start.S apps/hello/hello.c apps/lib/heap.c apps/lib/io.c lib/ansi/memcpy.c -o $@
+$(BUILD_DIR)/hello.elf: apps/hello/start.S apps/hello/hello.c apps/lib/heap.c apps/lib/heap.h apps/lib/io.c apps/lib/io.h lib/ansi/memcpy.c lib/ansi/memset.c apps/hello/abi.h apps/hello/hello.ld | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -Os -flto -mno-target-align -Wl,-u,memcpy,-u,memset -mno-longcalls -nostdlib -Wl,--gc-sections -Wl,--build-id=none -Wl,-n -Wl,-s -Wl,-T,apps/hello/hello.ld -Wl,-Map,$(BUILD_DIR)/hello.map apps/hello/start.S apps/hello/hello.c apps/lib/heap.c apps/lib/io.c lib/ansi/memcpy.c lib/ansi/memset.c -o $@
 
+$(BUILD_DIR)/tty.o $(BUILD_DIR)/display.o: kernel/display.h
+$(BUILD_DIR)/application.o $(BUILD_DIR)/tty.o: include/sys/ioctl.h include/sys/termios.h
 $(BUILD_DIR)/application.o: kernel/application.h mm/image.h mm/exec.h apps/hello/abi.h include/esp32s3/app_layout.h
 $(BUILD_DIR)/irq.o: include/esp32s3/app_layout.h
 $(BUILD_DIR)/cp32-shell.o: kernel/application.h mm/image.h mm/exec.h
