@@ -34,7 +34,7 @@ pre=r'''
 #define CP32_SUPER_INVALID 22
 #define IMAGE_BYTES 32768U
 #define CP32_WAIT_LIVE (-1000)
-struct cp32_fproc {struct cp32_fork_state *lifecycle;struct cp32_fproc *suspended;unsigned pid;unsigned short root_inode,uid,euid,gid,egid,mask;char cwd[256];int fds[4];unsigned cloexec;int input;};
+struct cp32_fproc {struct cp32_fork_state *lifecycle;struct cp32_fproc *suspended;unsigned pid;unsigned short root_inode,cwd_inode,uid,euid,gid,egid,mask;int fds[4];unsigned cloexec;int input;};
 typedef struct {int m_type,m_source,m1_i1;} message;
 struct proc {
  unsigned short p_app_group,p_app_sigmask,p_app_pending,p_app_ignore;
@@ -117,7 +117,7 @@ static void setup(void){
  p->p_messbuf=(message *)42;p->p_reg.pc=0x403d8100;p->p_reg.sp=CP32_APP_TOP-32;
  p->p_reg.a[1]=p->p_reg.sp;p->p_reg.a[2]=22;
  memset(&cp32_app_state,0,sizeof(cp32_app_state));cp32_app_state.pid=100;cp32_app_state.mask=0022;
- strcpy(cp32_app_state.cwd,"/boot");cp32_app_state.fds[0]=1;handles[0]=1;refs=1;position=0;
+ cp32_app_state.cwd_inode=2;cp32_app_state.fds[0]=1;handles[0]=1;refs=1;position=0;
  for(unsigned n=0;n<sizeof(live);n++)live[n]=(unsigned char)(n*7);
  memcpy(original,live,sizeof(live));assert(!cp32_fork_bind(procs+3));
 }
@@ -132,15 +132,15 @@ int main(void){
   int pid=101+k,status=-1;int f=allocs;
   assert(!cp32_fork_start(&active,pid,&pp,&floor,&brk));
   assert(cp32_fork_active() && allocated && active==procs+4 && active->p_pid==pid && pp==100 && refs==2);
-  assert(cp32_app_state.pid==(unsigned)pid && !strcmp(cp32_app_state.cwd,"/boot") && cp32_app_state.mask==0022);
+  assert(cp32_app_state.pid==(unsigned)pid && cp32_app_state.cwd_inode==2 && cp32_app_state.mask==0022);
   assert(allocs==f+1);
   assert(cp32_fork_wait(-1,0,0)==-10);
   memset(live,0xaa,sizeof(live)); /* Child writes code/data/stack, or execs. */
-  strcpy(cp32_app_state.cwd,"/");cp32_app_state.mask=0077;position++;
+  cp32_app_state.cwd_inode=1;cp32_app_state.mask=0077;position++;
   floor=30;brk=40;active->user_time=2;active->sys_time=3;bill_ptr=active;
   assert(cp32_fork_finish(&active,7,&pp,&floor,&brk,0)==pid);
   assert(!cp32_fork_active() && !allocated && refs==1 && active==procs+3 && pp==1 && floor==10 && brk==20);
-  assert(!memcmp(live,original,sizeof(live)) && cp32_app_state.pid==100 && !strcmp(cp32_app_state.cwd,"/boot") && cp32_app_state.mask==0022);
+  assert(!memcmp(live,original,sizeof(live)) && cp32_app_state.pid==100 && cp32_app_state.cwd_inode==2 && cp32_app_state.mask==0022);
   assert(active->child_utime==(unsigned)(k+1)*2 && active->child_stime==(unsigned)(k+1)*3 && !procs[1].child_utime);
   assert(position==k+1 && procs[4].p_flags==P_ZOMBIE);
   assert(cp32_fork_wait(pid+1,0,0)==-10 && cp32_fork_wait(pid,0,2)==-22);
@@ -197,7 +197,7 @@ int main(void){
  memset(live,0x11,sizeof(live));
  assert(!cp32_fork_start(&active,1000,&pp,&floor,&brk));
  assert(cp32_fork_pid_used(900) && cp32_fork_wait(900,0,0)==-10);
- memset(live,0x22,sizeof(live));strcpy(cp32_app_state.cwd,"/child");
+ memset(live,0x22,sizeof(live));cp32_app_state.cwd_inode=3;
  alloc_fail=1;assert(cp32_fork_start(&active,1001,&pp,&floor,&brk)==-12);alloc_fail=0;
  fail_dup=1;assert(cp32_fork_start(&active,1001,&pp,&floor,&brk)==-24);fail_dup=0;
  assert(allocated==1 && refs==2 && cp32_fproc_suspended && !cp32_fproc_suspended->suspended);
@@ -212,7 +212,7 @@ int main(void){
  memset(live,0x33,sizeof(live));active->user_time=5;
  assert(cp32_fork_finish(&active,9,&pp,&floor,&brk,0)==1001);
  assert(active==procs+5 && allocated==1 && refs==2 && pp==100);
- assert(live[0]==0x22 && live[32767]==0x22 && !strcmp(cp32_app_state.cwd,"/child"));
+ assert(live[0]==0x22 && live[32767]==0x22 && cp32_app_state.cwd_inode==3);
  assert(cp32_fork_wait(900,0,0)==-10 && cp32_fork_wait(1001,0,0)==1001);
  assert(cp32_fproc_suspended && !cp32_fproc_suspended->suspended);
  /* The child exits without collecting its second grandchild's result. */
@@ -270,7 +270,7 @@ int main(void){
  memset(live,0x11,sizeof(live));
  assert(!cp32_fork_start(&active,1400,&pp,&floor,&brk));
  active->p_flags=RECEIVING;active->p_getfrom=FS_PROC_NR;
- memset(live,0x22,sizeof(live));strcpy(cp32_app_state.cwd,"/boot");brk+=32;
+ memset(live,0x22,sizeof(live));cp32_app_state.cwd_inode=2;brk+=32;
  assert(cp32_process_group(1400,1)==1400);
  message request={0};request.m_type=2007;request.m1_i1=45;
  assert(cp32_fork_handoff(&active,&pp,&floor,&brk,&request)==1400);
@@ -280,13 +280,13 @@ int main(void){
  assert(cp32_fork_wait(0,0,0)==-10 && cp32_fork_wait(-1400,0,0)==CP32_WAIT_LIVE);
  assert(cp32_fork_start(&active,1401,&pp,&floor,&brk)==-11 && allocated==1);
  assert(cp32_process_group(100,1)==100 && cp32_fork_pid_used(1400));
- memset(live,0x33,sizeof(live));strcpy(cp32_app_state.cwd,"/parent");brk+=16;
+ memset(live,0x33,sizeof(live));cp32_app_state.cwd_inode=4;brk+=16;
  assert(cp32_fork_handoff(&active,&pp,&floor,&brk,&request)==0);
  assert(active==procs+4 && pp==100 && live[0]==0x22 && brk==floor+48);
- assert(!strcmp(cp32_app_state.cwd,"/boot") && cp32_process_group(1400,0)==1400);
+ assert(cp32_app_state.cwd_inode==2 && cp32_process_group(1400,0)==1400);
  memset(live,0x44,sizeof(live));
  assert(cp32_fork_handoff(&active,&pp,&floor,&brk,&request)==0);
- assert(active==procs+3 && live[0]==0x33 && brk==floor+32 && !strcmp(cp32_app_state.cwd,"/parent"));
+ assert(active==procs+3 && live[0]==0x33 && brk==floor+32 && cp32_app_state.cwd_inode==4);
  request.m1_i1=41;
  assert(cp32_fork_handoff(&active,&pp,&floor,&brk,&request)==0);
  assert(live[0]==0x44 && brk==floor+48);
@@ -302,22 +302,22 @@ int main(void){
  assert(!cp32_fork_start(&active,1500,&pp,&floor,&brk));
  active->p_flags=RECEIVING;active->p_getfrom=FS_PROC_NR;
  assert(cp32_process_group(1500,1)==1500);
- memset(live,0x52,sizeof(live));strcpy(cp32_app_state.cwd,"/middle");brk+=16;
+ memset(live,0x52,sizeof(live));cp32_app_state.cwd_inode=5;brk+=16;
  assert(!cp32_fork_start(&active,1501,&pp,&floor,&brk));
  active->p_flags=RECEIVING;active->p_getfrom=FS_PROC_NR;
  assert(cp32_process_group(1501,1)==1501);
- memset(live,0x53,sizeof(live));strcpy(cp32_app_state.cwd,"/leaf");brk+=16;
+ memset(live,0x53,sizeof(live));cp32_app_state.cwd_inode=6;brk+=16;
  request.m1_i1=45;
  assert(cp32_fork_handoff(&active,&pp,&floor,&brk,&request)==1501);
  assert(active==procs+4 && pp==100 && live[0]==0x52 && brk==floor+32);
  assert(cp32_fork_pid_used(100) && cp32_fork_pid_used(1500) && cp32_fork_pid_used(1501));
- assert(!strcmp(cp32_app_state.cwd,"/middle") && cp32_fork_live());
+ assert(cp32_app_state.cwd_inode==5 && cp32_fork_live());
  assert(cp32_fork_wait(1501,0,1)==0 && cp32_fork_wait(-1501,0,0)==CP32_WAIT_LIVE);
  assert(cp32_fork_start(&active,1502,&pp,&floor,&brk)==-11);
  for(int round=0;round<3;round++) {
   assert(cp32_fork_handoff(&active,&pp,&floor,&brk,&request)==0);
   assert(active==procs+5 && pp==1500 && live[0]==0x53 && brk==floor+48);
-  assert(!strcmp(cp32_app_state.cwd,"/leaf"));
+  assert(cp32_app_state.cwd_inode==6);
   assert(cp32_fork_handoff(&active,&pp,&floor,&brk,&request)==0);
   assert(active==procs+4 && live[0]==0x52 && brk==floor+32);
  }

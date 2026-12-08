@@ -16,6 +16,14 @@ extern void cp32_hardware_reset(void);
 static int console_standalone;
 static int usbj_stalled;
 
+/* Only the TTY task consumes OUT data. Reading EP1 pops one byte. */
+CP32_IRAM_EXT int usbj_getc(void)
+{
+    if (console_standalone || !(USBJ_EP1_CONF & USBJ_OUT_EP_DATA_AVAIL))
+        return -1;
+    return (uint8_t)USBJ_EP1;
+}
+
 CP32_IRAM_EXT static void usbj_putc(char c) {
     volatile uint32_t t = 200000;
     if (console_standalone) return;

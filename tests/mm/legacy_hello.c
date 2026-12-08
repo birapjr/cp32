@@ -212,12 +212,12 @@ static int position_test(void)
 }
 static int fchmod_test(void)
 {
-  struct cp32_app_stat a,b;int fd,reader;char data[2];
+  struct cp32_app_stat a,b;int fd,reader,writer;char data[2];
   fd=cp32_open_flags("/htest",CP32_O_RDWR|CP32_O_CREAT|CP32_O_EXCL,0600);
   if(fd<0 || cp32_write(fd,"ok",2)!=2 || (reader=cp32_open("/htest"))<0 || cp32_fstat(fd,&a))return 150;
   cp32_umask(0777);
   if(cp32_fchmod(reader,0440) || cp32_fstat(fd,&b) || b.mode!=0100440 || b.inode!=a.inode || b.size!=2 || cp32_lseek(fd,0,1)!=2)return 151;
-  if(cp32_open_flags("/htest",CP32_O_WRONLY,0)!=-1 || cp32_errno!=CP32_EACCES)return 152;
+  writer=cp32_open_flags("/htest",CP32_O_WRONLY,0);if(writer<0 || cp32_close(writer))return 152;
   if(cp32_unlink("/htest") || cp32_fchmod(reader,0600) || cp32_fstat(fd,&b) || b.mode!=0100600 || b.links)return 153;
   if(cp32_fchmod(reader,01000)!=-1 || cp32_errno!=CP32_EINVAL || cp32_read(reader,data,2)!=2 || data[0]!='o' || data[1]!='k')return 154;
   if(cp32_close(fd) || cp32_close(reader) || cp32_fchmod(reader,0600)!=-1 || cp32_errno!=CP32_EBADF)return 155;
@@ -308,15 +308,15 @@ static int rmdir_test(void)
 }
 static int chmod_test(void)
 {
-  struct cp32_app_stat before,after;char data[2];int fd;
+  struct cp32_app_stat before,after;char data[2];int fd,alias;
   if(cp32_chdir("/boot"))return 90;
   fd=cp32_open_flags("../mtest",CP32_O_RDWR|CP32_O_CREAT|CP32_O_EXCL,0600);
   if(fd<0)return 91;
   if(cp32_write(fd,"ok",2)!=2 || cp32_link("../mtest","malias") || cp32_fstat(fd,&before))return 92;
   cp32_umask(0777);
   if(cp32_chmod("malias",0444) || cp32_stat("../mtest",&after) || after.mode!=0100444 || after.inode!=before.inode || after.links!=2 || after.size!=2)return 93;
-  if(cp32_open_flags("../mtest",CP32_O_WRONLY,0)!=-1 || cp32_errno!=CP32_EACCES)return 94;
-  if(cp32_chmod("../mtest",0) || cp32_open("malias")!=-1 || cp32_errno!=CP32_EACCES)return 95;
+  alias=cp32_open_flags("../mtest",CP32_O_WRONLY,0);if(alias<0 || cp32_close(alias))return 94;
+  if(cp32_chmod("../mtest",0) || (alias=cp32_open("malias"))<0 || cp32_close(alias))return 95;
   if(cp32_lseek(fd,0,0) || cp32_write(fd,"yo",2)!=2 || cp32_lseek(fd,0,0) || cp32_read(fd,data,2)!=2 || data[0]!='y' || data[1]!='o')return 96;
   if(cp32_chmod("malias",0640) || cp32_fstat(fd,&after) || after.mode!=0100640)return 97;
   if(cp32_chmod("malias",01000)!=-1 || cp32_errno!=CP32_EINVAL)return 98;

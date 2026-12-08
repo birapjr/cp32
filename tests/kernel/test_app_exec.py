@@ -50,11 +50,11 @@ struct proc {
 static unsigned char disk[65536],live_text[16384],live_data[16384],staging[32768];
 static unsigned char old_text[16384],old_data[16384];
 #include "fproc.h"
-static char cp32_shell_previous[256];
-static struct cp32_fproc cp32_shell_state={.pid=1,.root_inode=1,.cwd="/"};
-static struct cp32_fproc cp32_app_state={.pid=123,.root_inode=1,.mask=0022,.cwd="/"};
+static struct cp32_fs_shell_paths cp32_shell_paths={.cwd="/"};
+static struct cp32_fproc cp32_shell_state={.pid=1,.fds=CP32_STANDARD_FDS,.root_inode=1,.cwd_inode=1};
+static struct cp32_fproc cp32_app_state={.pid=123,.fds=CP32_STANDARD_FDS,.root_inode=1,.mask=0022,.cwd_inode=1};
 
-#define cp32_shell_cwd cp32_app_state.cwd
+
 #define CP32_DEV_SYNC 11
 #ifndef OK
 #define OK 0
@@ -76,6 +76,7 @@ static int sync_result,sync_calls;
 static int cp32_shell_disk_io(int op,unsigned offset,char *buffer,int count) {
  assert(op==CP32_DEV_SYNC && !offset && !buffer && !count);sync_calls++;return sync_result;
 }
+static int cp32_root_writable(void){return 1;}
 static unsigned cp32_root_capacity(void) {return sizeof(disk);}
 static int read_count,fail_read;
 static int cp32_shell_disk_write(unsigned off,const char *p,int n) {
@@ -199,7 +200,7 @@ int main(int argc,char **argv) {
  char big[257];memset(big,'a',256);big[256]=0;const char *large[]={big,0};
  assert(cp32_execv("/boot/hello",large)==-1 && cp32_errno==CP32_E2BIG);
  assert(cp32_execv(big,args)==-1 && cp32_errno==CP32_ENAMETOOLONG);
- cp32_shell_app_files_reset();cp32_app_state.pid=123;
+ cp32_shell_app_files_reset();cp32_app_state=(struct cp32_fproc){.pid=123,.root_inode=1,.cwd_inode=1,.mask=0022,.fds=CP32_STANDARD_FDS};
  struct cp32_app_open_request w={"/wexec",CP32_O_RDWR|CP32_O_CREAT|CP32_O_EXCL,0600};
  assert(cp32_shell_app_file(CP32_APP_OPEN_MODE,0,&w,sizeof(w))==3);
  assert(cp32_shell_app_file(CP32_APP_WRITE,3,"before",6)==6);
@@ -212,7 +213,7 @@ int main(int argc,char **argv) {
  assert(cp32_shell_app_file(CP32_APP_GETFD,5,0,0)==1);
  strcpy(q.path,"hello");setup();attempt(&q,0);
  assert(cp32_shell_app_file(CP32_APP_GETFD,5,0,0)==-9);
- assert(cp32_app_state.pid==123 && cp32_app_state.mask==0077 && !strcmp(cp32_app_state.cwd,"/boot"));
+ assert(cp32_app_state.pid==123 && cp32_app_state.mask==0077 && cp32_app_state.cwd_inode==2);
  assert(cp32_shell_app_file(CP32_APP_WRITE,4,"after",5)==5);
  assert(cp32_shell_app_file(CP32_APP_SEEK_CUR,3,0,0)==11);
  assert(cp32_shell_app_file(CP32_APP_SEEK_SET,3,0,0)==0);

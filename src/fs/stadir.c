@@ -1,6 +1,7 @@
 /* MINIX stadir.c:do_stat/stat_inode responsibilities. Read-only metadata
  * helper, not the descriptor/syscall ABI. Decode disk fields for Xtensa. */
 #include "fs.h"
+#include <string.h>
 
 CP32_FS_TEXT int cp32_fs_stat_inode(cp32_disk_reader read,
     const struct cp32_minix_super *super, unsigned number, struct cp32_minix_stat *out)
@@ -47,6 +48,94 @@ CP32_FS_TEXT int cp32_fd_fstat(int fd,struct cp32_minix_stat *out)
   const struct cp32_minix_file *file=cp32_fd_file(fd);
   if(!file) return -CP32_FILE_BAD_FD;
   return cp32_fs_stat_inode(file->read,&file->super,file->inode,out);
+}
+
+/* Collect this directory's parent and the name by which it links back to
+ * child. The latter is omitted for the starting cwd. */
+CP32_FS_TEXT static int cwd_links(struct cp32_minix_dir *dir,unsigned self,unsigned child,
+                                 unsigned *parent,char component[15])
+{
+  unsigned ino,dot=0,matched_at=0;
+  char name[15];int r;
+  *parent=0;
+  while((r=cp32_minix_root_next(dir,&ino,name))>0) {
+    if(!strcmp(name,".")) {
+      if(dot || ino!=self)return -CP32_SUPER_INVALID;
+      dot=ino;
+    } else if(!strcmp(name,"..")) {
+      if(*parent)return -CP32_SUPER_INVALID;
+      *parent=ino;
+    } else if(child && ino==child) {
+      if(matched_at)return -CP32_SUPER_INVALID;
+      memcpy(component,name,15);matched_at=dir->position;
+    }
+  }
+  if(r)return r;
+  if(!dot || !*parent || (self==1 && *parent!=1))return -CP32_SUPER_INVALID;
+  if(!child)return 0;
+  if(!matched_at)return -CP32_FILE_NOT_FOUND;
+  /* An earlier duplicate name must not make the returned path resolve to
+   * another inode. Directory lookup selects the first matching entry. */
+  dir->position=0;
+  while(dir->position<matched_at) {
+    r=cp32_minix_root_next(dir,&ino,name);if(r<=0)return r ? r:-CP32_SUPER_INVALID;
+    if(!strcmp(name,component))return ino==child ? 0:-CP32_SUPER_INVALID;
+  }
+  return -CP32_SUPER_INVALID;
+}
+
+/* A directory edge inside a changed root must agree in both directions.
+ * Regular files may have several hard links and carry no parent pointer. */
+CP32_FS_TEXT int cp32_fs_check_dir_edge(cp32_disk_reader read,const struct cp32_minix_super *super,
+    unsigned parent,unsigned child,int upward)
+{
+  unsigned back,self=upward ? parent:child;
+  struct cp32_minix_dir dir;
+  char name[15];
+  int r;
+  if(parent==child)return -CP32_SUPER_INVALID;
+  r=cp32_fs_open_directory(read,super,self,&dir);
+  if(!upward && r==-CP32_FILE_NOT_DIR)return 0;
+  if(r)return r;
+  r=cwd_links(&dir,self,upward ? child:0,&back,name);
+  if(r)return r==-CP32_FILE_NOT_FOUND ? -CP32_SUPER_INVALID:r;
+  return upward || back==parent ? 0:-CP32_SUPER_INVALID;
+}
+
+/* MINIX libc getcwd walks dot-dot and finds each child's entry in its parent.
+ * CP32 performs that walk on held inode numbers without changing the cwd. */
+CP32_FS_TEXT int cp32_fs_getcwd(cp32_disk_reader read,unsigned capacity,unsigned root,
+                               unsigned cwd,char *out,unsigned size)
+{
+  struct cp32_minix_super super;
+  struct cp32_minix_dir dir;
+  char path[CP32_MINIX_PATH_MAX+1],component[15];
+  unsigned at=CP32_MINIX_PATH_MAX,child=0,parent,n,anchor=cwd,steps=0,span=1;
+  int overlong=0,r;
+  if(!out || !root || !cwd)return -CP32_SUPER_INVALID;
+  r=cp32_minix_super_read(read,capacity,&super);if(r)return -r;
+  if(root!=cwd){r=cp32_fs_open_directory(read,&super,root,&dir);if(r)return r;}
+  path[at]=0;
+  for(;;) {
+    r=cp32_fs_open_directory(read,&super,cwd,&dir);if(r)return r;
+    r=cwd_links(&dir,cwd,child,&parent,component);if(r)return r;
+    if(child && !overlong) {
+      for(n=0;component[n];n++){}
+      if(n+1>at)overlong=1;
+      else {at-=n;memcpy(path+at,component,n);path[--at]='/';}
+    }
+    if(cwd==root)break;
+    if(cwd==1)return -CP32_FILE_NOT_FOUND;
+    /* Detect a cyclic parent chain with a checkpoint at powers of two. */
+    if(parent==anchor)return -CP32_SUPER_INVALID;
+    if(++steps==span){anchor=parent;steps=0;span*=2;}
+    child=cwd;cwd=parent;
+  }
+  if(overlong)return -CP32_FILE_NAME;
+  if(at==CP32_MINIX_PATH_MAX)path[--at]='/';
+  n=sizeof(path)-at;
+  if(n>size)return -CP32_FILE_RANGE;
+  memcpy(out,path+at,n);return 0;
 }
 
 /* MINIX do_chdir/change responsibility for the single read-only command

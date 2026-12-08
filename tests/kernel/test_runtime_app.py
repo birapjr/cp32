@@ -18,10 +18,23 @@ static void quit(int n){longjmp(finished,n+1);}
 static int getpid(void){return mode>=2 || (mode==1 && forked) ? 101:100;}
 static int getppid(void){return 100;}
 static int output(const char *text,unsigned count){
+ if(mode>=5){assert(count==18 && !memcmp(text,"Alarm delivery OK\n",18));writes++;return count;}
  assert(count==23 && !memcmp(text,"Concurrent I/O exec OK\n",23));writes++;return count;
 }
 static int input(char *p,unsigned n){(void)p;(void)n;assert(0);return -1;}
 static int file(unsigned op,int fd,void *pointer,unsigned arg){
+ if(op==CP32_APP_FD_CAPS)return -38;
+ if(mode>=5){
+  switch(op){
+  case CP32_APP_SIGMASK:assert(fd==CP32_SIG_BLOCK && arg==CP32_SIGSET(CP32_SIGALRM));return 0;
+  case CP32_APP_SIGNAL:assert(fd==CP32_SIGALRM);return 0;
+  case CP32_APP_ALARM:assert(!fd && !pointer);return arg==1 ? 29:0;
+  case CP32_APP_FORK:return mode==6 ? 0:101;
+  case CP32_APP_WAITPID:assert(fd==101);*(int *)pointer=0;return 101;
+  case CP32_APP_SIGSUSPEND:assert(!*(unsigned *)pointer);if(mode==5)count_alarm(CP32_SIGALRM);return -CP32_EINTR;
+  default:assert(0);return -1;
+  }
+ }
  switch(op){
  case CP32_APP_SIGNAL:
   if(mode>=2 && fd==CP32_SIGUSR2)return CP32_SIG_IGN;
@@ -56,6 +69,10 @@ int main(int argc,char **argv){
   .getppid=getppid,.read=input,.file=file};
  char *args[]={"hello","--io-exec",0};
  char *child[]={"hello","--exec-child","3","101","100",0};
+ if(mode>=5){
+  char *args[]={"hello","--alarm",0};int r=app_main(2,args,0,&s);
+  assert(r==(mode==7 ? 6:0) && writes==(mode==5));return 0;
+ }
  if(mode==2)position=2;
  int jumped=setjmp(finished);
  if(!jumped){
@@ -72,5 +89,5 @@ with tempfile.TemporaryDirectory() as d:
  subprocess.run(['cc','-std=c99','-Wall','-Wextra','-Werror','-fsanitize=undefined',
   '-I'+str(root/'src/apps/lib'),'-I'+str(root/'src/apps/hello'),str(p/'test.c'),
   str(root/'src/apps/lib/io.c'),'-o',str(p/'test')],check=True)
- for mode in range(5):subprocess.run([str(p/'test'),str(mode)],check=True)
-print('runtime app: private I/O buffers, inherited exec descriptors/PID, signal dispositions and error reporting PASS')
+ for mode in range(8):subprocess.run([str(p/'test'),str(mode)],check=True)
+print('runtime app: private I/O buffers, inherited exec descriptors/PID, signal dispositions and alarm delivery/replacement PASS')

@@ -96,6 +96,65 @@ CP32_IRAM_EXT int cp32_ramdisk_checksum(unsigned offset, unsigned length, unsign
   return 0;
 }
 
+/* LZ4 block lengths use a nibble followed by 255-byte extensions. Bound
+ * each addition against the remaining volume before advancing either span. */
+CP32_IRAM_EXT static int block_length(const unsigned char *block, unsigned size,
+    unsigned *input, unsigned nibble, unsigned limit, unsigned *length)
+{
+  unsigned extra;
+  *length = nibble;
+  if (nibble > limit) return -1;
+  if (nibble == 15) {
+    do {
+      if (*input == size) return -1;
+      extra = block[(*input)++];
+      if (extra > limit - *length) return -1;
+      *length += extra;
+    } while (extra == 255);
+  }
+  return 0;
+}
+
+/* CP32 packages the MINIX RAM root as one LZ4 block. Decode directly into
+ * its reserved 64 KiB array. Every match reads only bytes restored during
+ * this invocation, including overlapping copies such as a run of zeros. */
+CP32_IRAM_EXT int cp32_ramdisk_restore_lz4(const unsigned char *block,
+    unsigned size, unsigned expected)
+{
+  unsigned input = 0, output = 0;
+  unsigned token, length, distance, checksum;
+  while (block && input < size) {
+    token = block[input++];
+    if (block_length(block, size, &input, token >> 4, RAMDISK_BYTES - output,
+                     &length) || length > size - input) break;
+    memcpy(ramdisk + output, block + input, length);
+    output += length;
+    input += length;
+    if (input == size) {
+      /* A full LZ4 block ends with at least five literal bytes. */
+      if (length >= 5 && output == RAMDISK_BYTES &&
+          !cp32_ramdisk_checksum(0, output, &checksum) && checksum == expected)
+        return 0;
+      break;
+    }
+    /* The last match must start at least 12 bytes before the end. */
+    if (size - input < 2 || RAMDISK_BYTES - output < 12) break;
+    distance = block[input] | ((unsigned)block[input + 1] << 8);
+    input += 2;
+    if (!distance || distance > output ||
+        block_length(block, size, &input, token & 15, RAMDISK_BYTES - output - 4,
+                     &length)) break;
+    length += 4;
+    while (length--) {
+      ramdisk[output] = ramdisk[output - distance];
+      output++;
+    }
+  }
+  /* A failed restore cannot leave a partly initialized filesystem mounted. */
+  cp32_ramdisk_reset();
+  return -1;
+}
+
 int cp32_ramdisk_format(void)
 {
   struct ramdisk_header header;

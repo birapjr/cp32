@@ -77,11 +77,12 @@ CP32_FS_TEXT static int directory_capacity(cp32_disk_reader read,cp32_disk_write
 /* Resolve a mutation target in an existing mapped directory. slot is either
  * the matching entry, the first empty slot, or EOF; found is zero if absent. */
 CP32_FS_TEXT static int mutation_location(cp32_disk_reader read,unsigned capacity,
-    const char *path,struct cp32_minix_dir *dir,unsigned *parent_inode,
+    const struct cp32_fs_target *target,struct cp32_minix_dir *dir,unsigned *parent_inode,
     char name[15],unsigned *slot,unsigned *found)
 {
   char parent[CP32_MINIX_PATH_MAX+1];unsigned char raw[16];
   unsigned length,start=0,n,i,at,ino,address;int r;
+  const char *path=target->name;
   if(!path)return -CP32_FILE_NAME;
   for(length=0;path[length];length++) {
     if(length==CP32_MINIX_PATH_MAX || path[length]<0x20 || path[length]>0x7e)
@@ -92,9 +93,15 @@ CP32_FS_TEXT static int mutation_location(cp32_disk_reader read,unsigned capacit
   if(!n || n>14 || (n==1 && path[start]=='.') ||
      (n==2 && path[start]=='.' && path[start+1]=='.'))return -CP32_FILE_NAME;
   for(i=0;i<n;i++)name[i]=path[start+i];name[n]=0;
-  if(start) {for(i=0;i<start;i++)parent[i]=path[i];parent[start]=0;}
-  else {parent[0]='/';parent[1]=0;}
-  r=cp32_fs_resolve_path(read,capacity,parent,&dir->super,parent_inode);if(r)return r;
+  if(target->parent) {
+    if(start)return -CP32_FILE_NAME;
+    *parent_inode=target->parent;
+    r=cp32_minix_super_read(read,capacity,&dir->super);if(r)return -r;
+  } else {
+    if(start) {for(i=0;i<start;i++)parent[i]=path[i];parent[start]=0;}
+    else {parent[0]='/';parent[1]=0;}
+    r=cp32_fs_resolve_path(read,capacity,parent,&dir->super,parent_inode);if(r)return r;
+  }
   r=cp32_fs_open_directory(read,&dir->super,*parent_inode,dir);if(r)return r;
   if(dir->super.log_zone_size)return -CP32_SUPER_UNSUPPORTED;
   *slot=dir->size;*found=0;
@@ -113,16 +120,18 @@ CP32_FS_TEXT static int mutation_location(cp32_disk_reader read,unsigned capacit
  * the initialized inode before entering its name. Root and nested paths share
  * the mapped directory lookup also used by rename and link. */
 CP32_FS_TEXT static int create_node(cp32_disk_reader read,cp32_disk_writer write,
-    unsigned capacity,const char *path,const char *bytes,unsigned n,int directory,unsigned mode)
+    unsigned capacity,const struct cp32_fs_target *target,const char *bytes,unsigned n,unsigned mode,
+    unsigned short uid,unsigned short gid,unsigned *created)
 {
   struct cp32_minix_dir dir;
   struct cp32_minix_super *s=&dir.super;
   unsigned char raw[64],entry[16],parent[64];char name[15];
+  int directory=(mode&0170000)==0040000;
   unsigned length,i,at,slot,ino,zbit,zone,imap=2048,zmap,itable,parent_inode,found;
   int r;
-  if(!read || !write || !path || (!directory && n && !bytes) || n>64)return -CP32_SUPER_INVALID;
+  if(!read || !write || !target->name || (!directory && n && !bytes) || n>64)return -CP32_SUPER_INVALID;
   cp32_cache_invalidate();
-  r=mutation_location(read,capacity,path,&dir,&parent_inode,name,&slot,&found);
+  r=mutation_location(read,capacity,target,&dir,&parent_inode,name,&slot,&found);
   if(r)return r;
   if(found)return -CP32_FILE_EXISTS;
   if(n>s->max_size)return -CP32_SUPER_UNSUPPORTED;
@@ -163,10 +172,12 @@ CP32_FS_TEXT static int create_node(cp32_disk_reader read,cp32_disk_writer write
     for(i=0;i<64;i++)raw[i]=0;
   } else r=n ? store(write,zone*1024,(const unsigned char *)bytes,n):0;
   if(r)return r;
-  put16(raw,directory ? (0040000|(mode&0777)):0100644,s->swapped);
+  put16(raw,mode,s->swapped);
   put16(raw+2,directory ? 2:1,s->swapped);
+  /* MINIX V2 disk inode fields i_uid and i_gid precede the 32-bit size. */
+  put16(raw+4,uid,s->swapped);
+  put16(raw+6,gid,s->swapped);
   put32(raw+8,n,s->swapped);put32(raw+24,zone,s->swapped);
-  /* New inodes receive all three times; ownership remains the current model. */
   r=cp32_fs_stamp(read,raw+12,s->swapped,7);if(r)return r;
   r=store(write,itable+(ino-1)*64,raw,64);if(r)return r;
   if(directory) {
@@ -184,22 +195,50 @@ CP32_FS_TEXT static int create_node(cp32_disk_reader read,cp32_disk_writer write
     put32(parent+8,dir.size+16,s->swapped);
     r=store(write,itable+(parent_inode-1)*64,parent,64);if(r)return r;
   }
+  if(created)*created=ino;
   return (int)n;
 }
 
 CP32_FS_TEXT int cp32_minix_create(cp32_disk_reader read,cp32_disk_writer write,
     unsigned capacity,const char *path,const char *bytes,unsigned n)
-{ return create_node(read,write,capacity,path,bytes,n,0,0644); }
+{
+  const struct cp32_fs_target target={path,0};
+  return create_node(read,write,capacity,&target,bytes,n,0100644,0,0,0);
+}
 
-/* MINIX open.c:do_mkdir, fixed0755 without a process umask/credential model. */
-CP32_FS_TEXT int cp32_minix_mkdir(cp32_disk_reader read,cp32_disk_writer write,
-    unsigned capacity,const char *path)
-{ int r=create_node(read,write,capacity,path,0,32,1,0755);return r<0 ? r:0; }
+CP32_FS_TEXT int cp32_fs_create_at(cp32_disk_reader read,cp32_disk_writer write,
+    unsigned capacity,const struct cp32_fs_target *target,unsigned mode,
+    unsigned short uid,unsigned short gid,unsigned *created)
+{
+  unsigned type=mode&0170000;
+  if((type!=0100000 && type!=0040000) || (mode&~0170777U))return -CP32_SUPER_INVALID;
+  int r=create_node(read,write,capacity,target,0,type==0040000 ? 32:0,mode,uid,gid,created);
+  return r<0 ? r:0;
+}
 
-/* Mode is set before publishing the directory entry. */
+/* MINIX common_open/do_mkdir supply the masked mode and effective IDs
+ * to alloc_inode before the name is entered in the parent directory. */
+CP32_FS_TEXT int cp32_minix_create_owned(cp32_disk_reader read,cp32_disk_writer write,
+    unsigned capacity,const char *path,unsigned mode,unsigned short uid,unsigned short gid)
+{
+  const struct cp32_fs_target target={path,0};
+  return cp32_fs_create_at(read,write,capacity,&target,0100000|(mode&0777),uid,gid,0);
+}
+
+CP32_FS_TEXT int cp32_minix_mkdir_owned(cp32_disk_reader read,cp32_disk_writer write,
+    unsigned capacity,const char *path,unsigned mode,unsigned short uid,unsigned short gid)
+{
+  const struct cp32_fs_target target={path,0};
+  return cp32_fs_create_at(read,write,capacity,&target,0040000|(mode&0777),uid,gid,0);
+}
+
 CP32_FS_TEXT int cp32_minix_mkdir_mode(cp32_disk_reader read,cp32_disk_writer write,
     unsigned capacity,const char *path,unsigned mode)
-{ int r=create_node(read,write,capacity,path,0,32,1,mode);return r<0 ? r:0; }
+{ return cp32_minix_mkdir_owned(read,write,capacity,path,mode,0,0); }
+
+CP32_FS_TEXT int cp32_minix_mkdir(cp32_disk_reader read,cp32_disk_writer write,
+    unsigned capacity,const char *path)
+{ return cp32_minix_mkdir_mode(read,write,capacity,path,0755); }
 
 /* Compatibility helper for existing root-only callers. */
 CP32_FS_TEXT int cp32_minix_create_root(cp32_disk_reader read,cp32_disk_writer write,
@@ -434,16 +473,17 @@ CP32_FS_TEXT int cp32_minix_truncate(cp32_disk_reader read,cp32_disk_writer writ
 /* MINIX link.c:do_link. Single-volume destination parent; publish an increased
  * count before the new name. Interrupted publication can overcount links but
  * cannot expose a new name with an undercount. No rollback after uncertain I/O. */
-CP32_FS_TEXT int cp32_minix_link(cp32_disk_reader read,cp32_disk_writer write,
-    unsigned capacity,const char *path,const char *destination)
+CP32_FS_TEXT int cp32_fs_link_at(cp32_disk_reader read,cp32_disk_writer write,
+    unsigned capacity,unsigned source,const struct cp32_fs_target *destination)
 {
   struct cp32_minix_dir root;struct cp32_minix_stat info;
   struct cp32_minix_super *s=&root.super;
   unsigned char entry[16],inode[64],parent[64];
   char name[15];unsigned length,i,slot,itable,parent_inode,found;int r;
-  if(!read || !write || !path || !destination)return -CP32_SUPER_INVALID;
+  if(!read || !write || !source || !destination)return -CP32_SUPER_INVALID;
   cp32_cache_invalidate();
-  r=cp32_minix_stat(read,capacity,path,&info);if(r)return r;
+  r=cp32_minix_super_read(read,capacity,s);if(r)return -r;
+  r=cp32_fs_stat_inode(read,s,source,&info);if(r)return r;
   if((info.mode&0170000)!=0100000)return -CP32_FILE_IS_DIR;
   /* MINIX V2 LINK_MAX is 127; retain this limit rather than wrapping u16. */
   if(!info.links || info.links>=127)return -CP32_FILE_LINK_LIMIT;
@@ -470,6 +510,16 @@ CP32_FS_TEXT int cp32_minix_link(cp32_disk_reader read,cp32_disk_writer write,
   return 0;
 }
 
+CP32_FS_TEXT int cp32_minix_link(cp32_disk_reader read,cp32_disk_writer write,
+    unsigned capacity,const char *path,const char *destination)
+{
+  const struct cp32_fs_target target={destination,0};
+  struct cp32_minix_super super;unsigned source;int r;
+  if(!read || !write || !path || !destination)return -CP32_SUPER_INVALID;
+  r=cp32_fs_resolve_path(read,capacity,path,&super,&source);
+  return r ? r:cp32_fs_link_at(read,write,capacity,source,&target);
+}
+
 /* Retain the root-name API for existing callers. */
 CP32_FS_TEXT int cp32_minix_link_root(cp32_disk_reader read,cp32_disk_writer write,
     unsigned capacity,const char *path,const char *name)
@@ -490,22 +540,21 @@ CP32_FS_TEXT int cp32_minix_link_root(cp32_disk_reader read,cp32_disk_writer wri
  * before reducing references. Detach last-link inode before reclaiming storage;
  * uncertain writes may leak but must never recycle a still-referenced object.
  * Regular open inodes remain allocated until the final descriptor closes. */
-CP32_FS_TEXT static int remove_node(cp32_disk_reader read,cp32_disk_writer write,
-    unsigned capacity,const char *path,const char *cwd)
+CP32_FS_TEXT int cp32_fs_remove_at(cp32_disk_reader read,cp32_disk_writer write,
+    unsigned capacity,const struct cp32_fs_target *target,unsigned cwd)
 {
-  struct cp32_minix_dir dir;struct cp32_minix_stat info,working;
+  struct cp32_minix_dir dir;struct cp32_minix_stat info;
   struct cp32_minix_super *s=&dir.super;
   char name[15];unsigned char inode[64],entry[16],bits[2],parent_links[2];
   unsigned i,at,slot,itable,word,parent_inode,found,parent_at=0;int r,fd,held=0;
-  if(!read || !write || !path)return -CP32_SUPER_INVALID;
+  if(!read || !write || !target)return -CP32_SUPER_INVALID;
   cp32_cache_invalidate();
-  r=mutation_location(read,capacity,path,&dir,&parent_inode,name,&slot,&found);if(r)return r;
+  r=mutation_location(read,capacity,target,&dir,&parent_inode,name,&slot,&found);if(r)return r;
   if(!found)return -CP32_FILE_NOT_FOUND;
-  r=cp32_minix_stat(read,capacity,path,&info);if(r)return r;
+  r=cp32_fs_stat_inode(read,s,found,&info);if(r)return r;
   if(cwd) {
     if((info.mode&0170000)!=0040000)return -CP32_FILE_NOT_DIR;
-    r=cp32_minix_stat(read,capacity,cwd,&working);if(r)return r;
-    if(info.inode==1 || info.inode==working.inode)return -CP32_FILE_BUSY;
+    if(info.inode==1 || info.inode==cwd)return -CP32_FILE_BUSY;
     if(info.links!=2)return -CP32_FILE_NOT_EMPTY;
     if(info.size<32 || info.size%16)return -CP32_SUPER_INVALID;
   } else if((info.mode&0170000)!=0100000)return -CP32_FILE_IS_DIR;
@@ -564,19 +613,28 @@ CP32_FS_TEXT static int remove_node(cp32_disk_reader read,cp32_disk_writer write
 
 CP32_FS_TEXT int cp32_minix_unlink(cp32_disk_reader read,cp32_disk_writer write,
     unsigned capacity,const char *path)
-{ return remove_node(read,write,capacity,path,0); }
+{
+  const struct cp32_fs_target target={path,0};
+  return cp32_fs_remove_at(read,write,capacity,&target,0);
+}
 
 /* The sole shell cwd is protected by inode, not string spelling. */
 CP32_FS_TEXT int cp32_minix_rmdir(cp32_disk_reader read,cp32_disk_writer write,
     unsigned capacity,const char *path,const char *cwd)
-{ return cwd ? remove_node(read,write,capacity,path,cwd):-CP32_SUPER_INVALID; }
+{
+  const struct cp32_fs_target target={path,0};
+  struct cp32_minix_super super;unsigned working;int r;
+  if(!cwd || !read || !write)return -CP32_SUPER_INVALID;
+  r=cp32_fs_resolve_path(read,capacity,cwd,&super,&working);
+  return r ? r:cp32_fs_remove_at(read,write,capacity,&target,working);
+}
 
 /* MINIX link.c:do_rename, no-replacement regular-file subset. Same-directory
  * rename rewrites one entry. Across directories publish the destination first,
  * with a temporary counted link, then remove the source and restore its count.
  * On uncertain I/O stop; both names/overcounts may remain, never retry/rollback. */
-CP32_FS_TEXT int cp32_minix_rename(cp32_disk_reader read,cp32_disk_writer write,
-    unsigned capacity,const char *oldpath,const char *newpath)
+CP32_FS_TEXT int cp32_fs_rename_at(cp32_disk_reader read,cp32_disk_writer write,
+    unsigned capacity,const struct cp32_fs_target *oldpath,const struct cp32_fs_target *newpath)
 {
   struct cp32_minix_dir olddir,newdir;struct cp32_minix_stat info;
   char oldname[15],newname[15];unsigned char entry[16],inode[64],parent[64];
@@ -586,7 +644,7 @@ CP32_FS_TEXT int cp32_minix_rename(cp32_disk_reader read,cp32_disk_writer write,
   r=mutation_location(read,capacity,oldpath,&olddir,&oldparent,oldname,&oldslot,&oldino);
   if(r)return r;
   if(!oldino)return -CP32_FILE_NOT_FOUND;
-  r=cp32_minix_stat(read,capacity,oldpath,&info);if(r)return r;
+  r=cp32_fs_stat_inode(read,&olddir.super,oldino,&info);if(r)return r;
   if((info.mode&0170000)!=0100000)return -CP32_FILE_IS_DIR;
   r=mutation_location(read,capacity,newpath,&newdir,&newparent,newname,&newslot,&newino);
   if(r)return r;
@@ -623,8 +681,8 @@ CP32_FS_TEXT int cp32_minix_rename(cp32_disk_reader read,cp32_disk_writer write,
 /* MINIX link.c:do_rename. Validate ancestry and types before removing a
  * replacement. I/O failure may leave partial changes; never roll back/free
  * uncertain storage. The no-replace API above retains its old contract. */
-CP32_FS_TEXT int cp32_minix_move(cp32_disk_reader read,cp32_disk_writer write,
-    unsigned capacity,const char *oldpath,const char *newpath)
+CP32_FS_TEXT int cp32_fs_move_at(cp32_disk_reader read,cp32_disk_writer write,
+    unsigned capacity,const struct cp32_fs_target *oldpath,const struct cp32_fs_target *newpath)
 {
   struct cp32_minix_dir olddir,newdir,child,ancestor;
   struct cp32_minix_stat source,target,parent;
@@ -663,11 +721,10 @@ CP32_FS_TEXT int cp32_minix_move(cp32_disk_reader read,cp32_disk_writer write,
     r=cp32_fs_stat_inode(read,&olddir.super,ni,&target);if(r)return r;
     if(isdir && (target.mode&0170000)!=0040000)return -CP32_FILE_NOT_DIR;
     if(!isdir && (target.mode&0170000)==0040000)return -CP32_FILE_IS_DIR;
-    r=isdir ? cp32_minix_rmdir(read,write,capacity,newpath,"/"):
-              cp32_minix_unlink(read,write,capacity,newpath);
+    r=cp32_fs_remove_at(read,write,capacity,newpath,isdir ? 1:0);
     if(r)return r;
   }
-  if(!isdir)return cp32_minix_rename(read,write,capacity,oldpath,newpath);
+  if(!isdir)return cp32_fs_rename_at(read,write,capacity,oldpath,newpath);
   /* Refresh parents after replacement removal changed link counts. */
   r=mutation_location(read,capacity,newpath,&newdir,&np,nn,&ns,&ni);if(r)return r;
   if(ni)return -CP32_SUPER_INVALID;
@@ -702,30 +759,47 @@ CP32_FS_TEXT int cp32_minix_move(cp32_disk_reader read,cp32_disk_writer write,
   return r ? r:cp32_fs_inode_time(read,&olddir.super,oi,6);
 }
 
-/* MINIX protect.c:do_chmod. Trusted shell, numeric rwx modes only; there is
- * no complete effective-UID/group permission model yet. Preserve inode
- * identity/type and non-mode fields except change time, clear unsupported special-mode bits. */
-CP32_FS_TEXT int cp32_fs_chmod_inode(cp32_disk_reader read,cp32_disk_writer write,
-    const struct cp32_minix_super *super,unsigned number,unsigned mode)
+CP32_FS_TEXT int cp32_minix_rename(cp32_disk_reader read,cp32_disk_writer write,
+    unsigned capacity,const char *oldpath,const char *newpath)
 {
-  struct cp32_minix_stat info;unsigned at,next;unsigned char raw[2];int r;
-  if(!read || !write || !super || mode>0777)return -CP32_SUPER_INVALID;
-  cp32_cache_invalidate();
-  r=cp32_fs_stat_inode(read,super,number,&info);if(r)return r;
-  next=(info.mode&~07777U)|mode;
-  if(next==info.mode)return cp32_fs_inode_time(read,super,number,4);
-  at=(2+super->imap_blocks+super->zmap_blocks)*1024+(number-1)*64;
-  put16(raw,next,super->swapped);r=store(write,at,raw,2);
-  return r ? r:cp32_fs_inode_time(read,super,number,4);
+  const struct cp32_fs_target source={oldpath,0},destination={newpath,0};
+  return cp32_fs_rename_at(read,write,capacity,&source,&destination);
 }
+
+CP32_FS_TEXT int cp32_minix_move(cp32_disk_reader read,cp32_disk_writer write,
+    unsigned capacity,const char *oldpath,const char *newpath)
+{
+  const struct cp32_fs_target source={oldpath,0},destination={newpath,0};
+  return cp32_fs_move_at(read,write,capacity,&source,&destination);
+}
+
+/* Mode, owner, group and ctime share one V2 inode sector. Prepare them
+ * together before issuing the synchronous write, preserving all other fields. */
+CP32_FS_TEXT int cp32_fs_set_attrs(cp32_disk_reader read,cp32_disk_writer write,
+    const struct cp32_minix_super *super,const struct cp32_minix_stat *st,
+    unsigned mode,unsigned uid,unsigned gid)
+{
+  unsigned char header[24];
+  unsigned swap=super->swapped;
+  unsigned at=(2+super->imap_blocks+super->zmap_blocks)*1024+(st->inode-1)*64;
+  int r;
+  if(read(at,(char *)header,sizeof(header))!=sizeof(header))return -CP32_SUPER_IO;
+  r=cp32_fs_stamp(read,header+12,swap,4);if(r)return r;
+  if(mode==st->mode && uid==st->uid && gid==st->gid &&
+     cp32_fs_u32(header+20,swap)==st->ctime)return 0;
+  put16(header,mode,swap);put16(header+4,uid,swap);put16(header+6,gid,swap);
+  return store(write,at,header,sizeof(header));
+}
+
 CP32_FS_TEXT int cp32_minix_chmod(cp32_disk_reader read,cp32_disk_writer write,
     unsigned capacity,const char *path,unsigned mode)
 {
-  struct cp32_minix_super super;unsigned number;int r;
-  if(!read || !write || !path || mode>0777)return -CP32_SUPER_INVALID;
+  struct cp32_minix_super super;struct cp32_minix_stat st;unsigned number;int r;
+  if(!read || !write || !path || (mode&~CP32_FS_ALL_MODES))return -CP32_SUPER_INVALID;
   cp32_cache_invalidate();
   r=cp32_fs_resolve_path(read,capacity,path,&super,&number);if(r)return r;
-  return cp32_fs_chmod_inode(read,write,&super,number,mode);
+  r=cp32_fs_stat_inode(read,&super,number,&st);if(r)return r;
+  return cp32_fs_set_attrs(read,write,&super,&st,(st.mode&~07777U)|mode,st.uid,st.gid);
 }
 
 /* MINIX commands/simple/cp.c streams read/write chunks. Until writable app
@@ -743,7 +817,7 @@ CP32_FS_TEXT int cp32_minix_copy(cp32_disk_reader read,cp32_disk_writer write,
   if(info.size>263U*1024)return -CP32_SUPER_UNSUPPORTED;
   r=cp32_minix_file_open(read,capacity,source,&file);if(r)return r;
   n=cp32_minix_file_read(&file,bytes,sizeof(bytes));if(n<0)return n;
-  r=create_node(read,write,capacity,destination,bytes,(unsigned)n,0,0644);
+  r=cp32_minix_create(read,write,capacity,destination,bytes,(unsigned)n);
   if(r<0)return r;
   while(file.position<file.size) {
     n=cp32_minix_file_read(&file,bytes,sizeof(bytes));
@@ -835,14 +909,16 @@ failed:
 /* MINIX put_inode: only a detached zero-link inode is reclaimable. The final
  * descriptor remains registered during validation, then close consumes it. */
 CP32_FS_TEXT int cp32_fs_reap_inode(cp32_disk_reader read,cp32_disk_writer write,
-    const struct cp32_minix_super *s,unsigned number)
+    const struct cp32_minix_super *s,unsigned number,int *changed)
 {
   unsigned char raw[64],bits[2];unsigned at,i,word;int r;
+  if(changed)*changed=0;
   at=(2+s->imap_blocks+s->zmap_blocks)*1024+(number-1)*64;
   if(read(at,(char *)raw,64)!=64)return -CP32_SUPER_IO;
   if(cp32_fs_u16(raw+2,s->swapped))return 0; /* failed unlink left a link */
   if((cp32_fs_u16(raw,s->swapped)&0170000)!=0100000)return -CP32_SUPER_INVALID;
   r=snapshot_zones(read,s,raw);if(r)return r;
+  if(changed)*changed=1; /* A failed write may have reached the medium. */
   for(i=0;i<64;i++)raw[i]=0;
   r=store(write,at,raw,64);if(r)return r;
   for(i=0;i<264;i++)if(shrink_zones[i]) {

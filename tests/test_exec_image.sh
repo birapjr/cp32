@@ -20,6 +20,13 @@ cc -std=c99 -Wall -Wextra -Werror -I"$root/src/apps/hello" \
   "$root/tests/mm/test_hello.c" "$root/src/apps/hello/hello.c" "$root/src/apps/lib/heap.c" "$root/src/apps/lib/io.c" -o "$work/hello"
 "$work/hello" --suite
 "$work/hello"
+"$work/hello" ids
+"$work/hello" old-ids
+"$work/hello" setid
+"$work/hello" bad-setid
+"$work/hello" occupied-setid
+"$work/hello" brk
+"$work/hello" bad-brk
 "$work/hello" line
 "$work/hello" ppid
 "$work/hello" pid
@@ -37,3 +44,4 @@ cc -std=c99 -Wall -Wextra -Werror -I"$root/src/apps/hello" \
 cc -std=c99 -Wall -Wextra -Werror -I"$root/src/apps/hello" \
   "$root/tests/mm/test_hello.c" "$root/tests/mm/legacy_hello.c" "$root/src/apps/lib/heap.c" "$root/src/apps/lib/io.c" -o "$work/legacy"
 for mode in errno io read trim resize alloc malloc heap; do "$work/legacy" "$mode"; done
+python3 "$root/tests/tools/test_image_layout.py"

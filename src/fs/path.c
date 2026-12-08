@@ -1,12 +1,24 @@
 /* MINIX path.c:last_dir/advance/search_dir responsibilities.
- * Iterative directory traversal; relative paths start at root for now. */
+ * The walk starts at an explicit inode and checks search before each lookup. */
 #include "fs.h"
 
-CP32_FS_TEXT int cp32_fs_resolve_path(cp32_disk_reader read, unsigned capacity,
-    const char *path, struct cp32_minix_super *super, unsigned *number)
+/* MINIX protect.c:forbidden selects one owner/group/other class. Root
+ * can search every directory and execute non-directories with any X bit. */
+CP32_FS_TEXT int cp32_fs_allowed(unsigned mode,unsigned uid,unsigned gid,
+    const struct cp32_fs_credentials *ids,unsigned wanted)
+{
+  unsigned rights;
+  if(!ids->uid)rights=((mode&0170000)==0040000 || (mode&0111)) ? 7:6;
+  else rights=mode>>(ids->uid==uid ? 6:ids->gid==gid ? 3:0);
+  return (rights&wanted)==wanted;
+}
+
+CP32_FS_TEXT static int walk(cp32_disk_reader read,unsigned capacity,const char *path,
+    unsigned root,unsigned current,const struct cp32_fs_credentials *ids,struct cp32_minix_super *super,
+    unsigned *number,struct cp32_fs_target *leaf)
 {
   struct cp32_minix_dir dir;
-  unsigned length, offset = 0, current = 1, next, start, count, i;
+  unsigned length, offset = 0, next, start, count, i;
   char entry[15];
   int result;
   if (!path || !*path) return -CP32_FILE_NAME;
@@ -22,16 +34,30 @@ CP32_FS_TEXT int cp32_fs_resolve_path(cp32_disk_reader read, unsigned capacity,
     while (path[offset] && path[offset] != '/') offset++;
     count = offset - start;
     if (count > 14) return -CP32_FILE_NAME;
-    result = cp32_fs_open_directory(read, super, current, &dir);
+    result = cp32_fs_open_directory_as(read, super, current, &dir, ids);
     if (result) return result;
     while ((result = cp32_minix_root_next(&dir, &next, entry)) > 0) {
       for (i = 0; i < count && entry[i] == path[start+i]; i++) {}
       if (i == count && !entry[i]) break;
     }
-    if (result <= 0) return result ? result : -CP32_FILE_NOT_FOUND;
-    /* Stay at the filesystem root even if its on-disk dot-dot is corrupt. */
-    if (!(current == 1 && count == 2 && path[start] == '.' && path[start+1] == '.'))
-      current = next;
+    if(result>=0 && leaf && !path[offset]) {
+      leaf->name=path+start;
+      leaf->parent=current;
+    }
+    if (result<=0)return result ? result:-CP32_FILE_NOT_FOUND;
+    if(count==1 && path[start]=='.') {
+      if(next!=current)return -CP32_SUPER_INVALID;
+    } else if(count==2 && path[start]=='.' && path[start+1]=='.') {
+      if(current==root || current==1)continue;
+      if(root!=1) {
+        result=cp32_fs_check_dir_edge(read,super,next,current,1);
+        if(result)return result;
+      }
+    } else if(root!=1) {
+      result=cp32_fs_check_dir_edge(read,super,current,next,0);
+      if(result)return result;
+    }
+    current=next;
   }
   /* A trailing slash requires a directory, including paths made of slashes. */
   if (path[length-1] == '/') {
@@ -40,6 +66,41 @@ CP32_FS_TEXT int cp32_fs_resolve_path(cp32_disk_reader read, unsigned capacity,
   }
   *number = current;
   return 0;
+}
+
+CP32_FS_TEXT int cp32_fs_resolve_path(cp32_disk_reader read,unsigned capacity,
+    const char *path,struct cp32_minix_super *super,unsigned *number)
+{
+  return walk(read,capacity,path,1,1,0,super,number,0);
+}
+
+/* Return the searched parent for a final entry, whether present or absent.
+ * A missing intermediate component and a trailing slash leave it at zero. */
+CP32_FS_TEXT int cp32_fs_lookup_as(cp32_disk_reader read,unsigned capacity,
+    unsigned root,unsigned cwd,const char *path,const struct cp32_fs_credentials *ids,
+    struct cp32_minix_super *super,struct cp32_minix_stat *info,struct cp32_fs_target *leaf)
+{
+  unsigned number;
+  int r;
+  if(!root || !cwd || !ids)return -CP32_SUPER_INVALID;
+  if(leaf){leaf->name=0;leaf->parent=0;}
+  if(!path || !*path)return -CP32_FILE_NOT_FOUND;
+  r=walk(read,capacity,path,root,*path=='/' ? root:cwd,ids,super,&number,leaf);
+  return r ? r:cp32_fs_stat_inode(read,super,number,info);
+}
+
+CP32_FS_TEXT int cp32_minix_access(cp32_disk_reader read,unsigned capacity,
+    unsigned root,unsigned cwd,const char *path,const struct cp32_fs_credentials *ids,
+    unsigned wanted,int writable)
+{
+  struct cp32_minix_super super;
+  struct cp32_minix_stat info;
+  int result;
+  if(wanted&~7U)return -CP32_SUPER_INVALID;
+  result=cp32_fs_lookup_as(read,capacity,root,cwd,path,ids,&super,&info,0);
+  if(result)return result;
+  if(!cp32_fs_allowed(info.mode,info.uid,info.gid,ids,wanted))return -CP32_FILE_ACCESS;
+  return (wanted&2) && !writable ? -CP32_FILE_READONLY:0;
 }
 
 CP32_FS_TEXT int cp32_minix_root_next(struct cp32_minix_dir *dir,

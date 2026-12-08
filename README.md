@@ -17,7 +17,7 @@ MINIX or POSIX system.
 | Area | Implemented |
 | --- | --- |
 | Kernel | Standalone boot, exception vectors, task scheduling, timer interrupts, blocking message passing, memory allocation and system/device services through IPC. |
-| Console | Cardputer keyboard, LCD text output, line input, backspace, scrolling and a blinking block cursor. USB Serial/JTAG provides diagnostics. |
+| Console | Cardputer keyboard, LCD text output, line input, backspace, scrolling and a blinking block cursor. USB Serial/JTAG accepts terminal input and streams diagnostics in development mode. |
 | Storage | Persistent MINIX V2 root filesystem on microSD over hardware SPI2, with a GPIO-SPI alternative and a separate RAM recovery build. |
 | Filesystem | File/directory reads, growing directories, metadata, seeking, creation, writes, sparse extension, truncation, hard links, unlink, empty-directory removal, file replacement and directory moves, numeric permission changes and free-space reporting. |
 | File lifetime | Shared open descriptions, independent opens, descriptor duplication, close-on-exec, and continued access after unlink until final close reclaims storage. |
@@ -34,20 +34,16 @@ MINIX or POSIX system.
 | Time and persistence | Explicit time APIs, automatic data/directory/permission-change timestamps, synchronous verified SD writes and `sync`/`fsync`. File contents and timestamps survive restart. |
 | Maintenance | Optional firmware updates applications directly on SD. Host tools generate configurable SD images and check offline filesystem consistency without modifying media. |
 
-Current firmware is **APP-SLICE 207**, with application service ABI **37**.
-The host suite contains **82 test scripts**. Normal SD, GPIO-SPI, RAM recovery
-and both SD updater variants build and pass image-layout checks.
-
-**Image 207 passed all five `hello --t` checks on the Cardputer updater.**
-The run covered concurrent processes, asynchronous signals, INIT orphan
-adoption, concurrent I/O and exec, and memory allocation and release. USB
-reported `[TEST ALL PASS]` and `Hello exit=0`. The suite's `ps` output showed
-PID 1 (INIT) waiting and no remaining application or zombie rows.
-[Image 207 USB capture](docs/hardware/app-slice-v207-updater-pass.log).
-
-One updater run is confirmed. Priority 1 hardware acceptance still needs a
-repeat on the updater, runs on normal firmware and a run after a full power
-cycle. [Hardware checklist](docs/hardware/pending-tests.md).
+Current source identifies as **SYS-REBOOT 222** and keeps application service ABI
+**37**. The Cardputer has passed per-process credential queries, signal masks
+and actions, pause, alarm delivery, absolute brk, caller-supplied exec
+environments and real-ID access checks. USB input also passed a direct
+power-on process-suite run. The operator confirmed its five LCD dots and
+blinking cursor.
+[Cold boot](docs/hardware/usb-tty-v208-power-on.log) ·
+[Signal actions](docs/hardware/sigaction-v212-normal.log) ·
+[Exec environments](docs/hardware/exec-env-v213-normal.log) ·
+[Access checks](docs/hardware/fs-access-v214-normal.log).
 
 The 100 MiB filesystem and data timestamps passed a
 [two-boot persistence check](docs/hardware/fs-data-time-v166-pass.log);
@@ -62,35 +58,47 @@ also survived restart. Detailed acceptance history and remaining work live in
   job at a time; its independently scheduled children can fork and exec other
   programs. The shell resumes when the root and its adopted descendants finish.
   A separate user-space shell, background jobs and full libc remain later work.
-- Each process has a private 32 KiB image plus about 1 KiB of lifecycle/filesystem
+- Each process has a private 32 KiB image plus about 2 KiB of lifecycle/filesystem
   metadata. A single physical execution window holds the selected image:
   16 KiB text, 12 KiB data/heap and 4 KiB stack. Timer switches copy images in
   internal SRAM; this is single-core preemption, without memory protection.
   Available heap and process slots bound concurrency; failed fork/exec returns
   an error while preserving the caller.
-- Handler contexts are held by MM. Caught signals defer while another handler
-  runs; SIGKILL and default termination can still take effect. Terminal reads
-  and waits are interruptible; bounded synchronous disk transfers finish before
-  delivery. Job control, alternate signal stacks and POSIX `sigaction` flags
-  are not provided. Supported hardware faults terminate the affected process;
-  kernel/callback faults and nested exceptions remain terminal.
-- Each application has **four file slots (3–6)**; the shared backend has eight.
-  Standard streams 0–2 use callbacks. Shell input redirection is supported;
-  general descriptor-based standard-stream redirection, output redirection and
-  pipelines are not.
+- `cp32_sigaction` queries and installs a handler, signal mask and flags.
+  `CP32_SA_RESETHAND` restores default disposition before entry. Following
+  MINIX 2, `CP32_SA_NODEFER` removes the delivered signal from the handler
+  mask after applying the action mask. Other flag bits return `EINVAL`,
+  including ONSTACK, RESTART, SIGINFO, NOCLDWAIT and NOCLDSTOP.
+  `cp32_signal` handlers defer other catches until return or `sigsuspend`.
+  MM saves up to 16 nested register contexts. Additional catches stay pending
+  until a frame is available. SIGKILL and default termination remain eligible.
+  Signals interrupt terminal reads and waits. Bounded synchronous disk transfers
+  finish before delivery. Supported hardware faults terminate the affected process.
+  Kernel and callback faults and nested exceptions remain terminal.
+- Each application has seven local descriptor slots (0–6). Stdin, stdout and
+  stderr start on the console unless redirected. Applications may close,
+  duplicate or redirect all seven. Duplicates share offsets and status flags.
+  The backend holds eight inode handles. The shell supports input redirection;
+  output redirection syntax and pipelines remain future shell work.
 - The filesystem is single-mount. Names are at most **14 bytes**, paths at most
   **255 bytes**. Directories grow through direct and single-indirect blocks
   (up to 263 KiB with 1 KiB zones), reusing deleted slots.
   Symbolic links, recursive deletion, mounts and hot removal/remount are unsupported.
   Replacement of open/current working directories remains protected.
+- Application hard links, unlink, rename, mkdir and rmdir check effective IDs.
+  Each supplied path component needs directory search permission. Changing a
+  name requires write and search in its parent. Rename checks both parents.
+  `hello --ns` exercises these paths on the shipped volume without changing it.
 - Writes/reclamation support **1 KiB zones and direct/single-indirect mappings
   through 263 KiB**, bounded by volume space and the superblock maximum.
   Read support also includes double-indirect files. The generated SD volume
   is **100 MiB with 4,096 inodes**; RAM recovery keeps its 64 KiB fixture.
   Use `df` to check available space.
-- Permission bits affect new file opens and executable loading, but owner/group
-  access control, directory-search enforcement and special mode bits remain
-  incomplete. Existing descriptors retain their open-time access.
+- The FS checks effective IDs for path search during open, directory reads,
+  stat, chdir and exec. New files and directories inherit the effective owner
+  and group. Existing descriptors retain their open-time access. Namespace
+  updates require write and search on the affected parent directories. Root
+  or the inode owner can change mode.
 - Wall time starts at the Unix epoch after each boot until explicitly set.
   There is no persistent RTC or network time synchronization. Stored inode
   timestamps persist, but a later read can move access time backwards when
@@ -218,16 +226,31 @@ A filled square blinks every half-second at the current input position, follows
 typing/backspace and disappears when input completes. It is a display overlay,
 not part of the command text.
 
-### USB diagnostics
+### USB console
 
-Connect a USB data cable and open a serial reader:
+For a power-on capture, start the project reader while USB is disconnected,
+then connect the Cardputer. It preserves queued bytes and leaves DTR/RTS
+alone. The log file must be new.
+
+```sh
+python3 tools/cardputer_console.py --wait --log cold-boot.log
+```
+
+Use `--follow --log resets.log` to keep one capture through multiple USB
+disconnects and reconnects. Console status goes to stderr, and the log
+contains only bytes received from the board. Ctrl+C ends the capture.
+
+For an interactive session you can also use `screen`.
 
 ```sh
 screen /dev/cu.usbmodem2101 115200
 ```
 
-A serial reader starts the waiting kernel with diagnostics enabled. Shell input
-still comes from the **Cardputer keyboard**; USB carries the development log.
+Opening the port starts the waiting kernel with diagnostics enabled. From image
+208 onward, type shell commands and application input through either the USB
+terminal or the Cardputer keyboard. Send a single LF or CR for Enter. The LCD
+shows the prompt and local echo. USB reports accepted shell lines, application
+output and diagnostics.
 
 From a running standalone session, connecting USB and opening a serial reader
 requests a full reset and reload. Some host drivers request data immediately
@@ -262,7 +285,7 @@ used directly. Builtins take priority.
 | `append path text` | SD only: append 1–64 bytes to a non-executable file, allocating zones as needed. |
 | `truncate path length` | SD only: shrink a non-executable file to a decimal byte count, releasing unused zones. Zero empties the file. |
 | `link existing newpath` | SD only: create a hard link in an existing parent directory sharing the source inode/data; the destination must be new. |
-| `chmod mode path` | SD only: persist octal mode 000–777 on a file or directory. Execute bits affect program launch; full read/write/search permission enforcement is not implemented. |
+| `chmod mode path` | On writable SD, set rwx and optional set-user-ID or set-group-ID bits on a file or directory. |
 | `mv oldpath newpath` or `rename oldpath newpath` | SD only: move files/directories to an explicit destination path; replace a file or an empty directory of the same type. Open replaced files remain usable until close. |
 | `rm path` or `unlink path` | SD only: remove one regular-file name; the last link releases its inode and supported data/indirect zones. Open regular files survive until their last descriptor closes; directories are rejected. |
 | `run path [arguments]` | Load an executable by absolute or current-directory-relative path; no PATH search. |
@@ -270,6 +293,10 @@ used directly. Builtins take priority.
 | `hello --t` | Run concurrent process, signal, orphan, I/O/exec and MM checks; USB details, five LCD progress dots and a final result. |
 | `hello --fs-owner` | Check private cwd/umask, inherited descriptor offsets, child close and slot reuse. Included in `--t`. |
 | `hello --line` | Read and echo a console line. |
+| `hello --execenv` | Replace the running program with an explicit environment, then with an empty environment. |
+| `hello --alarm`, `hello --brk` | Check timer-driven signal delivery and absolute heap growth, rollback and process isolation. |
+| `hello --pause`, `hello --suspend` | Check signal-driven wakeup and nested temporary-mask restoration. |
+| `hello --ids` | Print the real and effective user and group IDs of the running program (image 209 applications). |
 | `hello --pid`, `hello --ppid`, `hello --env`, `hello --exit N` | Display identity/environment or exit with a supplied status. |
 | `hello [arguments]` | Load `/boot/hello`, pass arguments and report its exit status. |
 | `run /boot/ls [-ald] [path ...]` | Standalone listing: `-a` includes hidden entries, `-l` shows mode/links/UID/GID/bytes, `-d` shows directories themselves. Defaults to current directory. |
@@ -335,7 +362,12 @@ The application runtime in [src/apps/lib/io.h](src/apps/lib/io.h) exposes:
 | `mkdir`, `rmdir`, `link`, `unlink` | Create directories/hard links and remove names. Empty-directory removal protects root, open directories and both clients' working directories. Unlinked regular files survive until final close. |
 | `rename` | Replace files or empty directories, move directories across parents and preserve inode identity/cwd. Available through the current application ABI. |
 | `rename_noreplace` | Rename/move regular files while retaining identity and open descriptors; no replacement of a different inode. |
-| `chmod`, `fchmod` | Set rwx modes 0000–0777, independent of umask. Descriptor mode changes also work after unlink and through read-only handles. |
+| `chown` | Root may change owner and group. An owner may select their own effective group. Success clears both set-ID bits. |
+| `reboot` | A process with effective UID zero may request a normal restart. FS synchronizes the volume and handles unlinked open files before the hardware reset. |
+| Terminal `ioctl` | Read or immediately set termios, or read the console window size. The Cardputer reports 16 columns by 12 rows on its 240 × 135 display. Ordinary files return `ENOTTY`. |
+| `chroot`, `chdir`, `getcwd` | Root may change the process filesystem root. Absolute paths begin there. Existing descriptors and the working directory survive. An outside working directory has no reportable absolute path. |
+| `access(path, mode)` | Uses the caller’s real UID and GID for ancestor search and the final permission check. Root needs an execute bit on regular files. A write check on RAM recovery or write-locked SD returns `EROFS` after permissions pass. |
+| `chmod`, `fchmod` | Root or the owner may set rwx and set-ID bits independently of umask. Descriptor changes also work after unlink and through read-only handles on writable media. |
 | `dup`, `dup2`, `fcntl(F_DUPFD)` | Share open descriptions; choose an exact target or the lowest free slot above a minimum. File slots only; 0–2 remain reserved. |
 | `fcntl` flags | Independent CLOEXEC flags and shared access/status flags. Duplication clears new CLOEXEC; dup2 to itself is a no-op. |
 | `chdir`, `getcwd`, `umask` | Process-local state inherited from the shell. Application changes do not change shell state. |
@@ -346,8 +378,12 @@ The application runtime in [src/apps/lib/io.h](src/apps/lib/io.h) exposes:
 | `fork`, `wait`, `waitpid`, `yield` | MM-owned private-image fork, independently scheduled children, selective/group waits, WNOHANG and encoded exit/signal status. Exits retain zombie slots until wait; INIT adopts orphans. |
 | `times` | Caller and child user/system CPU ticks and uptime at 60 Hz. |
 | `kill` | PID, caller-group, negative-group and all-application selectors, with real/effective UID permission checks. Signal 0 probes live applications and retained exits. Kernel/services are excluded. |
+| `getuid`, `geteuid`, `getgid`, `getegid` | Query the calling process’s real and effective credentials. |
+| `setuid`, `setgid` | Set both real and effective IDs. Root can choose any 16-bit ID. An unprivileged process can select its current real user or group ID. |
+| `alarm`, `brk` | Set or cancel a per-process SIGALRM deadline and set the absolute heap break. |
+| `pause`, `sigsuspend` | Sleep until signal delivery, with optional atomic mask replacement and restoration. |
 | `signal`, `signal_handler`, `sigprocmask`, `sigpending` | Default/ignore/function dispositions and blocked/pending sets for signals 1–15. Fork inherits handlers and masks, with no pending signals. Exec resets caught handlers and preserves ignored dispositions, masks and pending signals. |
-| `execv` | Stage and replace the current application; preserve PID, cwd, umask and non-CLOEXEC handles. A failed exec leaves the original application intact. |
+| `execv`, `execve` | Stage and replace the current application, preserving PID, cwd, umask and non-CLOEXEC handles. Execve supplies the replacement environment. A successful exec applies the executable’s set-ID bits to effective credentials. Both calls preserve the original application on failure. |
 
 Applications can use `cp32_sigemptyset`, `cp32_sigfillset`, `cp32_sigaddset`,
 `cp32_sigdelset` and `cp32_sigismember` with a `cp32_sigset_t`. These functions
@@ -446,24 +482,22 @@ no firmware flash is needed. See [checker usage and limits](docs/fsck.md).
 
 ### Current hardware acceptance
 
-On the passing updater run, the first complete save and restore of two 32 KiB
-process images took 49,270 SYSTIMER counts (`0xC076`), or **3.08 ms** at
-16 MHz. The same trace recorded signal delivery and return before
-`Concurrent process OK`. [USB capture](docs/hardware/app-slice-v207-updater-pass.log).
+Image 207's updater completed two process-suite runs. Image 208 enabled direct
+USB input and passed two consecutive runs on both updater and normal SD
+firmware. Each run ended with `[TEST ALL PASS]` and `Hello exit=0`. After
+each pair, `ps` showed INIT waiting and all application slots released. The
+MM and disk requests returned 0 and `hello --line` echoed an edited line.
+[Updater capture](docs/hardware/usb-tty-v208-updater.log) ·
+[Normal capture](docs/hardware/usb-tty-v208-normal.log).
 
-Use the same SD card for the remaining checks.
-
-1. Run `hello --t` again on the updater.
-2. From `src/`, run `make flash` to install normal firmware. Confirm
-   `[TEST APP-SLICE 207]` on USB and run `hello --t` twice.
-3. Power the Cardputer fully off, restart it and run `hello --t` once more.
-   Save the USB logs. Each successful run should end with `[TEST ALL PASS]`
-   and `Hello exit=0`. On the LCD, look for five dots followed by the result
-   on a new line.
-
-To check interactive input, run `hello --line`, edit a short line and confirm
-the cursor blinks. Use `ps`, `mm` and `disk` at the shell prompt to check that
-the services still respond. [Full hardware checklist](docs/hardware/pending-tests.md).
+To repeat the checks, open the USB terminal, wait for `[TTY user-entry]`,
+and send one command at a time. On the updater run `apps` and `sync` first.
+Run `hello --t` twice, then `ps`, `mm`, `disk` and `hello --line`. For
+the line test, send `abc`, Backspace, `d` and Enter. The USB output should
+contain `abd` and exit 0. Check the LCD for five progress dots during the
+suite and a blinking cursor while waiting for input. For cold acceptance,
+power the board completely off, restart and run the suite as the first app.
+[Hardware checklist](docs/hardware/pending-tests.md).
 
 ### Timestamp and restart check
 

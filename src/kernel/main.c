@@ -216,7 +216,7 @@ void main(void)
   cp32_user_handoff_gate = 1;
 
   status_line("systemer irq start", 0);
-  usbj_print("[FEATURE APP-SLICE 207]");
+  usbj_print("[FEATURE SYS-REBOOT 222]");
   usbj_print_u32((uint32_t)cp32_boot_clock_descriptor_check());
   usbj_print("\r\n");
 
@@ -273,12 +273,12 @@ void main(void)
     int storage_result=cp32_root_init();
 #if !CP32_ROOT_RAM
 #ifdef CP32_SD_SOFT
-    usbj_print("[SD V207 transport=gpio]\r\n");
+    usbj_print("[SD V222 transport=gpio]\r\n");
 #else
-    usbj_print("[SD V207 transport=spi2 init-hz=400000 read-hz=4000000]\r\n");
+    usbj_print("[SD V222 transport=spi2 init-hz=400000 read-hz=4000000]\r\n");
 #endif
 #endif
-    usbj_print("[ROOT V207 backend=" CP32_ROOT_NAME " result=");
+    usbj_print("[ROOT V222 backend=" CP32_ROOT_NAME " result=");
     if(storage_result<0)usbj_print("-");
     usbj_print_u32((uint32_t)(storage_result<0 ? -storage_result:storage_result));
   }
@@ -349,9 +349,9 @@ void main(void)
     usbj_print("]\r\n");
   /* Keep image identity adjacent to the handoff into the idle workload. */
 #if CP32_UPDATE_APPS
-  usbj_print("[UPDATER 207 enabled]\r\n");
+  usbj_print("[UPDATER 222 enabled]\r\n");
 #endif
-  usbj_print("[TEST APP-SLICE 207]\r\n");
+  usbj_print("[TEST SYS-REBOOT 222]\r\n");
   kernel_idle_loop();
 }
 

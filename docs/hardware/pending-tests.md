@@ -1,14 +1,77 @@
-# Pending hardware acceptance — image 207 APP-SLICE
+# Cardputer hardware acceptance
 
-The image 207 updater passed one full `hello --t` run on the Cardputer.
-USB recorded all five checks, `[TEST ALL PASS]` and `Hello exit=0`. The first
-image swap took 3.08 ms. [USB capture](app-slice-v207-updater-pass.log).
+Build and flash from `src/`. Keep the existing SD card inserted. Image 208
+and later accept shell commands through the USB terminal at 115200 baud. Wait
+for `[TTY user-entry]` before the first command and for each result before
+sending the next one. Use one LF or CR per command.
 
-1. Repeat `hello --t` on the updater with the same SD card.
-2. From `src/`, run `make flash` to install normal firmware. Capture USB
-   from boot, confirm `[TEST APP-SLICE 207]` and run `hello --t` twice.
-3. Power off fully, restart normal firmware and run `hello --t` as the first
-   application. Save the USB logs from each run.
+The image 207 updater passed its [repeat run](app-slice-v207-updater-repeat.log).
+Image 208 passed the same process suite twice on the [updater](usb-tty-v208-updater.log)
+and twice on [normal firmware](usb-tty-v208-normal.log). Both captures include
+`ps`, `mm`, `disk` and an edited `hello --line` read. The [direct power-on run](usb-tty-v208-power-on.log)
+passed. The operator confirmed the blinking cursor and [all five LCD dots](usb-tty-v208-lcd-recheck.log).
+Inspect those dots immediately after the suite, before `ps` scrolls the display.
+
+Image 209 passed `hello --ids` and `hello --t` on the updater and normal
+firmware. [Updater capture](proc-ids-v209-updater.log) ·
+[Normal capture](proc-ids-v209-normal.log).
+
+Image 210 passed `hello --pause`, `hello --suspend`, `hello --ids` and the
+five-case suite on both [updater](signal-wait-v210-updater.log) and
+[normal firmware](signal-wait-v210-normal.log).
+
+Image 211 passed `hello --alarm`, `hello --brk` and the process suite on
+[updater](alarm-brk-v211-updater.log), [normal SD](alarm-brk-v211-normal.log)
+and [RAM recovery](alarm-brk-v211-ram.log).
+
+Image 212 passed sigaction and the process suite on the
+[updater](sigaction-v212-updater.log), [normal SD](sigaction-v212-normal.log)
+and [packed RAM recovery](sigaction-v212-ram.log).
+
+Image 213 passed exec environment replacement, sigaction and the process
+suite on the [updater](exec-env-v213-updater.log) and
+[normal SD](exec-env-v213-normal.log).
+
+Image 214 passed real-ID access, alarm delivery and the process suite on the
+[updater](fs-access-v214-updater.log), [normal SD](fs-access-v214-normal.log)
+and [read-only RAM recovery](fs-access-v214-ram.log).
+
+Image 215 passed open permissions, real-ID access, exec environments and the
+process suite on the [updater](fs-effective-v215-updater.log) and
+[normal SD](fs-effective-v215-normal.log).
+
+Image 216 passed namespace, metadata, alarm and process checks on the
+[updater](fs-protect-v216-updater.log), [normal SD](fs-protect-v216-normal.log)
+and [RAM recovery](fs-protect-v216-ram.log). The normal boot found the
+prior metadata scratch file absent.
+
+Image 217 passed child credential changes and the process suite on the
+[updater](proc-setid-v217-updater.log), [normal SD](proc-setid-v217-normal.log)
+and [RAM recovery](proc-setid-v217-ram.log). Both SD builds retained the
+same free-block and free-inode counts after cleanup.
+
+Image 218 adds `hello --setexec`. Expect `Set-ID exec OK` on writable SD
+and `Set-ID exec read-only` on RAM recovery. After success on SD,
+`stat /.cp32setexec` should report missing (raw FS status 5).
+
+Image 219 adds `hello --tty` and `hello --tty < /readme`. Both should report
+`TTY OK 16x12 240x135`. The redirected case should also print `stdin file`.
+
+Image 220 adds `hello --chroot`. Run it against each target root, then run
+`hello --tty` and `hello --t`. The chroot probe reports `Chroot OK`
+and exits zero without updating storage.
+
+Image 221 adds `hello --stdfd`. Expect `Std fd OK`. Run
+`hello --dup-line`, wait for `fd 6 ready`, and enter `alias` followed by
+Enter. Expect `Alias read OK`. Also run `hello --dup-line < /readme`.
+
+Image 222 adds `hello --reboot-check` (dry validation). For the actual
+restart use a continuous USB capture. Record `df` before
+`hello --reboot-orphan` on writable SD. Wait for a new kernel boot and
+`[TTY user-entry]`, then repeat `df` and check for the absent scratch name
+`/.cp32-reboot`. The RAM orphan case returns `Orphan reboot read-only`.
+
+## Process and TTY regression
 
 USB reports `fork-slot`, `swap-counts`, `signal` and `sigreturn` once per traced
 launch when those events occur. `swap-counts` measures the first full

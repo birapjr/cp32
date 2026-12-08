@@ -2,8 +2,9 @@
  * directory or regular-file inode state. No inode cache or reference table yet. */
 #include "fs.h"
 
-CP32_FS_TEXT int cp32_fs_open_directory(cp32_disk_reader read,
-    const struct cp32_minix_super *super, unsigned number, struct cp32_minix_dir *dir)
+CP32_FS_TEXT int cp32_fs_open_directory_as(cp32_disk_reader read,
+    const struct cp32_minix_super *super, unsigned number, struct cp32_minix_dir *dir,
+    const struct cp32_fs_credentials *ids)
 {
   struct cp32_minix_dir next;
   unsigned char raw[64];
@@ -20,6 +21,8 @@ CP32_FS_TEXT int cp32_fs_open_directory(cp32_disk_reader read,
   if ((cp32_fs_u16(raw, swap) & 0170000) != 0040000)
     return number == 1 ? -CP32_SUPER_INVALID : -CP32_FILE_NOT_DIR;
   if (!cp32_fs_u16(raw + 2, swap)) return -CP32_SUPER_INVALID;
+  if(ids && !cp32_fs_allowed(cp32_fs_u16(raw,swap),cp32_fs_u16(raw+4,swap),
+                            cp32_fs_u16(raw+6,swap),ids,1))return -CP32_FILE_ACCESS;
   next.size = cp32_fs_u32(raw + 8, swap);
   zone_bytes = 1024U << next.super.log_zone_size;
   if (next.size < 32 || next.size % 16 || next.size > next.super.max_size)
@@ -52,6 +55,12 @@ CP32_FS_TEXT int cp32_fs_open_directory(cp32_disk_reader read,
   next.read = read;
   *dir = next;
   return 0;
+}
+
+CP32_FS_TEXT int cp32_fs_open_directory(cp32_disk_reader read,
+    const struct cp32_minix_super *super,unsigned number,struct cp32_minix_dir *dir)
+{
+  return cp32_fs_open_directory_as(read,super,number,dir,0);
 }
 
 CP32_FS_TEXT int cp32_fs_file_inode(cp32_disk_reader read,

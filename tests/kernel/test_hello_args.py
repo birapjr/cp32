@@ -17,7 +17,7 @@ pre=r'''
 static void panic(const char *s,int n){(void)s;(void)n;assert(0);}
 #define CP32_HELLO_TEST_REQUEST 203
 #define CP32_IRAM_EXT
-struct cp32_minix_stat {unsigned size,mode;};
+struct cp32_exec_file {unsigned size;unsigned short mode,uid,gid;};
 static char cp32_shell_cwd[256]="/";
 static const char *expected_path="/boot/hello", *expected_name="hello";
 static int denied,missing,statfail,exitcode,suite_mode,suite_step,fail_step;
@@ -26,7 +26,10 @@ static char printed[4096],displayed[8192];
 static int cp32_shell_usb_only;
 static void cp32_shell_display(const char *s){if(!cp32_shell_usb_only)strcat(displayed,s);}
 static int cp32_shell_input_fd=-1,redirected;
-static struct {int input;} cp32_app_state;
+#define CP32_TTY_INPUT (-1)
+struct cp32_fproc {int fds[7];};
+static struct cp32_fproc cp32_app_state={.fds={CP32_TTY_INPUT}};
+static int cp32_fproc_handle(struct cp32_fproc *p,int fd){return p->fds[fd];}
 static int cp32_fd_read(int fd,char *b,unsigned n){assert(fd==3 && n==64);memcpy(b,"file",4);return 4;}
 static int service_fail,ps_calls,mm_calls,disk_calls;
 static void cp32_shell_ps(void){ps_calls++;}
@@ -46,14 +49,21 @@ static int cp32_minix_abspath(const char *cwd,const char *p,char *out){
  return 0;
 }
 static int cp32_shell_open_file(const char *p){if(!strcmp(p,"/boot/readme")){opens++;return 3;}assert(!strcmp(p,expected_path));if(missing)return -1;opens++;return 2;}
-static int cp32_fd_fstat(int fd,struct cp32_minix_stat *s){assert(fd==2);s->size=100;s->mode=denied ? 0100444:0100555;return statfail;}
+static int cp32_shell_state,cp32_shell_disk_read;
+static unsigned cp32_root_capacity(void){return 65536;}
+static int cp32_fproc_exec_open(int *state,int read,unsigned capacity,const char *path,struct cp32_exec_file *file){
+ (void)read;(void)capacity;assert(state==&cp32_shell_state && !strcmp(path,expected_path));
+ if(denied)return -13;
+ if(missing || statfail)return -2;
+ file->size=100;file->mode=0106711;file->uid=23;file->gid=42;opens++;return 2;
+}
 static void cp32_fd_close(int fd){assert(fd==2 || fd==3);closes++;}
 static void cp32_shell_print(const char *p){strcat(printed,p);cp32_shell_display(p);}
 static void cp32_shell_print_u32(unsigned n){char b[16];snprintf(b,sizeof(b),"%u",n);strcat(printed,b);}
 int cp32_shell_app_input(char *,unsigned);
-static int cp32_application_run(int read,void *ctx,uint32_t size,unsigned argc,
+static int cp32_application_run(int read,void *ctx,const struct cp32_exec_file *file,unsigned argc,
  const char *const argv[],int out,int *status) {
- (void)read;(void)out;assert(*(int *)ctx==2 && size==100 && argc==(unsigned)expected);
+ (void)read;(void)out;assert(*(int *)ctx==2 && file->size==100 && file->mode==0106711 && file->uid==23 && file->gid==42 && argc==(unsigned)expected);
  if(suite_mode) {
   static const char *cases[]={"--process","--signals","--orphan","--io-exec"};
   runs++;*status=0;
@@ -64,7 +74,7 @@ static int cp32_application_run(int read,void *ctx,uint32_t size,unsigned argc,
  }
  assert(!strcmp(argv[0],expected_name));
  if(argc==3) assert(!strcmp(argv[1],"one") && !strcmp(argv[2],"two"));
- cp32_app_state.input=cp32_shell_input_fd+1;
+ cp32_app_state.fds[0]=cp32_shell_input_fd>=0 ? cp32_shell_input_fd+1:CP32_TTY_INPUT;
  if(redirected) {char b[64];assert(cp32_shell_input_fd==3 && cp32_shell_app_input(b,64)==4 && !memcmp(b,"file",4));}
  runs++;*status=exitcode;return fail;
 }
@@ -110,7 +120,7 @@ int main(void){
    denied=0;missing=1;printed[0]=0;cp32_shell_launch("echo",0);
    assert(!strcmp(printed,"Cannot open executable\r\n") && runs==before);
    missing=0;statfail=-1;printed[0]=0;cp32_shell_launch("echo",0);
-   assert(!strcmp(printed,"Application load failed\r\n") && runs==before);
+   assert(!strcmp(printed,"Cannot open executable\r\n") && runs==before);
    statfail=0;fail=-1;expected=1;printed[0]=0;cp32_shell_launch("echo",0);
    assert(!strcmp(printed,"Application load failed\r\n"));fail=0;
    printed[0]=0;cp32_shell_launch("echo",0);

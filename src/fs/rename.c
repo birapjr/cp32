@@ -1,5 +1,5 @@
-/* Client cwd strings are canonical. Rebase every live client on a successful
- * directory move; validate all resulting lengths before changing disk state. */
+/* Only the shell retains canonical display strings. Process roots and
+ * working directories refer to inodes across a successful directory move. */
 #include "fproc.h"
 #include <string.h>
 #if !CP32_ROOT_RAM
@@ -18,64 +18,25 @@ CP32_FS_TEXT static int rebase(char *cwd,const char *old,const char *next,int co
   }
   return 0;
 }
-CP32_FS_TEXT int cp32_fproc_move(struct cp32_fproc *p,struct cp32_fproc *other,
-    char *previous,cp32_disk_reader read,cp32_disk_writer write,unsigned capacity,
-    const char *source,const char *destination)
+/* Build a physical spelling only to maintain the shell's display state.
+ * The actual mutation consumes the inode and leaf returned by lookup. */
+CP32_FS_TEXT static int entry_path(cp32_disk_reader read,unsigned capacity,
+    const struct cp32_fs_target *target,char path[256])
 {
-  char old[256],next[256],parent[256];struct cp32_minix_stat st,target,cwd;
-  unsigned i,start=0;int r,isdir;struct cp32_fproc *saved;
-  if(!source || !destination)return -CP32_SUPER_INVALID;
-  if(!*source || !*destination)return -CP32_FILE_NOT_FOUND;
-  if(!write)return -CP32_FILE_READONLY;
-  r=cp32_minix_abspath(p->cwd,source,old);if(r)return r;
-  r=cp32_minix_abspath(p->cwd,destination,next);if(r)return r;
-  r=cp32_minix_stat(read,capacity,old,&st);if(r)return r;
-  isdir=(st.mode&0170000)==0040000;
-  if(isdir) {
-    /* Reject dot/final slash before normalization could hide them. */
-    for(i=0;old[i];i++)if(old[i]=='/')start=i+1;
-    if(!old[start] || !strcmp(old+start,".") || !strcmp(old+start,".."))return -CP32_SUPER_INVALID;
-    parent[0]='/';parent[1]=0;
-    r=cp32_minix_chdir(read,capacity,parent,old);if(r)return r;
-    strcpy(old,parent);start=0;
-    for(i=0;next[i];i++)if(next[i]=='/')start=i+1;
-    if(!next[start] || !strcmp(next+start,".") || !strcmp(next+start,".."))return -CP32_SUPER_INVALID;
-    for(i=0;i<start;i++)parent[i]=next[i];parent[start]=0;
-    /* Reuse local temporary only after preserving the final component. */
-    { char name[15];unsigned n=0;
-      while(next[start+n]){if(n==14)return -CP32_FILE_NAME;name[n]=next[start+n];n++;}name[n]=0;
-      next[0]='/';next[1]=0;r=cp32_minix_chdir(read,capacity,next,parent);if(r)return r;
-      r=cp32_minix_abspath(next,name,parent);if(r)return r;strcpy(next,parent);
-    }
-    r=cp32_minix_stat(read,capacity,next,&target);
-    if(!r && target.inode!=st.inode) {
-      r=cp32_minix_stat(read,capacity,p->cwd,&cwd);if(r)return r;
-      if(cwd.inode==target.inode)return -CP32_FILE_BUSY;
-      if(other && other->pid) {
-        r=cp32_minix_stat(read,capacity,other->cwd,&cwd);if(r)return r;
-        if(cwd.inode==target.inode)return -CP32_FILE_BUSY;
-      }
-      for(saved=cp32_fproc_suspended;saved;saved=saved->suspended) {
-        r=cp32_minix_stat(read,capacity,saved->cwd,&cwd);if(r)return r;
-        if(cwd.inode==target.inode)return -CP32_FILE_BUSY;
-      }
-    } else if(r && r!=-CP32_FILE_NOT_FOUND)return r;
-    r=rebase(p->cwd,old,next,0);if(r)return r;
-    if(other && other->pid){r=rebase(other->cwd,old,next,0);if(r)return r;}
-    for(saved=cp32_fproc_suspended;saved;saved=saved->suspended){r=rebase(saved->cwd,old,next,0);if(r)return r;}
-    r=rebase(previous,old,next,0);if(r)return r;
-  }
-  r=cp32_minix_move(read,write,capacity,old,next);if(r || !isdir)return r;
-  rebase(p->cwd,old,next,1);
-  if(other && other->pid)rebase(other->cwd,old,next,1);
-  for(saved=cp32_fproc_suspended;saved;saved=saved->suspended)rebase(saved->cwd,old,next,1);
-  rebase(previous,old,next,1);return 0;
+  int r=cp32_fs_getcwd(read,capacity,1,target->parent,path,256);
+  return r ? r:cp32_minix_abspath(path,target->name,path);
 }
-
-#else
-CP32_FS_TEXT int cp32_fproc_move(struct cp32_fproc *p,struct cp32_fproc *other,
-    char *previous,cp32_disk_reader read,cp32_disk_writer write,unsigned capacity,
-    const char *source,const char *destination)
-{ (void)p;(void)other;(void)previous;(void)read;(void)write;(void)capacity;
-  (void)source;(void)destination;return -CP32_FILE_READONLY; }
+CP32_FS_TEXT int cp32_fs_move_display(cp32_disk_reader read,cp32_disk_writer write,
+    unsigned capacity,const struct cp32_fs_target *source,const struct cp32_fs_target *dest,
+    struct cp32_fs_shell_paths *paths)
+{
+  char old[256],next[256];int r;
+  r=entry_path(read,capacity,source,old);if(r)return r;
+  r=entry_path(read,capacity,dest,next);if(r)return r;
+  r=rebase(paths->cwd,old,next,0);if(r)return r;
+  r=rebase(paths->previous,old,next,0);if(r)return r;
+  r=cp32_fs_move_at(read,write,capacity,source,dest);if(r)return r;
+  rebase(paths->cwd,old,next,1);rebase(paths->previous,old,next,1);
+  return 0;
+}
 #endif

@@ -13,6 +13,11 @@ static unsigned live_apps,runtime_services;
 /* Only MM changes these. The clock IRQ samples them to decide whether a
  * terminal-read retry is due. The TTY also uses read_waiters for its cursor. */
 static volatile unsigned read_waiters,read_poll_active;
+/* MM owns the bitmap and deadlines. The IRQ reads only the cached nearest.
+ * Accounted ticks include lost ticks and wrap modulo 2^32. */
+extern volatile uint32_t cp32_clock_accounted_ticks;
+static volatile uint32_t alarm_slots, next_app_alarm;
+_Static_assert(NR_PROCS <= 32, "application alarm bitmap");
 static int root_pid,root_status,root_exited;
 static int init_waiting;
 static message init_request;
@@ -118,6 +123,8 @@ CP32_IRAM_EXT static struct cp32_fproc *files_at(unsigned base)
 { return (struct cp32_fproc *)(uintptr_t)((base<<CLICK_SHIFT)+CP32_APP_IMAGE_BYTES); }
 CP32_IRAM_EXT static unsigned process_allocate(void)
 {
+  _Static_assert(sizeof(struct cp32_fproc)+sizeof(struct cp32_fork_state)<=(1U<<CLICK_SHIFT),
+                 "MM process metadata must fit in one page");
   unsigned base=allocate(CP32_APP_IMAGE_BYTES+sizeof(struct cp32_fproc)+sizeof(struct cp32_fork_state));
   if(base)memset(files_at(base),0,sizeof(struct cp32_fproc)+sizeof(struct cp32_fork_state));
   return base;
@@ -133,9 +140,9 @@ CP32_IRAM_EXT void cp32_runtime_reply(struct proc *p,int result)
   message reply;memset(&reply,0,sizeof(reply));reply.m_type=result;
   if(send(p->p_nr,&reply)!=OK)panic("MM app reply",NO_NUM);
 }
-CP32_IRAM_EXT static int fs_request(int operation,int first,int second,void *pointer)
+CP32_IRAM_EXT static int fs_request(int operation,int first,int second,int third,void *pointer)
 {
-  message m;memset(&m,0,sizeof(m));m.m_type=operation;m.m1_i1=first;m.m1_i2=second;m.m1_p1=pointer;
+  message m;memset(&m,0,sizeof(m));m.m_type=operation;m.m1_i1=first;m.m1_i2=second;m.m1_i3=third;m.m1_p1=pointer;
   if(_sendrec(FS_PROC_NR,&m)!=OK || m.m_source!=FS_PROC_NR)return -5;
   return m.m_type;
 }
@@ -145,6 +152,13 @@ CP32_IRAM_EXT static void map_image(struct proc *p)
   p->p_map[D].mem_len=(CP32_APP_TOP-CP32_APP_DATA)>>CLICK_SHIFT;
   p->p_map[S].mem_vir=CP32_APP_STACK;p->p_map[S].mem_phys=CP32_APP_STACK>>CLICK_SHIFT;
   p->p_map[S].mem_len=(CP32_APP_TOP-CP32_APP_STACK)>>CLICK_SHIFT;
+}
+/* MINIX mm/exec.c changes only effective IDs, at successful image commit.
+ * CP32 has no MM ptrace attachment state. P_STOP is a scheduling flag. */
+CP32_IRAM_EXT static void exec_set_ids(struct cp32_fproc *p,const struct cp32_exec_file *file)
+{
+  if(file->mode&04000U)p->euid=file->uid;
+  if(file->mode&02000U)p->egid=file->gid;
 }
 CP32_IRAM_EXT static int launch(message *m)
 {
@@ -178,6 +192,7 @@ CP32_IRAM_EXT static int launch(message *m)
   /* FS loaded this first image directly into the execution window. Its first
    * activation takes the resident fast path, so synchronize it here. */
   sync_application_text();
+  exec_set_ids(p->p_files,&copy.file);
   runtime_services=copy.services;resident=p;root_pid=pid;root_exited=0;root_status=0;live_apps=1;
   r=cp32_proc_publish(p);
   if(r!=OK)panic("MM app publish",r);
@@ -203,7 +218,7 @@ CP32_IRAM_EXT static int fork_process(struct proc *parent)
   }
   restore_lock(lock);
   if(!child){release(base);return -11;}
-  r=fs_request(CP32_MM_FS_CLONE,parent->p_nr,child->p_nr,0);
+  r=fs_request(CP32_MM_FS_CLONE,parent->p_nr,child->p_nr,0,0);
   child->p_files->lifecycle=(struct cp32_fork_state *)(child->p_files+1);
   if(r) {
     lock=lock_save();child->p_shadow=0;child->p_flags=NO_MAP;
@@ -274,9 +289,20 @@ CP32_IRAM_EXT void cp32_runtime_interrupt(struct proc *p)
 CP32_IRAM_EXT static int park(struct proc *p,struct cp32_fork_state *s,message *m,unsigned reason)
 {
   int saved=lock_save();
+  if(reason==CP32_RUNTIME_SUSPEND) {
+    unsigned mask;
+    phys_bytes address=numap(p->p_nr,(vir_bytes)m->m1_p1,sizeof(mask));
+    if(!address){restore_lock(saved);return -14;}
+    memcpy(&mask,(const void *)(uintptr_t)address,sizeof(mask));
+    if(mask&~CP32_SIGNAL_MASK){restore_lock(saved);return -22;}
+    if(s->signal_depth>=CP32_SIGNAL_FRAMES){restore_lock(saved);return -11;}
+    s->suspend_mask=p->p_app_sigmask;
+    s->suspended=1;
+    p->p_app_sigmask=mask&~CP32_SIGKILL_MASK;
+  }
   /* A signal may have arrived while this syscall was queued at MM. Its
    * return hook cannot run while the receive is blocked: do not strand it. */
-  if(p->p_app_pending&~p->p_app_sigmask&~p->p_app_ignore) {
+  if(cp32_runtime_next_signal(p,s)) {
     restore_lock(saved);return -4;
   }
   s->request=*m;s->waiting=reason;
@@ -294,6 +320,54 @@ CP32_IRAM_EXT static void job_complete(void)
   root_pid=0;root_exited=0;
   if(send(FS_PROC_NR,&m)!=OK)panic("MM job completion",NO_NUM);
 }
+/* Durations never exceed half the tick range, making subtraction safe even
+ * when a due deadline (including zero) is across the counter wrap. */
+CP32_IRAM_EXT static int alarm_due(uint32_t now,uint32_t deadline)
+{
+  return now-deadline <= INT32_MAX;
+}
+
+/* Called in MM on a change or an actual expiry. Publish the next deadline
+ * before sending wakeups, since a reply may leave MM temporarily blocked. */
+CP32_IRAM_EXT static void refresh_alarms(uint32_t slots,uint32_t now)
+{
+  uint32_t expired=0, nearest=UINT32_MAX;
+  int n,lock;
+  for(n=LOW_USER+1;n<NR_PROCS;n++) {
+    uint32_t bit=1U<<n,deadline;
+    if(!(slots&bit))continue;
+    deadline=cp32_runtime_state(proc_addr(n))->alarm_deadline;
+    if(alarm_due(now,deadline))expired|=bit;
+    else if(deadline-now<nearest)nearest=deadline-now;
+  }
+  lock=lock_save();
+  alarm_slots=slots&~expired;
+  next_app_alarm=now+nearest;
+  restore_lock(lock);
+  while(expired) {
+    n=__builtin_ctz(expired);
+    expired&=expired-1;
+    cp32_runtime_queue_signal(proc_addr(n),CP32_SIGALRM);
+  }
+}
+
+CP32_IRAM_EXT static int process_alarm(struct proc *p,uint32_t seconds)
+{
+  struct cp32_fork_state *s=cp32_runtime_state(p);
+  uint32_t bit=1U<<p->p_nr, now=cp32_clock_accounted_ticks, remaining=0, slots;
+  /* A replacement can arrive before an already-due MM notification. */
+  if(alarm_slots && alarm_due(now,next_app_alarm))refresh_alarms(alarm_slots,now);
+  slots=alarm_slots;
+  if(slots&bit)remaining=(s->alarm_deadline-now)/CP32_CLK_TCK;
+  if(seconds) {
+    uint32_t ticks=seconds>INT32_MAX/CP32_CLK_TCK ? INT32_MAX:seconds*CP32_CLK_TCK;
+    s->alarm_deadline=now+ticks;
+    slots|=bit;
+  } else slots&=~bit;
+  refresh_alarms(slots,now);
+  return (int)remaining;
+}
+
 CP32_IRAM_EXT static void exit_process(struct proc *p,int status)
 {
   struct cp32_fork_state *s=cp32_runtime_state(p);struct proc *parent;
@@ -301,7 +375,10 @@ CP32_IRAM_EXT static void exit_process(struct proc *p,int status)
   unsigned uid=p->p_files->uid,euid=p->p_files->euid;
   unsigned encoded=p->p_exitstatus ? p->p_exitstatus&127U:((unsigned)status&255U)<<8;
   int root=pid==root_pid;
-  if(fs_request(CP32_MM_FS_EXIT,p->p_nr,0,0))panic("MM FS exit",NO_NUM);
+  if(alarm_slots&(1U<<p->p_nr)) {
+    refresh_alarms(alarm_slots&~(1U<<p->p_nr),cp32_clock_accounted_ticks);
+  }
+  if(fs_request(CP32_MM_FS_EXIT,p->p_nr,0,0,0))panic("MM FS exit",NO_NUM);
   lock=lock_save();
   parent=by_pid(ppid);
   if(parent){parent->child_utime+=p->user_time+p->child_utime;parent->child_stime+=p->sys_time+p->child_stime;}
@@ -320,13 +397,15 @@ CP32_IRAM_EXT static int exec_process(struct proc *p,message *request)
 {
   struct cp32_runtime_exec stage;struct cp32_fork_state *s=cp32_runtime_state(p);
   phys_bytes address;unsigned base;int lock,r;
-  if((unsigned)request->m1_i3!=sizeof(stage.request))return -22;
-  lock=lock_save();address=numap(p->p_nr,(vir_bytes)request->m1_p1,sizeof(stage.request));
-  if(address)memcpy(&stage.request,(void *)(uintptr_t)address,sizeof(stage.request));
+  stage.caller_env=request->m1_i1==CP32_APP_EXECVE;
+  unsigned bytes=stage.caller_env ? sizeof(stage.request):sizeof(stage.request.program);
+  if((unsigned)request->m1_i3!=bytes || (stage.caller_env && request->m1_i2))return -22;
+  lock=lock_save();address=numap(p->p_nr,(vir_bytes)request->m1_p1,bytes);
+  if(address)memcpy(&stage.request,(void *)(uintptr_t)address,bytes);
   restore_lock(lock);if(!address)return -14;
   base=allocate(CP32_APP_IMAGE_BYTES);if(!base)return -12;
   stage.caller=p;stage.backing=base;
-  r=fs_request(CP32_MM_FS_EXEC,0,0,&stage);
+  r=fs_request(CP32_MM_FS_EXEC,0,0,0,&stage);
   if(!r) {
     lock=lock_save();
     copy_application_image((void *)(uintptr_t)(s->backing<<CLICK_SHIFT),(void *)(uintptr_t)(base<<CLICK_SHIFT));
@@ -335,6 +414,7 @@ CP32_IRAM_EXT static int exec_process(struct proc *p,message *request)
     memcpy(p->p_name,stage.name,sizeof(p->p_name));p->p_name[sizeof(p->p_name)-1]=0;
     /* All executables use the same trusted kernel service-table entry. */
     cp32_exec_frame(p,stage.entry,stage.sp,runtime_services);
+    exec_set_ids(p->p_files,&stage.file);
     p->p_messbuf=0;p->p_getfrom=ANY;p->p_sendto=0;p->p_blocked_frame_valid=0;
     p->p_blocked_frame_pc=p->p_blocked_frame_psw=p->p_blocked_frame_sp=0;
     p->p_exitstatus=0;cp32_runtime_signal_exec(p);p->p_flags=0;lock_ready(p);
@@ -342,14 +422,38 @@ CP32_IRAM_EXT static int exec_process(struct proc *p,message *request)
   }
   release(base);return r;
 }
-CP32_IRAM_EXT static int process_break(struct proc *p,int increment,message *request)
+/* MINIX do_brk accepts an absolute address. CP32 has fixed data/stack
+ * windows and preserves the exact byte break in the process record. */
+CP32_IRAM_EXT static int process_break(struct proc *p,uintptr_t next)
 {
-  unsigned old=p->p_heap_break,next=old,amount;int lock;phys_bytes address;
-  if(increment>=0) {amount=(unsigned)increment;if(old>CP32_APP_STACK || amount>CP32_APP_STACK-old)return -12;next+=amount;}
-  else {amount=(unsigned)(-(increment+1))+1U;if(old<p->p_heap_floor || amount>old-p->p_heap_floor)return -12;next-=amount;}
+  unsigned old=p->p_heap_break;
+  if(next<p->p_heap_floor || next>CP32_APP_STACK)return -12;
+  if(next==old)return 0;
+  int saved=lock_save();
+  if(next>old) {
+    unsigned growth=(unsigned)(next-old);
+    phys_bytes address=numap(p->p_nr,old,growth);
+    if(!address){restore_lock(saved);return -14;}
+    memset((void *)(uintptr_t)address,0,growth);
+  }
+  p->p_heap_break=(unsigned)next;
+  restore_lock(saved);
+  return 0;
+}
+/* MINIX mm/getset.c sets the real and effective IDs together. FS and MM
+ * both use this process's stable fproc, including while its image is swapped. */
+CP32_IRAM_EXT static int process_setid(struct cp32_fproc *files,const message *request)
+{
+  unsigned id=(unsigned)request->m1_i2;
+  int user=request->m1_i1==CP32_APP_SETUID;
+  int lock,result=0;
+  if(id>0xffffU || request->m1_p1 || request->m1_i3)return -22;
   lock=lock_save();
-  if(next>old){address=numap(p->p_nr,old,next-old);if(!address){restore_lock(lock);return -14;}memset((void *)(uintptr_t)address,0,next-old);}
-  p->p_heap_break=next;request->m1_p1=(char *)(uintptr_t)old;restore_lock(lock);return 0;
+  if(files->euid && id!=(user ? files->uid:files->gid))result=-1;
+  else if(user)files->uid=files->euid=(unsigned short)id;
+  else files->gid=files->egid=(unsigned short)id;
+  restore_lock(lock);
+  return result;
 }
 CP32_IRAM_EXT static int process_times(struct proc *p,message *request)
 {
@@ -361,19 +465,24 @@ CP32_IRAM_EXT static int process_times(struct proc *p,message *request)
   memcpy((void *)(uintptr_t)address,&t,sizeof(t));restore_lock(lock);return 0;
 }
 CP32_IRAM_EXT int cp32_runtime_needs_tick(void)
-{ return read_waiters!=0 && !read_poll_active; }
+{
+  return (read_waiters!=0 && !read_poll_active) ||
+    (alarm_slots && alarm_due(cp32_clock_accounted_ticks,next_app_alarm));
+}
 CP32_IRAM_EXT int cp32_runtime_read_pending(void)
 { return read_waiters!=0; }
 CP32_IRAM_EXT void cp32_runtime_tick(void)
 {
   int n,r;struct proc *p;struct cp32_fork_state *s;
+  uint32_t now=cp32_clock_accounted_ticks;
+  if(alarm_slots && alarm_due(now,next_app_alarm))refresh_alarms(alarm_slots,now);
   /* An MM poll can block in FS for several ticks. Keep the next MM receive
    * available for queued callers instead of accumulating a retry in flight. */
   read_poll_active=1;
   for(n=LOW_USER+1;n<NR_PROCS;n++) {
     p=proc_addr(n);s=cp32_runtime_state(p);if(!s || s->waiting!=CP32_RUNTIME_READ)continue;
-    r=fs_request(CP32_MM_FS_READ,p->p_nr,s->request.m1_i1,s->request.m1_p1);
-    if(r!=-11){read_waiters--;s->waiting=0;cp32_runtime_reply(p,r);}
+    r=fs_request(CP32_MM_FS_READ,p->p_nr,s->request.m1_i1,s->request.m1_i2,s->request.m1_p1);
+    if(r!=CP32_READ_PENDING){read_waiters--;s->waiting=0;cp32_runtime_reply(p,r);}
   }
   read_poll_active=0;
   job_complete();
@@ -404,25 +513,60 @@ CP32_IRAM_EXT int cp32_runtime_dispatch(message *m)
   if(m->m_type==APP_GETPID)r=p->p_pid;
   else if(m->m_type==APP_GETPPID)r=p->p_parent_pid;
   else if(m->m_type==APP_SBRK) {
-    r=process_break(p,m->m1_i1,m);m->m_type=r;
+    unsigned old=p->p_heap_break,next=old+(unsigned)m->m1_i1;
+    if((m->m1_i1<0 && next>old) || (m->m1_i1>0 && next<old))r=-12;
+    else r=process_break(p,next);
+    if(!r)m->m1_p1=(char *)(uintptr_t)old;
+    m->m_type=r;
     if(send(p->p_nr,m)!=OK)panic("MM break reply",NO_NUM);return 1;
   } else if(m->m_type==APP_READ) {
     if(m->m1_i1<0 || m->m1_i1>64)r=-22;
     else if(m->m1_i1 && !numap(p->p_nr,(vir_bytes)m->m1_p1,m->m1_i1))r=-14;
-    else if(!m->m1_i1)r=0;
+    else if(!m->m1_i1)r=fs_request(CP32_MM_FS_READ,p->p_nr,0,m->m1_i2,0);
     else {r=park(p,s,m,CP32_RUNTIME_READ);if(!r){cp32_runtime_tick();return 1;}}
   } else if(m->m_type==APP_FILE) {
     handled=cp32_runtime_signal_request(p,m,&r);if(handled==2)return 1;
     if(!handled)switch(m->m1_i1) {
+      case CP32_APP_FD_CAPS:
+        if(!m->m1_i2 && !m->m1_i3 && !m->m1_p1)r=CP32_CAP_STDFD;
+        break;
+      case CP32_APP_BRK:
+        if(!m->m1_i2 && !m->m1_i3)r=process_break(p,(uintptr_t)m->m1_p1);
+        break;
       case CP32_APP_FORK:
         r=(m->m1_i2 || m->m1_i3 || m->m1_p1) ? -22:fork_process(p);break;
       case CP32_APP_WAITPID:
         r=wait_result(p,m);if(r==-1000){r=park(p,s,m,CP32_RUNTIME_WAIT);if(!r)return 1;}break;
+      case CP32_APP_ALARM:
+        if(!m->m1_i2 && !m->m1_p1)r=process_alarm(p,(uint32_t)m->m1_i3);
+        break;
+      case CP32_APP_SIGSUSPEND:
+        if(m->m1_i2 || (unsigned)m->m1_i3!=sizeof(unsigned))break;
+        r=park(p,s,m,CP32_RUNTIME_SUSPEND);
+        if(!r)return 1;
+        break;
+      case CP32_APP_PAUSE:
+        if(m->m1_i2 || m->m1_i3 || m->m1_p1)break;
+        /* MINIX do_pause suppresses the MM reply until signal delivery. */
+        r=park(p,s,m,CP32_RUNTIME_PAUSE);
+        if(!r)return 1;
+        break;
       case CP32_APP_YIELD:r=(m->m1_i2 || m->m1_i3 || m->m1_p1) ? -22:0;break;
       case CP32_APP_GETPGRP:r=(m->m1_i2 || m->m1_i3 || m->m1_p1) ? -22:p->p_app_group;break;
       case CP32_APP_SETSID:r=(m->m1_i2 || m->m1_i3 || m->m1_p1) ? -22:
         p->p_app_group==p->p_pid ? -1:(p->p_app_group=p->p_pid);break;
+      case CP32_APP_SETUID:
+      case CP32_APP_SETGID:r=process_setid(p->p_files,m);break;
+      case CP32_APP_GETUID:
+      case CP32_APP_GETGID:
+        /* MINIX getset returns the effective ID in a second result. CP32's
+         * scalar app callback selects one member of the calling process's pair. */
+        if((unsigned)m->m1_i2>1 || m->m1_i3 || m->m1_p1)break;
+        if(m->m1_i1==CP32_APP_GETUID)r=m->m1_i2 ? p->p_files->euid:p->p_files->uid;
+        else r=m->m1_i2 ? p->p_files->egid:p->p_files->gid;
+        break;
       case CP32_APP_TIMES:r=process_times(p,m);break;
+      case CP32_APP_EXECVE:
       case CP32_APP_EXEC:r=exec_process(p,m);if(!r)return 1;break;
       default:r=-38;
     }

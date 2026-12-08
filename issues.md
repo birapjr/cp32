@@ -6073,3 +6073,207 @@ All 82 host scripts and five clean firmware variants passed. With a full
 timer period per swap in the scheduler regression, both siblings executed in
 250 intervals apiece across 600 timer periods. The old scheduling policy failed
 the same regression. The matching SD applications can be reused for the retest.
+
+## Image 208 USB input for hardware acceptance
+
+Image 207 accepted shell input only from the Cardputer keyboard. The second
+updater run passed after the command was entered locally.
+[Image 207 USB capture](docs/hardware/app-slice-v207-updater-repeat.log).
+
+Image 208 reads USB Serial/JTAG EP1 when bit 2 of its configuration register
+indicates OUT data. The TTY task passes the bytes to the existing line
+discipline. The flashed updater reported `[TEST USB-TTY 208]`, accepted
+`apps` and `sync` over USB and passed two consecutive `hello --t` runs.
+
+The normal build also passed both suites and the service and editing checks.
+[Updater capture](docs/hardware/usb-tty-v208-updater.log) ·
+[Normal capture](docs/hardware/usb-tty-v208-normal.log).
+
+After disconnect and reconnect, the original host reader opened the CDC
+port and the ROM reported `rst:0x15 (USB_UART_CHIP_RESET)`. The suite and
+interactive checks passed on that reset. A POSIX reader using `O_NOCTTY`
+and `TCSANOW` then reattached to the same shell without changing modem
+lines. Its `ps` retained the accumulated child accounting.
+[USB reset capture](docs/hardware/usb-tty-v208-usb-reset.log).
+
+The passive reader captured `0x0000F041` on a subsequent cold boot. Its low
+six bits are CPU0 reset cause 1 (power-on). The first shell command was
+`hello --t`. It passed, followed by service and editing checks. The operator
+saw the cursor blink at `Line:`, and did not see the five dots in that run.
+[Cold boot capture](docs/hardware/usb-tty-v208-power-on.log).
+
+An isolated repeat left `[TEST ALL PASS]` on screen. The operator confirmed
+all five dots on the row above it. The earlier `ps` command printed more than
+the LCD's 12 rows and scrolled the progress line off screen. For visual
+acceptance, inspect the result before sending `ps`.
+[Isolated suite capture](docs/hardware/usb-tty-v208-lcd-recheck.log).
+
+## Image 209 process credentials
+
+`[TEST PROC-IDS 209]` identifies the first application UID/GID query build.
+The host tests cover distinct real/effective values and erroneous request
+fields. The live shell launches applications with root credentials.
+
+The updater installed hello and verified its contents. Both images returned
+the four expected root IDs, exit 0 and a passing process suite.
+[Updater capture](docs/hardware/proc-ids-v209-updater.log) ·
+[Normal capture](docs/hardware/proc-ids-v209-normal.log).
+
+## Image 210 signal waits
+
+`[TEST SIGNAL-WAIT 210]` identifies the MM changes for pause and sigsuspend.
+Blocking, waking and return use the same test for a deliverable signal.
+The host tests include a signal already pending before the wait and a second
+handler explicitly admitted by sigsuspend within the first handler.
+
+Both signal wait tests, the credential query and the five-case process suite
+passed on image 210 updater and normal firmware.
+[Updater capture](docs/hardware/signal-wait-v210-updater.log) ·
+[Normal capture](docs/hardware/signal-wait-v210-normal.log).
+
+## Image 211 per-process alarms and absolute heap break
+
+`[TEST ALARM-BRK 211]` identifies the updated MM and clock paths. The old
+clock alarm signal message had no receiving handler in the active MM runtime.
+Application deadlines now use its existing signal queue and coalesced timer
+notifications. Absolute brk validates the requested address before modifying
+the heap and shares the same commit path as relative growth.
+
+The updater, normal SD and RAM recovery all passed alarm delivery, absolute
+brk and the process suite on hardware.
+[Updater](docs/hardware/alarm-brk-v211-updater.log) ·
+[Normal](docs/hardware/alarm-brk-v211-normal.log) ·
+[RAM recovery](docs/hardware/alarm-brk-v211-ram.log).
+
+## Image 212 sigaction and recovery image size
+
+`[TEST SIGACTION 212]` identifies the action query/set and delivery changes.
+Image 211 had 1,648 bytes below the application window in RAM recovery.
+Packing the initial disk provides room for the growing application binaries
+while keeping the full 64 KiB volume and its reset behavior.
+
+The Cardputer recovered its full 65,536-byte RAM filesystem and ran the new
+action test, the alarm check and the complete process suite with exit 0.
+[RAM capture](docs/hardware/sigaction-v212-ram.log).
+
+Normal and updater SD firmware also passed sigaction, sigsuspend and the
+process suite on the Cardputer.
+[Updater](docs/hardware/sigaction-v212-updater.log) ·
+[Normal](docs/hardware/sigaction-v212-normal.log).
+
+## Image 213 caller-supplied exec environment
+
+`[TEST EXEC-ENV 213]` identifies execve support. FS validates both packed
+vectors before committing the new process image. Host tests exercise a
+nonresident caller, malformed inputs, rollback and maximum-size stacks.
+
+Image 213 passed two consecutive exec replacements, sigaction and the process
+suite on both the updater and normal SD firmware. The normal image also
+answered the process table, memory and disk queries.
+[Updater](docs/hardware/exec-env-v213-updater.log) · [Normal SD](docs/hardware/exec-env-v213-normal.log).
+
+## Image 214 filesystem access checks
+
+`[TEST FS-ACCESS 214]` exercises real-ID path search and final permission
+selection. Host fixtures use different owner, group, real and effective IDs
+and assert zero disk writes. On RAM recovery the hardware returned EROFS
+for a write check and passed alarm delivery and the process suite.
+[RAM capture](docs/hardware/fs-access-v214-ram.log).
+
+Both SD builds passed the writable access test and process suite on hardware.
+[Updater](docs/hardware/fs-access-v214-updater.log) ·
+[Normal SD](docs/hardware/fs-access-v214-normal.log).
+
+## Image 215 effective filesystem permissions and image layout
+
+`[TEST FS-EFFECTIVE 215]` identifies permission checks on opens, directory
+reads and executable lookup, and initialization of new inode ownership. The
+previous layout check compared the low IRAM end to the end of extended IRAM.
+The build now reports the actual loader boundary and the kernel stack margin
+below the application window. It also checks ELF load bytes at their runtime
+addresses in the ESP image.
+
+Image 215 passed effective open permissions, real-ID access, exec environment
+replacement and the process suite on the updater and normal SD firmware.
+Non-root creation ownership has separate host coverage.
+[Updater](docs/hardware/fs-effective-v215-updater.log) ·
+[Normal SD](docs/hardware/fs-effective-v215-normal.log).
+
+## Image 216 namespace and metadata permissions
+
+`[TEST FS-PROTECT 216]` identifies checks on namespace modifications,
+owner/group changes and inode timestamps. New hardware checks are
+`hello --ns` and `hello --meta`. The latter creates its scratch file with
+O_EXCL and removes it after the check. The ELF places both timer IRQ
+dispatchers in boot IRAM and preserves the existing process and task stacks.
+
+RAM recovery passed both targeted checks, alarm delivery and the process
+suite after moving the IRQ entries. [RAM capture](docs/hardware/fs-protect-v216-ram.log).
+
+Image 216 passed namespace checks, writable inode metadata, alarm and the
+process suite on both SD builds. The next boot independently found the
+updater’s scratch file absent. The RAM build passed the read-only case.
+[Updater](docs/hardware/fs-protect-v216-updater.log) ·
+[Normal SD](docs/hardware/fs-protect-v216-normal.log) ·
+[RAM recovery](docs/hardware/fs-protect-v216-ram.log).
+
+## Image 217 changing process credentials
+
+`[TEST PROC-SETID 217]` identifies setuid and setgid. The physical test drops
+the child's group before its user ID, checks rejected changes and a protected
+parent directory, and returns to a parent that verifies and cleans its own
+exclusively created scratch directory. RAM recovery also checks rejected
+writes. The 16-bit IDs are validated before any process fields change.
+
+RAM recovery passed child credential checks and preserved root IDs in the
+parent. [RAM capture](docs/hardware/proc-setid-v217-ram.log).
+
+Image 217 passed child setuid/setgid and verified created file/directory
+ownership, masked mode, and parent permissions on both SD builds. The
+parent retained root IDs. Free space stayed at 102,094 KiB and 4,084 free
+inodes before and after the scratch-directory test on each build. Both
+completed the process suite. RAM recovery passed the read-only case.
+[Updater](docs/hardware/proc-setid-v217-updater.log) ·
+[Normal SD](docs/hardware/proc-setid-v217-normal.log) ·
+[RAM recovery](docs/hardware/proc-setid-v217-ram.log).
+
+## Image 218 set-ID executable metadata
+
+`[TEST EXEC-SETID 218]` identifies the shell-launch and exec-commit changes.
+The hardware command is `hello --setexec`. On writable SD, the child checks
+execute-only loading, effective owner/group inheritance on an ordinary exec
+and the distinction between real-ID access and effective-owner chmod. The
+root parent checks its child's exit status and unlinks its own scratch file.
+
+## Image 219 terminal ioctl
+
+`[TEST TTY-IOCTL 219]` identifies the device-control path and console
+geometry defaults. `hello --tty` reads the window dimensions, round-trips
+the current termios settings, and probes regular and closed descriptors.
+With `hello --tty < /readme`, stdin must report ENOTTY and the other
+standard streams must still reach the console.
+
+## Image 220 process root and cwd inode references
+
+`[TEST FS-CHROOT 220]` identifies inode-based namespace handling and
+privileged chroot. The caller’s working directory may be outside its new
+root until it changes directory. GETCWD reports ENOENT in that case.
+The non-mutating hardware command is `hello --chroot`. Host fixtures also
+exercise active root/cwd lifetime and interrupted namespace writes.
+
+## Image 221 general standard descriptors
+
+`[TEST STD-FD 221]` identifies ordinary descriptor semantics for 0, 1 and
+2 and the optional v37 capability query. The writable storage check uses an
+exclusive `/.cp32stdfd` scratch file. The interactive alias check prints
+`fd 6 ready`, then expects the line `alias`. Redirecting the check from
+`/readme` exercises the inode-backed alias.
+
+## Image 222 privileged synchronized reboot
+
+`[TEST SYS-REBOOT 222]` identifies the FS-to-reset path. The dry check tries
+unsupported modes as root and a non-root child. The explicit orphan reboot
+creates one exclusive scratch file and unlinks it while the descriptor is
+open. A successful reset should leave no directory entry and preserve the
+pre-test free space and free inode counts. RAM reports a read-only result
+without requesting this orphan reboot.

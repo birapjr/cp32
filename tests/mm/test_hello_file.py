@@ -1,16 +1,13 @@
 #!/usr/bin/env python3
-"""Boot sparse provisioning -> production MINIX descriptors -> ELF loader."""
+"""Boot volume provisioning -> production MINIX descriptors -> ELF loader."""
 from pathlib import Path
 import subprocess, tempfile, sys, struct
 sys.dont_write_bytecode=True
 root=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(root/'tools'))
-from make_minix_demo import build_image, encode_runs
+from make_minix_demo import build_image
 for payload in (None,b'X',bytes(range(256))*28):
     disk=build_image(True,payload)
-    restored=bytearray(65536)
-    for offset,data in encode_runs(disk): restored[offset:offset+len(data)]=data
-    assert restored==disk
     assert disk[63*1024:]==bytes(1024)
 both=build_image(True,bytes(range(256))*28,bytes(reversed(range(256)))*28)
 assert both[30*1024:37*1024]==bytes(range(256))*28
@@ -42,21 +39,13 @@ assert disk[39*1024:39*1024+4] == b'NEXT'
 try: build_image(True, bytes(32*1024), b'X')
 except ValueError: pass
 else: raise AssertionError('aggregate disk overflow accepted')
-# Compact embedded encoding must preserve arbitrary zeros and sparse offsets.
-for sample in (bytes(65536), bytes(range(256))*256,
-               b'A'+bytes(4)+b'B'+bytes(5)+b'C'+bytes(65524)):
-    rebuilt=bytearray(len(sample))
-    for offset,data in encode_runs(sample):rebuilt[offset:offset+len(data)]=data
-    assert rebuilt==sample
-assert len(encode_runs(b'A'+bytes(4)+b'B'))==1
-assert len(encode_runs(b'A'+bytes(5)+b'B'))==2
 hello=root/'src/build/hello.elf'
 echo=root/'src/build/echo.elf'
 cat=root/'src/build/cat.elf'
 wc=root/'src/build/wc.elf'
 ls=root/'src/build/ls.elf'
 if not hello.exists() or not echo.exists() or not cat.exists() or not wc.exists() or not ls.exists():
-    print('Sparse image round trips pass; real hello integration needs make hello')
+    print('MINIX image layout checks pass; real hello integration needs make hello')
     sys.exit(0)
 source=r'''
 #include <assert.h>
@@ -95,7 +84,7 @@ int main(int argc,char **argv) {
   }
   memset(actual,1,1024); assert(reader(63*1024,(char *)actual,1024)==1024);
   for(unsigned i=0;i<1024;i++) assert(!actual[i]);
-  puts("hello/echo: sparse provisioning, MINIX file bytes/mode, ELF loading and BSS pass");
+  puts("hello/echo: RAM provisioning, MINIX file bytes/mode, ELF loading and BSS pass");
 }
 '''
 sys.path.insert(0,str(root/'tests'))

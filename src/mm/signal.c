@@ -40,50 +40,113 @@ CP32_IRAM_EXT static int signal_permitted(const struct proc *sender,const struct
    * identity; signal0 performs the same permission check without delivery. */
   return !s->euid || s->uid==uid || s->euid==uid || s->uid==euid || s->euid==euid;
 }
-CP32_IRAM_EXT static int signal_queue(struct proc *p,unsigned signo)
+/* Installed through SIGACTION, so the handler's signal mask controls nesting.
+ * Legacy signal() handlers defer nested catches until an explicit sigsuspend. */
+#define ACTION_NESTING 1U
+/* Park, wake and inject agree on deliverability, including at the frame limit. */
+CP32_IRAM_EXT unsigned cp32_runtime_next_signal(const struct proc *p,const struct cp32_fork_state *state)
+{
+  unsigned sig,ready=p->p_app_pending&~p->p_app_sigmask&~p->p_app_ignore;
+  if(!ready)return 0;
+  if(ready&CP32_SIGKILL_MASK)return CP32_SIGKILL;
+  for(sig=1;sig<=15;sig++) {
+    if(!(ready&CP32_SIGSET(sig)))continue;
+    if(state->handlers[sig]==CP32_SIG_DFL || !state->signal_depth)return sig;
+    if(state->signal_depth<CP32_SIGNAL_FRAMES &&
+       (state->suspended || state->frames[state->signal_depth-1].allow_nested))return sig;
+  }
+  return 0;
+}
+CP32_IRAM_EXT void cp32_runtime_queue_signal(struct proc *p,unsigned signo)
 {
   unsigned bit=1U<<(signo-1);
   struct cp32_fork_state *state=cp32_runtime_state(p);
   int saved,wake;
-  if(!state || state->handlers[signo]==CP32_SIG_IGN)return 0;
+  if(!state || state->handlers[signo]==CP32_SIG_IGN)return;
   saved=lock_save();
   p->p_app_pending|=bit;
-  wake=!(p->p_app_sigmask&bit);
+  wake=cp32_runtime_next_signal(p,state)!=0;
   restore_lock(saved);
   if(wake)cp32_runtime_interrupt(p);
-  return 0;
 }
 CP32_IRAM_EXT void cp32_runtime_signal_fork(struct proc *child,struct proc *parent)
 {
   struct cp32_fork_state *c=cp32_runtime_state(child),*p=cp32_runtime_state(parent);
   memcpy(c->handlers,p->handlers,sizeof(c->handlers));
-  c->signal_active=p->signal_active;c->signal_mask=p->signal_mask;
-  if(p->signal_active)c->signal_frame=p->signal_frame;
+  memcpy(c->actions,p->actions,sizeof(c->actions));
+  c->signal_depth=p->signal_depth;
+  memcpy(c->frames,p->frames,c->signal_depth*sizeof(c->frames[0]));
   child->p_app_pending=0;
 }
 CP32_IRAM_EXT void cp32_runtime_signal_exec(struct proc *p)
 {
   unsigned sig;struct cp32_fork_state *state=cp32_runtime_state(p);
-  for(sig=1;sig<=15;sig++)if(state->handlers[sig]>CP32_SIG_IGN)state->handlers[sig]=CP32_SIG_DFL;
-  state->signal_active=0;state->signal_mask=0;
+  for(sig=1;sig<=15;sig++)if(state->handlers[sig]>CP32_SIG_IGN) {
+    state->handlers[sig]=CP32_SIG_DFL;
+    state->actions[sig]=(struct cp32_action_policy){0,0};
+  }
+  state->signal_depth=0;state->suspended=0;
+}
+CP32_IRAM_EXT static int valid_handler(uintptr_t handler)
+{
+  return handler<=CP32_SIG_IGN || (handler>=CP32_APP_TEXT && handler<CP32_APP_TEXT_END);
+}
+CP32_IRAM_EXT static void install_action(struct proc *p,struct cp32_fork_state *state,
+                                        unsigned sig,unsigned handler,unsigned mask,unsigned flags)
+{
+  unsigned bit=CP32_SIGSET(sig);
+  state->handlers[sig]=handler;
+  state->actions[sig].mask=mask&~CP32_SIGKILL_MASK;
+  state->actions[sig].flags=flags;
+  if(handler==CP32_SIG_IGN){p->p_app_ignore|=bit;p->p_app_pending&=~bit;}
+  else p->p_app_ignore&=~bit;
+}
+/* Both application addresses are validated before changing either the output
+ * or the disposition. The old and new action may be the same object. */
+CP32_IRAM_EXT static int process_sigaction(struct proc *p,struct cp32_fork_state *state,message *m)
+{
+  struct cp32_sigaction action,old;
+  unsigned sig=(unsigned)m->m1_i2;
+  phys_bytes input=0,output=0;
+  int lock,result=0;
+  if(!sig || sig>15 || (sig==CP32_SIGKILL && m->m1_p1))return -22;
+  lock=lock_save();
+  if(m->m1_p1)input=numap(p->p_nr,(vir_bytes)m->m1_p1,sizeof(action));
+  if(m->m1_i3)output=numap(p->p_nr,(vir_bytes)(unsigned)m->m1_i3,sizeof(old));
+  if((m->m1_p1 && !input) || (m->m1_i3 && !output))result=-14;
+  else {
+    if(input) {
+      memcpy(&action,(void *)(uintptr_t)input,sizeof(action));
+      if(!valid_handler((uintptr_t)action.handler) || (action.mask&~CP32_SIGNAL_MASK) ||
+         (action.flags&~(CP32_SA_RESETHAND|CP32_SA_NODEFER)))result=-22;
+    }
+    if(!result) {
+      if(output) {
+        old.handler=(cp32_sighandler_t)(uintptr_t)state->handlers[sig];
+        old.mask=state->actions[sig].mask;old.flags=state->actions[sig].flags&~ACTION_NESTING;
+        memcpy((void *)(uintptr_t)output,&old,sizeof(old));
+      }
+      if(input)install_action(p,state,sig,(unsigned)(uintptr_t)action.handler,action.mask,
+                             action.flags|ACTION_NESTING);
+    }
+  }
+  restore_lock(lock);return result;
 }
 CP32_IRAM_EXT int cp32_runtime_signal_request(struct proc *p,message *m,int *result)
 {
   struct cp32_fork_state *state=cp32_runtime_state(p);
-  unsigned op=(unsigned)m->m1_i1,arg=(unsigned)m->m1_i3,old,bit;
+  unsigned op=(unsigned)m->m1_i1,arg=(unsigned)m->m1_i3,old;
   int signo=m->m1_i2,n,found,saved,error;
   struct proc *target;
   if(!state || m->m_type!=APP_FILE)return 0;
+  if(op==CP32_APP_SIGACTION){*result=process_sigaction(p,state,m);return 1;}
   if(op!=CP32_APP_SIGNAL && op!=CP32_APP_SIGMASK && op!=CP32_APP_SIGPENDING &&
      op!=CP32_APP_KILL && op!=CP32_APP_SIGRETURN)return 0;
   *result=-22;
   if(m->m1_p1)return 1;
   if(op==CP32_APP_SIGNAL) {
-    if(signo<1 || signo>15 || signo==CP32_SIGKILL ||
-       (arg>CP32_SIG_IGN && (arg<CP32_APP_TEXT || arg>=CP32_APP_TEXT_END)))return 1;
-    old=state->handlers[signo];state->handlers[signo]=arg;bit=1U<<(signo-1);
-    if(arg==CP32_SIG_IGN){p->p_app_ignore|=bit;p->p_app_pending&=~bit;}
-    else p->p_app_ignore&=~bit;
+    if(signo<1 || signo>15 || signo==CP32_SIGKILL || !valid_handler(arg))return 1;
+    old=state->handlers[signo];install_action(p,state,signo,arg,0,0);
     *result=(int)old;return 1;
   }
   if(op==CP32_APP_SIGPENDING) {
@@ -110,17 +173,16 @@ CP32_IRAM_EXT int cp32_runtime_signal_request(struct proc *p,message *m,int *res
       else if(!cp32_runtime_is_app(target))continue;
       if(!signal_permitted(p,target)){error=-1;continue;}
       if(target->p_flags==P_ZOMBIE){found=1;continue;}
-      found=1;if(arg)signal_queue(target,arg);
+      found=1;if(arg)cp32_runtime_queue_signal(target,arg);
     }
     *result=found ? 0:error;return 1;
   }
-  /* A handler cannot fabricate or nest a return frame. IPC parameters and
-   * the MM-owned active bit are the entire return authorization. */
-  if(signo || arg || !state->signal_active)return 1;
+  /* Only MM's most recently saved context is eligible for sigreturn. */
+  if(signo || arg || !state->signal_depth)return 1;
   saved=lock_save();
-  p->p_reg=state->signal_frame;
-  p->p_app_sigmask=state->signal_mask&~CP32_SIGKILL_MASK;
-  state->signal_active=0;state->signal_mask=0;
+  struct cp32_signal_context *frame=&state->frames[--state->signal_depth];
+  p->p_reg=frame->registers;
+  p->p_app_sigmask=frame->mask&~CP32_SIGKILL_MASK;
   p->p_flags=0;p->p_getfrom=ANY;p->p_sendto=0;p->p_messbuf=0;
   p->p_blocked_frame_valid=0;p->p_blocked_frame_result=0;
   p->p_blocked_frame_pc=p->p_blocked_frame_psw=p->p_blocked_frame_sp=0;
@@ -135,25 +197,27 @@ CP32_IRAM_EXT int cp32_runtime_signal_request(struct proc *p,message *m,int *res
 CP32_IRAM_EXT void cp32_runtime_signal_return(struct proc *p)
 {
   struct cp32_fork_state *state=cp32_runtime_state(p);
-  unsigned ready,handler,sp,bit;int sig;
+  unsigned sig,handler,sp,bit;
   if(!state || p->p_flags || (p->p_reg.psw&15U))return;
   if((p->p_reg.pc<CP32_APP_TEXT || p->p_reg.pc>=CP32_APP_TEXT_END) &&
      p->p_reg.pc!=(reg_t)cp32_ipc_trap+3U)return;
-  ready=p->p_app_pending&~p->p_app_sigmask;
-  if(!ready)return;
-  sig=CP32_SIGKILL;
-  if(!(ready&CP32_SIGKILL_MASK))for(sig=1;sig<=15;sig++) {
-    if(!(ready&(1U<<(sig-1))))continue;
-    if(state->signal_active && state->handlers[sig]>CP32_SIG_IGN)continue;
-    break;
-  }
-  if(sig>15)return;
+  sig=cp32_runtime_next_signal(p,state);
+  if(!sig)return;
   bit=1U<<(sig-1);handler=state->handlers[sig];p->p_app_pending&=~bit;
   if(handler==CP32_SIG_IGN)return;
   sp=p->p_reg.sp;
   if(handler>CP32_SIG_IGN && sp>=CP32_APP_STACK+1024U && sp<=CP32_APP_TOP && !(sp&15U)) {
-    state->signal_frame=p->p_reg;state->signal_mask=p->p_app_sigmask;state->signal_active=1;
-    p->p_app_sigmask|=bit;
+    struct cp32_signal_context *frame=&state->frames[state->signal_depth++];
+    frame->registers=p->p_reg;
+    frame->mask=state->suspended ? state->suspend_mask:p->p_app_sigmask;
+    unsigned flags=state->actions[sig].flags;
+    frame->allow_nested=flags&ACTION_NESTING;
+    state->suspended=0;
+    p->p_app_sigmask|=state->actions[sig].mask;
+    /* MINIX sig_proc explicitly removes signo for NODEFER after merging sa_mask. */
+    if(flags&CP32_SA_NODEFER)p->p_app_sigmask&=~bit;
+    else p->p_app_sigmask|=bit;
+    if(flags&CP32_SA_RESETHAND)state->handlers[sig]=CP32_SIG_DFL;
     if(cp32_exec_frame(p,(reg_t)signal_trampoline,sp-32U,handler)!=OK)panic("signal frame",NO_NUM);
     p->p_reg.a[3]=(reg_t)sig;
     cp32_trace_launch(LAUNCH_SIGNAL,sig);
