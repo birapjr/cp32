@@ -14,7 +14,7 @@ prelude = r'''
 #include <string.h>
 #include <assert.h>
 #include <stdio.h>
-#define CP32_IRAM_EXT
+#define IRAM_EXT
 #define PRIVATE static
 #define buflen(a) (sizeof(a)/sizeof((a)[0]))
 #define bufend(a) ((a)+buflen(a))

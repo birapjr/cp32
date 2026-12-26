@@ -22,41 +22,41 @@ static __attribute__((noreturn,noinline)) void trigger_fault(int kind)
   (void)kind;__builtin_trap();
 #endif
 }
-static int fault_owner_test(const struct cp32_app_services *s)
+static int fault_owner_test(const struct app_services *s)
 {
   unsigned *word=s->sbrk(16);int pid,status,round;
   if(word==(void *)-1)return 231;
   *word=123;
   for(round=0;round<2;round++) {
-    pid=cp32_fork();if(pid<0)return 232;
+    pid=fork();if(pid<0)return 232;
     if(!pid){*word=456;started=99;trigger_fault(round);}
-    if(cp32_waitpid(pid,&status,0)!=pid || !CP32_WIFSIGNALED(status) ||
-       CP32_WTERMSIG(status)!=(round ? CP32_SIGSEGV:CP32_SIGILL))return 233;
+    if(waitpid(pid,&status,0)!=pid || !WIFSIGNALED(status) ||
+       WTERMSIG(status)!=(round ? SIGSEGV:SIGILL))return 233;
     if(*word!=123 || started!=1 || s->sbrk(16)==(void *)-1 || s->sbrk(-16)==(void *)-1)return 234;
-    pid=cp32_fork();if(pid<0)return 235;
+    pid=fork();if(pid<0)return 235;
     if(!pid){if(s->sbrk(16)==(void *)-1)s->exit(236);s->exit(7);}
-    if(cp32_waitpid(pid,&status,0)!=pid || status!=(7<<8))return 237;
+    if(waitpid(pid,&status,0)!=pid || status!=(7<<8))return 237;
   }
   if(s->sbrk(-16)==(void *)-1)return 238;
-  return cp32_write(1,"Fault ownership OK\n",19)==19 ? 0:239;
+  return write(1,"Fault ownership OK\n",19)==19 ? 0:239;
 }
-int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_services *s)
+int app_main(unsigned argc,char **argv,char **envp,const struct app_services *s)
 {
   unsigned i,n;
   if(!s || s->version<1 || s->version>36 || !s->write || !s->exit || started)return 1;
   started=1;
-  if(option(argc,argv,"--t"))return CP32_HELLO_TEST_REQUEST;
+  if(option(argc,argv,"--t"))return HELLO_TEST_REQUEST;
   if(option(argc,argv,"--fault-owner")) {
-    if(s->version<36 || cp32_io_init(s))return 90;
+    if(s->version<36 || io_init(s))return 90;
     return fault_owner_test(s);
   }
   if(option(argc,argv,"--line")) {
     char line[16];int count;
-    if(cp32_io_init(s) || cp32_write(1,"Line: ",6)!=6) return 1;
+    if(io_init(s) || write(1,"Line: ",6)!=6) return 1;
     do {
-      count=cp32_readline(line,sizeof(line));
+      count=readline(line,sizeof(line));
       if(count<0) return 1;
-      if(cp32_write(1,line,(unsigned)count)!=count) return 1;
+      if(write(1,line,(unsigned)count)!=count) return 1;
     } while(count && line[count-1]!='\n');
     return 0;
   }

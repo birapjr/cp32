@@ -23,36 +23,36 @@ static int output(const char *text,unsigned count){
 static int input(char *p,unsigned n){(void)p;(void)n;assert(0);return -1;}
 static int file(unsigned op,int fd,void *pointer,unsigned arg){
  switch(op){
- case CP32_APP_SIGNAL:
-  if(mode>=2 && fd==CP32_SIGUSR2)return CP32_SIG_IGN;
-  return CP32_SIG_DFL;
- case CP32_APP_CHDIR:return 0;
- case CP32_APP_OPEN:assert(!strcmp(pointer,"/boot/hello"));return mode==3 ? -2:3;
- case CP32_APP_PREAD:{
-  struct cp32_app_position_request *q=pointer;assert(fd==3 && arg==sizeof(*q));
+ case APP_SIGNAL:
+  if(mode>=2 && fd==SIGUSR2)return SIG_IGN;
+  return SIG_DFL;
+ case APP_CHDIR:return 0;
+ case APP_OPEN:assert(!strcmp(pointer,"/boot/hello"));return mode==3 ? -2:3;
+ case APP_PREAD:{
+  struct app_position_request *q=pointer;assert(fd==3 && arg==sizeof(*q));
   for(unsigned i=0;i<q->count;i++)q->data[i]=(char)(q->offset+i);
   pre_reads++;return mode==4 && pre_reads==3 ? -5:(int)q->count;
  }
- case CP32_APP_READ:assert(fd==3 && arg==1);*(char *)pointer=(char)position++;reads++;return 1;
- case CP32_APP_FORK:forked=1;return mode==1 ? 0:101;
- case CP32_APP_SEEK_CUR:assert(fd==3 && !arg);return position;
- case CP32_APP_GETCWD:strcpy(pointer,mode==1 ? "/boot":"/");return 0;
- case CP32_APP_EXEC:{
-  struct cp32_app_exec_request *q=pointer;assert(q->argc==5);execs++;
+ case APP_READ:assert(fd==3 && arg==1);*(char *)pointer=(char)position++;reads++;return 1;
+ case APP_FORK:forked=1;return mode==1 ? 0:101;
+ case APP_SEEK_CUR:assert(fd==3 && !arg);return position;
+ case APP_GETCWD:strcpy(pointer,mode==1 ? "/boot":"/");return 0;
+ case APP_EXEC:{
+  struct app_exec_request *q=pointer;assert(q->argc==5);execs++;
   static const char expected[]="hello\0--exec-child\0" "3\0" "101\0" "100\0";
   assert(!memcmp(q->args,expected,sizeof(expected)-1));
   if(execs==1){assert(!strcmp(q->path,"/boot/.cp32-noexec"));return -2;}
   assert(!strcmp(q->path,"/boot/hello"));longjmp(finished,1);
  }
- case CP32_APP_WAITPID:assert(fd==101);*(int *)pointer=0;received=1;position=3;return 101;
- case CP32_APP_KILL:assert(fd==100 && (arg==0 || arg==CP32_SIGUSR1));return 0;
- case CP32_APP_CLOSE:assert(fd==3);closed++;return 0;
+ case APP_WAITPID:assert(fd==101);*(int *)pointer=0;received=1;position=3;return 101;
+ case APP_KILL:assert(fd==100 && (arg==0 || arg==SIGUSR1));return 0;
+ case APP_CLOSE:assert(fd==3);closed++;return 0;
  default:assert(0);return -1;
  }
 }
 int main(int argc,char **argv){
  mode=argc>1 ? argv[1][0]-'0':0;
- struct cp32_app_services s={.version=37,.write=output,.exit=quit,.getpid=getpid,
+ struct app_services s={.version=37,.write=output,.exit=quit,.getpid=getpid,
   .getppid=getppid,.read=input,.file=file};
  char *args[]={"hello","--io-exec",0};
  char *child[]={"hello","--exec-child","3","101","100",0};

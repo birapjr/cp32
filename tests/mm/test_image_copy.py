@@ -10,15 +10,15 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(root / "tests"))
 from test_idle_handoff import extract_function
 
-image_bytes = int(re.search(r"#define CP32_APP_IMAGE_BYTES (\d+)U",
+image_bytes = int(re.search(r"#define APP_IMAGE_BYTES (\d+)U",
     (root / "src/kernel/app_process.h").read_text()).group(1))
 copy = extract_function(root / "src/mm/process.c", "copy_application_image")
 with tempfile.TemporaryDirectory() as directory:
     source = Path(directory) / "copy.c"
     source.write_text("#include <assert.h>\n#include <stdint.h>\n#include <string.h>\n"
-                      f"#define CP32_APP_IMAGE_BYTES {image_bytes}\n#define CP32_IRAM_EXT\n"
+                      f"#define APP_IMAGE_BYTES {image_bytes}\n#define IRAM_EXT\n"
                       + copy + r'''
-struct area { uint32_t before; unsigned char image[CP32_APP_IMAGE_BYTES]; uint32_t after; };
+struct area { uint32_t before; unsigned char image[APP_IMAGE_BYTES]; uint32_t after; };
 int main(void) {
   struct area src = {0}, dst = {0};
   for (unsigned i = 0; i < sizeof(src.image); i++)

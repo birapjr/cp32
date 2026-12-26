@@ -6,8 +6,8 @@
 struct block { unsigned size, free; struct block *next; };
 #define HEADER ((sizeof(struct block)+15U)&~15U)
 static struct block *first, *last;
-static const struct cp32_app_services *api;
-int cp32_heap_init(const struct cp32_app_services *services)
+static const struct app_services *api;
+int heap_init(const struct app_services *services)
 {
   void *base;
   if(api || !services || services->version<4 || !services->sbrk) return -1;
@@ -16,7 +16,7 @@ int cp32_heap_init(const struct cp32_app_services *services)
   api=services;
   return 0;
 }
-void *cp32_malloc(unsigned size)
+void *malloc(unsigned size)
 {
   struct block *b;
   unsigned need;
@@ -38,7 +38,7 @@ void *cp32_malloc(unsigned size)
   b->free=0;
   return (unsigned char *)b+HEADER;
 }
-void cp32_free(void *pointer)
+void free(void *pointer)
 {
   struct block *b;
   if(!pointer) return;
@@ -56,26 +56,26 @@ void cp32_free(void *pointer)
   }
 }
 
-void *cp32_calloc(unsigned count,unsigned size)
+void *calloc(unsigned count,unsigned size)
 {
   unsigned total,i;
   unsigned char *p;
   if(!count || !size || count>~0U/size) return 0;
   total=count*size;
-  p=cp32_malloc(total);
+  p=malloc(total);
   if(p) for(i=0;i<total;i++) p[i]=0;
   return p;
 }
-void *cp32_realloc(void *pointer,unsigned size)
+void *realloc(void *pointer,unsigned size)
 {
   struct block *b;
   unsigned char *p;
   unsigned i;
-  if(!pointer) return cp32_malloc(size);
+  if(!pointer) return malloc(size);
   for(b=first;b;b=b->next)
     if((unsigned char *)b+HEADER==pointer) break;
   if(!b || b->free) return 0;
-  if(!size) { cp32_free(pointer); return 0; }
+  if(!size) { free(pointer); return 0; }
   if(size>0x7fffffffU-HEADER-15U) return 0;
   unsigned need=(size+15U)&~15U;
   struct block *next=b->next;
@@ -93,19 +93,19 @@ void *cp32_realloc(void *pointer,unsigned size)
       tail->size=b->size-need-HEADER; tail->free=0; tail->next=b->next;
       b->size=need; b->next=tail;
       if(last==b) last=tail;
-      cp32_free((unsigned char *)tail+HEADER);
+      free((unsigned char *)tail+HEADER);
     }
     return pointer;
   }
-  p=cp32_malloc(size);
+  p=malloc(size);
   if(!p) return 0;
   for(i=0;i<b->size;i++) p[i]=((unsigned char *)pointer)[i];
-  cp32_free(pointer);
+  free(pointer);
   return p;
 }
 
 /* Explicit top-of-heap release. Never discard metadata until sbrk succeeds. */
-int cp32_heap_trim(void)
+int heap_trim(void)
 {
   struct block *previous=0,*b;
   unsigned bytes;

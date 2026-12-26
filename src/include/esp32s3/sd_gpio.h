@@ -1,5 +1,5 @@
-#ifndef CP32_SD_GPIO_H
-#define CP32_SD_GPIO_H
+#ifndef SD_GPIO_H
+#define SD_GPIO_H
 /* ESP32-S3 gpio_reg.h/io_mux_reg.h (Espressif v5.4.2 register definitions).
  * W1TS/W1TC affect only selected pins. Bank 1 contains GPIO32..48.
  * GPIO output matrix selector 256 chooses GPIO_OUT; bit10 uses GPIO_ENABLE.

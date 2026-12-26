@@ -9,7 +9,7 @@
 #pragma GCC push_options
 #pragma GCC optimize ("Os")
 #endif
-CP32_IRAM_EXT PRIVATE int cp32_mm_source_valid(int source)
+IRAM_EXT PRIVATE int mm_source_valid(int source)
 {
     struct proc *rp;
     if (!isokprocn(source)) return FALSE;
@@ -17,19 +17,19 @@ CP32_IRAM_EXT PRIVATE int cp32_mm_source_valid(int source)
     return rp != NIL_PROC && !(rp->p_flags & P_SLOT_FREE) && rp->p_nr == source;
 }
 
-CP32_IRAM_EXT PUBLIC int cp32_mm_handle_request(message *m)
+IRAM_EXT PUBLIC int mm_handle_request(message *m)
 {
     int saved;
-    if (m == (message *)0 || !cp32_mm_source_valid(m->m_source))
+    if (m == (message *)0 || !mm_source_valid(m->m_source))
         return EINVAL;
-    if (m->m_type == CP32_MM_ALLOCATE) {
+    if (m->m_type == MM_ALLOCATE) {
         saved = lock_save();
-        m->m1_i1 = cp32_mem_alloc((phys_clicks)m->m1_i1, m->m_source);
+        m->m1_i1 = mem_alloc((phys_clicks)m->m1_i1, m->m_source);
         restore_lock(saved);
         m->m_type = m->m1_i1 != 0 ? OK : ENOMEM;
-    } else if (m->m_type == CP32_MM_RELEASE) {
+    } else if (m->m_type == MM_RELEASE) {
         saved = lock_save();
-        m->m_type = cp32_mem_free((phys_clicks)m->m1_i1, m->m_source);
+        m->m_type = mem_free((phys_clicks)m->m1_i1, m->m_source);
         restore_lock(saved);
     } else {
         m->m_type = E_BAD_FCN;
@@ -46,7 +46,7 @@ CP32_IRAM_EXT PUBLIC int cp32_mm_handle_request(message *m)
 #pragma GCC push_options
 #pragma GCC optimize ("Os")
 #endif
-CP32_IRAM_EXT PRIVATE void cp32_trace_mm_receive(const message *m)
+IRAM_EXT PRIVATE void trace_mm_receive(const message *m)
 {
     static unsigned received;
     int saved_ps;
@@ -69,17 +69,17 @@ CP32_IRAM_EXT PRIVATE void cp32_trace_mm_receive(const message *m)
 
 
 /* Minimal MM service: receive, handle, reply, then block again. */
-CP32_IRAM_EXT PUBLIC void mm_task()
+IRAM_EXT PUBLIC void mm_task()
 {
     message m;
     usbj_print("[MM_TASK]\r\n");
     for (;;) {
         if (receive(ANY, &m) != OK)
             panic("MM receive failed", NO_NUM);
-        cp32_trace_mm_receive(&m);
-        if (!cp32_mm_source_valid(m.m_source)) continue;
-        if (cp32_runtime_dispatch(&m)) continue;
-        cp32_mm_handle_request(&m);
+        trace_mm_receive(&m);
+        if (!mm_source_valid(m.m_source)) continue;
+        if (runtime_dispatch(&m)) continue;
+        mm_handle_request(&m);
         if (send(m.m_source, &m) != OK)
             panic("MM reply failed", NO_NUM);
     }

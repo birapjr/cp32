@@ -1,6 +1,6 @@
 #include <stdio.h>
 #include <setjmp.h>
-#define main cp32_kernel_main
+#define main kernel_main
 
 static const char *env_name;
 static char *env_value;

@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <setjmp.h>
 #include "abi.h"
-int app_main(unsigned,char **,char **,const struct cp32_app_services *);
+int app_main(unsigned,char **,char **,const struct app_services *);
 static unsigned writes;
 static char captured[256];
 static int output(const char *s,unsigned n) {
@@ -28,7 +28,7 @@ static int input(char *p,unsigned n) {assert(n==64);memcpy(p,"test\n",5);return 
 static unsigned line_at;
 static int line_input(char *p,unsigned n) {static const char text[]="a longer line than sixteen\n";assert(n==1);if(!text[line_at])return 0;*p=text[line_at++];return 1;}
 int main(int argc,char **argv) {
-  struct cp32_app_services services={1,output,quit,0,0,0,0,0};
+  struct app_services services={1,output,quit,0,0,0,0,0};
   if(argc>1 && !strcmp(argv[1],"errno")) {
     char *args[]={"hello","--errno",0};services.version=5;services.read=input;
     assert(!app_main(2,args,0,&services));assert(!strcmp(captured,"I/O errno OK\n"));return 0;
@@ -106,7 +106,7 @@ int main(int argc,char **argv) {
   }
   if(argc>1 && !strcmp(argv[1],"--suite")) {
     char *args[]={"hello","--t",0};services.version=32;
-    assert(app_main(2,args,0,&services)==CP32_HELLO_TEST_REQUEST && !writes);return 0;
+    assert(app_main(2,args,0,&services)==HELLO_TEST_REQUEST && !writes);return 0;
   }
   if(argc>1) {
     char *args[]={"hello","--exit",argv[1],0};

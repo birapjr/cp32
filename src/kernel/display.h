@@ -1,5 +1,5 @@
-#ifndef CP32_DISPLAY_H
-#define CP32_DISPLAY_H
+#ifndef DISPLAY_H
+#define DISPLAY_H
 void cardputer_display_init(void);
 void cardputer_display_clear(void);
 void cardputer_display_begin_batch(void);

@@ -138,7 +138,7 @@ FORWARD _PROTOTYPE( int do_fresh, (message *m_ptr) );
 #endif
 
 /* Removable first-two/per-5000 proof of task-owned SYS receive resumption. */
-CP32_IRAM_EXT PRIVATE void cp32_trace_sys_receive(void)
+IRAM_EXT PRIVATE void trace_sys_receive(void)
 {
   static unsigned received;
   int saved_ps;
@@ -159,7 +159,7 @@ CP32_IRAM_EXT PRIVATE void cp32_trace_sys_receive(void)
 /*===========================================================================*
  *				sys_task				     *
  *===========================================================================*/
-CP32_IRAM_EXT PUBLIC void sys_task()
+IRAM_EXT PUBLIC void sys_task()
 {
 /* Main entry point of sys_task.  Get the message and dispatch on type. */
 
@@ -167,7 +167,7 @@ CP32_IRAM_EXT PUBLIC void sys_task()
 
   while (TRUE) {
 	if (receive(ANY, &m) != OK) panic("SYS receive failed", NO_NUM);
-	cp32_trace_sys_receive();
+	trace_sys_receive();
 
 	switch (m.m_type) {	/* which system call */
 	    case SYS_FORK:	r = do_fork(&m);	break;
@@ -203,13 +203,13 @@ CP32_IRAM_EXT PUBLIC void sys_task()
 /*===========================================================================*
  *				do_fork					     *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE int do_fork(m_ptr)
+IRAM_EXT PRIVATE int do_fork(m_ptr)
 register message *m_ptr;
 {
   int saved,result;
   if(m_ptr->m_source!=MM_PROC_NR)return EACCES;
   saved=lock_save();
-  result=cp32_proc_clone(m_ptr->PROC1,m_ptr->PROC2,m_ptr->PID,MM_PROC_NR);
+  result=proc_clone(m_ptr->PROC1,m_ptr->PROC2,m_ptr->PID,MM_PROC_NR);
   restore_lock(saved);
   return result;
 }
@@ -218,7 +218,7 @@ register message *m_ptr;
 /*===========================================================================*
  *				do_newmap				     *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE int do_newmap(m_ptr)
+IRAM_EXT PRIVATE int do_newmap(m_ptr)
 message *m_ptr;			/* pointer to request message */
 {
 /* Handle sys_newmap().  Fetch the memory map from MM. */
@@ -243,11 +243,7 @@ message *m_ptr;			/* pointer to request message */
   phys_copy(src_phys, vir2phys(rp->p_map), (phys_bytes) sizeof(rp->p_map));
 
 #if (SHADOWING == 0)
-#if (CHIP != M68000)
   alloc_segments(rp);
-#else
-  pmmu_init_proc(rp);
-#endif
   old_flags = rp->p_flags;	/* save the previous value of the flags */
   rp->p_flags &= ~NO_MAP;
   if (old_flags != 0 && rp->p_flags == 0) lock_ready(rp);
@@ -260,7 +256,7 @@ message *m_ptr;			/* pointer to request message */
 /*===========================================================================*
  *				do_getmap				     *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE int do_getmap(m_ptr)
+IRAM_EXT PRIVATE int do_getmap(m_ptr)
 message *m_ptr;			/* pointer to request message */
 {
 /* Handle sys_getmap().  Report the memory map to MM. */
@@ -293,7 +289,7 @@ message *m_ptr;			/* pointer to request message */
 /*===========================================================================*
  *				do_exec					     *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE int do_exec(m_ptr)
+IRAM_EXT PRIVATE int do_exec(m_ptr)
 register message *m_ptr;	/* pointer to request message */
 {
 /* Handle sys_exec().  A process has done a successful EXEC. Patch it up. */
@@ -312,7 +308,7 @@ register message *m_ptr;	/* pointer to request message */
   /* Exec replaces a blocked receive; reject a runnable target so it cannot
    * execute a half-installed context if an IRQ preempts this SYS handler. */
   if (!(rp->p_flags & RECEIVING)) return EINVAL;
-  if (cp32_exec_frame(rp,(reg_t)m_ptr->IP_PTR,sp,0) != OK) return EINVAL;
+  if (exec_frame(rp,(reg_t)m_ptr->IP_PTR,sp,0) != OK) return EINVAL;
   rp->p_blocked_frame_valid = FALSE;
   rp->p_blocked_frame_result = 0;
   rp->p_blocked_frame_pc = rp->p_blocked_frame_psw = rp->p_blocked_frame_sp = 0;
@@ -320,13 +316,6 @@ register message *m_ptr;	/* pointer to request message */
   rp->p_getfrom = ANY;
   /* PROC2 indicates tracing. Retain MM's signal policy. */
   if (m_ptr->PROC2) cause_sig(m_ptr->PROC1, SIGTRAP);
-#if (CHIP == M68000)
-  rp->p_splow = sp;		/* set the stack pointer low water */
-#ifdef FPP
-  /* Initialize fpp for this process */
-  fpp_new_state(rp);
-#endif
-#endif
   rp->p_alarm = 0;		/* reset alarm timer */
 
   /* Save command name for debugging, ps(1) output, etc. */
@@ -348,7 +337,7 @@ register message *m_ptr;	/* pointer to request message */
 /*===========================================================================*
  *				do_xit					     *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE int do_xit(m_ptr)
+IRAM_EXT PRIVATE int do_xit(m_ptr)
 message *m_ptr;			/* pointer to request message */
 {
 /* Handle sys_xit().  A process has exited. */
@@ -404,10 +393,6 @@ message *m_ptr;			/* pointer to request message */
 		}
 	}
   }
-#if (CHIP == M68000) && (SHADOWING == 0)
-  pmmu_delete(rc);	/* we're done remove tables */
-#endif
-
   if (rc->p_flags & PENDING) --sig_procs;
   sigemptyset(&rc->p_pending);
   rc->p_pendcount = 0;
@@ -419,7 +404,7 @@ message *m_ptr;			/* pointer to request message */
 /*===========================================================================*
  *				do_getsp				     *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE int do_getsp(message *m_ptr)
+IRAM_EXT PRIVATE int do_getsp(message *m_ptr)
 {
 /* Handle sys_getsp().  MM wants to know what sp is. */
 
@@ -436,7 +421,7 @@ CP32_IRAM_EXT PRIVATE int do_getsp(message *m_ptr)
 /*===========================================================================*
  *				do_times				     *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE int do_times(message *m_ptr)
+IRAM_EXT PRIVATE int do_times(message *m_ptr)
 {
 /* Handle sys_times().  Retrieve the accounting information. */
 
@@ -461,7 +446,7 @@ CP32_IRAM_EXT PRIVATE int do_times(message *m_ptr)
 /*===========================================================================*
  *				do_abort				     *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE int do_abort(m_ptr)
+IRAM_EXT PRIVATE int do_abort(m_ptr)
 message *m_ptr;
 {
   switch (m_ptr->m1_i1) {
@@ -485,7 +470,7 @@ message *m_ptr;
 /*===========================================================================*
  *                              system_reset                                *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE void system_reset()
+IRAM_EXT PRIVATE void system_reset()
 {
 /* Minimal reset placeholder until the ESP32-S3 reset registers are wired in. */
   for (;;) {
@@ -497,7 +482,7 @@ CP32_IRAM_EXT PRIVATE void system_reset()
 /*===========================================================================*
  *				do_fresh				     *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE int do_fresh(m_ptr)     /* for 68000 only */
+IRAM_EXT PRIVATE int do_fresh(m_ptr)     /* for 68000 only */
 message *m_ptr;			/* pointer to request message */
 {
 /* Handle sys_fresh.  Start with fresh process image during EXEC. */
@@ -527,7 +512,7 @@ message *m_ptr;			/* pointer to request message */
 /*===========================================================================*
  *			      do_sendsig				     *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE int do_sendsig(m_ptr)
+IRAM_EXT PRIVATE int do_sendsig(m_ptr)
 message *m_ptr;			/* pointer to request message */
 {
 /* Handle sys_sendsig, POSIX-style signal */
@@ -591,7 +576,7 @@ message *m_ptr;			/* pointer to request message */
 /*===========================================================================*
  *			      do_sigreturn				     *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE int do_sigreturn(m_ptr)
+IRAM_EXT PRIVATE int do_sigreturn(m_ptr)
 register message *m_ptr;
 {
 /* POSIX style signals require sys_sigreturn to put things in order before the
@@ -637,7 +622,7 @@ register message *m_ptr;
 /*===========================================================================*
  *				do_kill					     *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE int do_kill(m_ptr)
+IRAM_EXT PRIVATE int do_kill(m_ptr)
 register message *m_ptr;	/* pointer to request message */
 {
 /* Handle sys_kill(). Cause a signal to be sent to a process via MM.
@@ -655,7 +640,7 @@ register message *m_ptr;	/* pointer to request message */
 /*===========================================================================*
  *			      do_endsig					     *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE int do_endsig(m_ptr)
+IRAM_EXT PRIVATE int do_endsig(m_ptr)
 register message *m_ptr;	/* pointer to request message */
 {
 /* Finish up after a KSIG-type signal, caused by a SYS_KILL message or a call
@@ -677,7 +662,7 @@ register message *m_ptr;	/* pointer to request message */
 /*===========================================================================*
  *				do_copy					     *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE int do_copy(m_ptr)
+IRAM_EXT PRIVATE int do_copy(m_ptr)
 register message *m_ptr;	/* pointer to request message */
 {
 /* Handle sys_copy().  Copy data for MM or FS. */
@@ -731,7 +716,7 @@ register message *m_ptr;	/* pointer to request message */
 /*===========================================================================*
  *				do_vcopy				     *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE int do_vcopy(m_ptr)
+IRAM_EXT PRIVATE int do_vcopy(m_ptr)
 register message *m_ptr;	/* pointer to request message */
 {
 /* Handle sys_vcopy(). Copy multiple blocks of memory */
@@ -772,7 +757,7 @@ register message *m_ptr;	/* pointer to request message */
  *==========================================================================*/
 PUBLIC struct bparam_s boot_parameters;
 
-CP32_IRAM_EXT PRIVATE int do_gboot(m_ptr)
+IRAM_EXT PRIVATE int do_gboot(m_ptr)
 message *m_ptr;			/* pointer to request message */
 {
 /* Copy the boot parameters.  Normally only called during fs init. */
@@ -791,7 +776,7 @@ message *m_ptr;			/* pointer to request message */
 /*===========================================================================*
  *				do_mem					     *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE int do_mem(m_ptr)
+IRAM_EXT PRIVATE int do_mem(m_ptr)
 register message *m_ptr;	/* pointer to request message */
 {
 /* Return the base and size of the next chunk of memory. */
@@ -812,7 +797,7 @@ register message *m_ptr;	/* pointer to request message */
 /*==========================================================================*
  *				do_umap					    *
  *==========================================================================*/
-CP32_IRAM_EXT PRIVATE int do_umap(m_ptr)
+IRAM_EXT PRIVATE int do_umap(m_ptr)
 register message *m_ptr;	/* pointer to request message */
 {
 /* Same as umap(), for non-kernel processes. */
@@ -834,7 +819,7 @@ register message *m_ptr;	/* pointer to request message */
 #define TR_DATA		(m_ptr->m2_l2)
 #define TR_VLSIZE	((vir_bytes) sizeof(long))
 
-CP32_IRAM_EXT PRIVATE int do_trace(m_ptr)
+IRAM_EXT PRIVATE int do_trace(m_ptr)
 register message *m_ptr;
 {
 /* Handle the debugging commands supported by the ptrace system call
@@ -908,21 +893,6 @@ register message *m_ptr;
 	     TR_ADDR > sizeof(struct stackframe_s) - sizeof(reg_t))
 		return(EIO);
 	i = (int) TR_ADDR;
-#if (CHIP == INTEL)
-	/* Altering segment registers might crash the kernel when it
-	 * tries to load them prior to restarting a process, so do
-	 * not allow it.
-	 */
-	if (i == (int) &((struct proc *) 0)->p_reg.cs ||
-	    i == (int) &((struct proc *) 0)->p_reg.ds ||
-	    i == (int) &((struct proc *) 0)->p_reg.es ||
-#if _WORD_SIZE == 4
-	    i == (int) &((struct proc *) 0)->p_reg.gs ||
-	    i == (int) &((struct proc *) 0)->p_reg.fs ||
-#endif
-	    i == (int) &((struct proc *) 0)->p_reg.ss)
-		return(EIO);
-#endif
 	if (i == (int) &((struct proc *) 0)->p_reg.psw)
 		/* only selected bits are changeable */
 		SETPSW(rp, TR_DATA);
@@ -953,7 +923,7 @@ register message *m_ptr;
 /*===========================================================================*
  *				cause_sig				     *
  *===========================================================================*/
-CP32_IRAM_EXT PUBLIC void cause_sig(proc_nr, sig_nr)
+IRAM_EXT PUBLIC void cause_sig(proc_nr, sig_nr)
 int proc_nr;			/* process to be signalled */
 int sig_nr;			/* signal to be sent, 1 to _NSIG */
 {
@@ -994,7 +964,7 @@ int sig_nr;			/* signal to be sent, 1 to _NSIG */
 /*===========================================================================*
  *				inform					     *
  *===========================================================================*/
-CP32_IRAM_EXT PUBLIC void inform()
+IRAM_EXT PUBLIC void inform()
 {
 /* When a signal is detected by the kernel (e.g., DEL), or generated by a task
  * (e.g. clock task for SIGALRM), cause_sig() is called to set a bit in the
@@ -1025,7 +995,7 @@ CP32_IRAM_EXT PUBLIC void inform()
 /*===========================================================================*
  *				umap					     *
  *===========================================================================*/
-CP32_IRAM_EXT PUBLIC phys_bytes umap(struct proc *rp, int seg,
+IRAM_EXT PUBLIC phys_bytes umap(struct proc *rp, int seg,
                                       vir_bytes vir_addr, vir_bytes bytes)
 {
 /* Calculate the physical memory address for a given virtual address. */
@@ -1039,9 +1009,7 @@ CP32_IRAM_EXT PUBLIC phys_bytes umap(struct proc *rp, int seg,
 #else
   vir_clicks vc;		/* the virtual address in clicks */
   phys_bytes pa;		/* intermediate variables as phys_bytes */
-#if (CHIP == INTEL) || (CHIP == ESP32_S3)
   phys_bytes seg_base;
-#endif
 
   /* If 'seg' is D it could really be S and vice versa.  T really means T.
    * If the virtual address falls in the gap,  it causes a problem. On the
@@ -1054,40 +1022,16 @@ CP32_IRAM_EXT PUBLIC phys_bytes umap(struct proc *rp, int seg,
   if (bytes <= 0) return( (phys_bytes) 0);
   vc = (vir_addr + bytes - 1) >> CLICK_SHIFT;	/* last click of data */
 
-#if (CHIP == INTEL) || (CHIP == M68000)
-  if (seg != T)
-	seg = (vc < rp->p_map[D].mem_vir + rp->p_map[D].mem_len ? D : S);
-#else
   if (seg != T)
 	seg = (vc < rp->p_map[S].mem_vir ? D : S);
-#endif
 
   if((vir_addr>>CLICK_SHIFT) >= rp->p_map[seg].mem_vir+ rp->p_map[seg].mem_len)
 	return( (phys_bytes) 0 );
-#if (CHIP == INTEL)
-  seg_base = (phys_bytes) rp->p_map[seg].mem_phys;
-  seg_base = seg_base << CLICK_SHIFT;	/* segment origin in bytes */
-#elif (CHIP == ESP32_S3)
   /* ESP32-S3 uses flat byte addressing; mem_phys is still stored in clicks. */
   seg_base = (phys_bytes) rp->p_map[seg].mem_phys << CLICK_SHIFT;
-#endif
   pa = (phys_bytes) vir_addr;
-#if (CHIP != M68000)
   pa -= rp->p_map[seg].mem_vir << CLICK_SHIFT;
   return(seg_base + pa);
-#endif
-#if (CHIP == M68000)
-#if (SHADOWING == 0)
-  pa -= (phys_bytes)rp->p_map[seg].mem_vir << CLICK_SHIFT;
-  pa += (phys_bytes)rp->p_map[seg].mem_phys << CLICK_SHIFT;
-#else
-  if (rp->p_shadow && seg != T) {
-	pa -= (phys_bytes)rp->p_map[D].mem_phys << CLICK_SHIFT;
-	pa += (phys_bytes)rp->p_shadow << CLICK_SHIFT;
-  }
-#endif
-  return(pa);
-#endif
 #endif /* ESP32_S3 flat maps */
 }
 
@@ -1101,7 +1045,7 @@ CP32_IRAM_EXT PUBLIC phys_bytes umap(struct proc *rp, int seg,
  * numap: translate virtual address to physical address.
  * Returns 0 if address is out of bounds for the process.
  */
-CP32_IRAM_EXT PUBLIC phys_bytes numap(int proc_nr, vir_bytes vir, vir_bytes len)
+IRAM_EXT PUBLIC phys_bytes numap(int proc_nr, vir_bytes vir, vir_bytes len)
 {
     /* proc_nr is a MINIX process number, not a raw proc[] index. */
     struct proc *rp;
@@ -1138,14 +1082,14 @@ CP32_IRAM_EXT PUBLIC phys_bytes numap(int proc_nr, vir_bytes vir, vir_bytes len)
          * A returned physical span is borrowed only while image ownership
          * is stable; mem_copy holds the scheduler lock through the copy. */
         if (rp->p_shadow) {
-            if (rp->p_nr <= LOW_USER || vir < CP32_APP_DATA ||
-                vir >= CP32_APP_TOP || len > CP32_APP_TOP-vir ||
+            if (rp->p_nr <= LOW_USER || vir < APP_DATA ||
+                vir >= APP_TOP || len > APP_TOP-vir ||
                 phys != (uint64_t)vir ||
-                (!cp32_mem_owned(rp->p_shadow,32768U>>CLICK_SHIFT,FS_PROC_NR) &&
-                 !cp32_mem_owned(rp->p_shadow,32768U>>CLICK_SHIFT,MM_PROC_NR)))
+                (!mem_owned(rp->p_shadow,32768U>>CLICK_SHIFT,FS_PROC_NR) &&
+                 !mem_owned(rp->p_shadow,32768U>>CLICK_SHIFT,MM_PROC_NR)))
                 return 0;
             phys = ((uint64_t)rp->p_shadow << CLICK_SHIFT) + 16384U +
-                   (vir-CP32_APP_DATA);
+                   (vir-APP_DATA);
         }
         if (phys > (phys_bytes)-1 || len - 1 > (phys_bytes)-1 - phys)
             continue;
@@ -1158,7 +1102,7 @@ CP32_IRAM_EXT PUBLIC phys_bytes numap(int proc_nr, vir_bytes vir, vir_bytes len)
  * mem_copy: copy data from one process to another.
  * Uses numap to ensure both addresses are valid.
  */
-CP32_IRAM_EXT PUBLIC int mem_copy(int src_proc, vir_bytes src_vir, int dst_proc, vir_bytes dst_vir, vir_bytes len)
+IRAM_EXT PUBLIC int mem_copy(int src_proc, vir_bytes src_vir, int dst_proc, vir_bytes dst_vir, vir_bytes len)
 {
     int saved_ps = lock_save();
     phys_bytes src_phys = numap(src_proc, src_vir, len);
@@ -1181,57 +1125,11 @@ CP32_IRAM_EXT PUBLIC int mem_copy(int src_proc, vir_bytes src_vir, int dst_proc,
 
 
 
-#if (CHIP == INTEL)
-/*==========================================================================*
- *				alloc_segments				    *
- *==========================================================================*/
-CP32_IRAM_EXT PUBLIC void alloc_segments(rp)
-register struct proc *rp;
-{
-/* This is called only by do_newmap, but is broken out as a separate function
- * because so much is hardware-dependent.
- */
-
-  phys_bytes code_bytes;
-  phys_bytes data_bytes;
-  int privilege;
-
-  if (protected_mode) {
-	data_bytes = (phys_bytes) (rp->p_map[S].mem_vir + rp->p_map[S].mem_len)
-	             << CLICK_SHIFT;
-	if (rp->p_map[T].mem_len == 0)
-		code_bytes = data_bytes;	/* common I&D, poor protect */
-	else
-		code_bytes = (phys_bytes) rp->p_map[T].mem_len << CLICK_SHIFT;
-	privilege = istaskp(rp) ? TASK_PRIVILEGE : USER_PRIVILEGE;
-	init_codeseg(&rp->p_ldt[CS_LDT_INDEX],
-		     (phys_bytes) rp->p_map[T].mem_phys << CLICK_SHIFT,
-		     code_bytes, privilege);
-	init_dataseg(&rp->p_ldt[DS_LDT_INDEX],
-		     (phys_bytes) rp->p_map[D].mem_phys << CLICK_SHIFT,
-		     data_bytes, privilege);
-	rp->p_reg.cs = (CS_LDT_INDEX * DESC_SIZE) | TI | privilege;
-#if _WORD_SIZE == 4
-	rp->p_reg.gs =
-	rp->p_reg.fs =
-#endif
-	rp->p_reg.ss =
-	rp->p_reg.es =
-	rp->p_reg.ds = (DS_LDT_INDEX*DESC_SIZE) | TI | privilege;
-  } else {
-	rp->p_reg.cs = click_to_hclick(rp->p_map[T].mem_phys);
-	rp->p_reg.ss =
-	rp->p_reg.es =
-	rp->p_reg.ds = click_to_hclick(rp->p_map[D].mem_phys);
-  }
-}
-#endif /* (CHIP == INTEL) */
-
 #if (CHIP == ESP32_S3)
 /*==========================================================================*
  *				alloc_segments				    *
  *==========================================================================*/
-CP32_IRAM_EXT PUBLIC void alloc_segments(rp)
+IRAM_EXT PUBLIC void alloc_segments(rp)
 register struct proc *rp;
 {
 /* Xtensa/ESP32-S3 has no Intel-style segment registers or LDT to program.

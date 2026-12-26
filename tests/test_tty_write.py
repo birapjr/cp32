@@ -8,13 +8,13 @@ sys.dont_write_bytecode=True
 from test_idle_handoff import extract_function
 ROOT=Path(__file__).resolve().parents[1]
 bodies=[extract_function(ROOT/'src/kernel/tty.c',n) for n in
-        ['out_process','cp32_console_write','do_write']]
+        ['out_process','console_write','do_write']]
 PRELUDE=r'''
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <assert.h>
-#define CP32_IRAM_EXT
+#define IRAM_EXT
 #define PRIVATE static
 #define PUBLIC
 #define TAB_SIZE 8
@@ -32,7 +32,7 @@ static int used,depth,replies,status,fault,copies,maxcopy;
 static const char *allowed;
 static unsigned allowed_size;
 static uint32_t get_uptime(void) { return 0; }
-static void cp32_trace_tty_write(unsigned bytes,uint32_t ticks) {
+static void trace_tty_write(unsigned bytes,uint32_t ticks) {
   (void)bytes; (void)ticks;
 }
 static phys_bytes numap(int endpoint,vir_bytes address,unsigned n) {
@@ -56,7 +56,7 @@ static void tty_reply(int type,int dest,int process,int result) {
 static void handle_events(tty_t *tp);
 '''
 TESTS=r'''
-static void handle_events(tty_t *tp) { cp32_console_write(tp); }
+static void handle_events(tty_t *tp) { console_write(tp); }
 static void reset(void) { used=depth=replies=status=fault=copies=maxcopy=0; memset(output,0,sizeof(output)); }
 static void write_text(tty_t *tp,char *text,int count) {
   allowed=text; allowed_size=count>0?(unsigned)count:0;

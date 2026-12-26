@@ -13,17 +13,17 @@ sys.dont_write_bytecode = True
 from test_idle_handoff import extract_function
 
 ROOT = Path(__file__).resolve().parents[1]
-NAMES = ['cp32_save_blocked_frame', 'cp32_complete_blocked_frame',
+NAMES = ['save_blocked_frame', 'complete_blocked_frame',
          'blocked_handoff_eligible', 'proc_queue', 'proc_is_ready_queued',
          'ready', 'unready', 'pick_proc', 'switch_to', 'sched',
          'copy_message', 'deliver_blocked_message', 'mini_send', 'mini_rec',
-         'sys_call', 'cp32_irq_return_frame_check', 'cp32_task_ipc_dispatch',
-         'cp32_ipc_state_check', 'cp32_ready_queue_check', 'cp32_trace_task_ipc',
+         'sys_call', 'irq_return_frame_check', 'task_ipc_dispatch',
+         'ipc_state_check', 'ready_queue_check', 'trace_task_ipc',
          'interrupt_message', 'interrupt', 'unhold']
 BODIES = '\n'.join(extract_function(ROOT/'src/kernel/proc.c', n) for n in NAMES)
-BODIES += '\n' + extract_function(ROOT/'src/kernel/main.c', 'cp32_boot_process_flags')
+BODIES += '\n' + extract_function(ROOT/'src/kernel/main.c', 'boot_process_flags')
 PRELUDE = r'''
-static void cp32_trace_exception_stack(unsigned kind){(void)kind;}
+static void trace_exception_stack(unsigned kind){(void)kind;}
 
 #include <stdint.h>
 #include <stdio.h>
@@ -31,8 +31,8 @@ static void cp32_trace_exception_stack(unsigned kind){(void)kind;}
 #include <assert.h>
 #define PUBLIC
 #define PRIVATE static
-#define CP32_IRAM_EXT
-#define CP32_VERBOSE_HANDOFF_DIAGNOSTICS 0
+#define IRAM_EXT
+#define VERBOSE_HANDOFF_DIAGNOSTICS 0
 #define TRUE 1
 #define FALSE 0
 #define NIL_PROC ((struct proc *)0)
@@ -46,9 +46,9 @@ typedef uintptr_t vir_bytes;
 typedef uintptr_t phys_bytes;
 typedef struct { int m_source, m_type, payload; } message;
 #define MESS_SIZE sizeof(message)
-typedef struct { reg_t a[16], pc, psw, sp, sar, lbeg, lend, lcount; } cp32_user_frame_t;
+typedef struct { reg_t a[16], pc, psw, sp, sar, lbeg, lend, lcount; } user_frame_t;
 struct proc {
-  cp32_user_frame_t p_reg;
+  user_frame_t p_reg;
   unsigned user_time, sys_time;
   int p_nr, p_flags, p_getfrom, p_sendto, p_int_blocked, p_int_held;
   int p_blocked_frame_valid, p_blocked_frame_result;
@@ -57,8 +57,8 @@ struct proc {
   message *p_messbuf;
 };
 static struct proc *runtime_pin;
-static struct proc *cp32_partial_slice;
-static int cp32_runtime_can_run(struct proc *p) { return !runtime_pin || p->p_nr<=LOW_USER || p==runtime_pin; }
+static struct proc *partial_slice;
+static int runtime_can_run(struct proc *p) { return !runtime_pin || p->p_nr<=LOW_USER || p==runtime_pin; }
 static struct proc proc[NR_TASKS+NR_PROCS], *pproc_addr[NR_TASKS+NR_PROCS];
 #define BEG_PROC_ADDR proc
 #define END_PROC_ADDR (proc+NR_TASKS+NR_PROCS)
@@ -68,7 +68,7 @@ static struct proc proc[NR_TASKS+NR_PROCS], *pproc_addr[NR_TASKS+NR_PROCS];
 #define isrxhardware(n) ((n)==ANY || (n)==HARDWARE)
 #define isidlehardware(n) ((n)==IDLE || (n)==HARDWARE)
 static struct proc *proc_ptr, *current_proc, *bill_ptr;
-static struct proc *cp32_irq_return_proc, *cp32_last_selected_fs, *cp32_blocked_return_proc;
+static struct proc *irq_return_proc, *last_selected_fs, *blocked_return_proc;
 static struct proc *rdy_head[NQ], *rdy_tail[NQ];
 static int k_reenter, switching, irq_mask;
 static struct proc *held_head, *held_tail;
@@ -85,17 +85,17 @@ static int mem_copy(int src, vir_bytes a, int dst, vir_bytes b, size_t n) {
   memcpy((void*)b,(void*)a,n); return OK;
 }
 static void phys_copy(phys_bytes a, phys_bytes b, size_t n) { memcpy((void*)b,(void*)a,n); }
-static void cp32_trace_ipc(int op, int endpoint) { (void)op; (void)endpoint; }
-static int cp32_user_frame_contract_valid(const cp32_user_frame_t *f) {
+static void trace_ipc(int op, int endpoint) { (void)op; (void)endpoint; }
+static int user_frame_contract_valid(const user_frame_t *f) {
   return f && f->pc && f->sp && !(f->sp&15) && f->a[1]==f->sp && f->a[15];
 }
 '''
 # Exercise the actual frame contract, not a host duplicate that can drift.
-start=PRELUDE.index('static int cp32_user_frame_contract_valid')
-PRELUDE=PRELUDE[:start]+extract_function(ROOT/'src/kernel/irq_frame.h', 'cp32_user_frame_contract_valid')+'\n'
+start=PRELUDE.index('static int user_frame_contract_valid')
+PRELUDE=PRELUDE[:start]+extract_function(ROOT/'src/kernel/irq_frame.h', 'user_frame_contract_valid')+'\n'
 TESTS = r'''
 static void reset(void) {
-  cp32_partial_slice=NIL_PROC;
+  partial_slice=NIL_PROC;
   memset(proc,0,sizeof(proc)); memset(rdy_head,0,sizeof(rdy_head)); memset(rdy_tail,0,sizeof(rdy_tail));
   for (int i=0;i<NR_TASKS+NR_PROCS;i++) {
     pproc_addr[i]=&proc[i]; proc[i].p_nr=i-NR_TASKS; proc[i].p_flags=P_SLOT_FREE;
@@ -109,22 +109,22 @@ static void reset(void) {
     p->p_reg.a[15]=0; /* optimized call0 code may save zero here */ p->p_reg.sar=17+i;
     p->p_reg.lbeg=123; p->p_reg.lend=456; p->p_reg.lcount=11+i;
   }
-  cp32_context_restore_gate=cp32_context_handoff_gate=cp32_blocked_handoff_gate=1;
-  cp32_user_probe_mode=0; cp32_blocked_return_proc=NIL_PROC; cp32_last_selected_fs=NIL_PROC;
+  context_restore_gate=context_handoff_gate=blocked_handoff_gate=1;
+  user_probe_mode=0; blocked_return_proc=NIL_PROC; last_selected_fs=NIL_PROC;
   proc_ptr=current_proc=bill_ptr=proc_addr(IDLE);
 }
 static void invoke(struct proc *p,int op,int endpoint,message *m) {
   unready(p); proc_ptr=current_proc=p;
-  cp32_user_frame_t frame=p->p_reg;
+  user_frame_t frame=p->p_reg;
   frame.a[2]=op; frame.a[3]=(reg_t)endpoint; frame.a[4]=(reg_t)m;
   reg_t oldpc=frame.pc;
-  assert(cp32_task_ipc_dispatch(p,&frame,1)==OK);
+  assert(task_ipc_dispatch(p,&frame,1)==OK);
   assert(p->p_reg.pc==oldpc+3);
   assert(p->p_reg.a[15]==frame.a[15]);
   assert(p->p_reg.sp==frame.sp && p->p_reg.sar==frame.sar && p->p_reg.lcount==frame.lcount);
-  assert(cp32_irq_return_frame_check());
-  assert(cp32_ipc_state_check()); assert(cp32_ready_queue_check());
-  if (p->p_flags) assert(cp32_irq_return_proc!=p);
+  assert(irq_return_frame_check());
+  assert(ipc_state_check()); assert(ready_queue_check());
+  if (p->p_flags) assert(irq_return_proc!=p);
 }
 static void exchange(int receiver_first, int endpoint) {
   reset();
@@ -151,7 +151,7 @@ static void exchange(int receiver_first, int endpoint) {
   assert(fs->p_reg.pc==savedpc && request.m_source==endpoint && request.payload==0x5678);
   assert(proc_is_ready_queued(fs));
   invoke(tty,RECEIVE,ANY,&incoming);
-  assert(cp32_irq_return_proc==fs); /* Real saved caller is selected for resume. */
+  assert(irq_return_proc==fs); /* Real saved caller is selected for resume. */
 }
 static void suspended_tty_read(int revive_first) {
   reset();
@@ -181,7 +181,7 @@ static void suspended_tty_read(int revive_first) {
   assert(fs->p_flags==0 && tty->p_flags==0);
   assert(!fs->p_blocked_frame_valid && !tty->p_blocked_frame_valid);
   assert(request.m_source==TTY_PROC_NR && request.m_type==67 && request.payload==3);
-  assert(cp32_ipc_state_check() && cp32_ready_queue_check());
+  assert(ipc_state_check() && ready_queue_check());
 }
 static void hardware_receive(int deferred) {
   reset();
@@ -205,7 +205,7 @@ static void hardware_receive(int deferred) {
   assert(notification.m_source==HARDWARE && notification.m_type==HARD_INT);
   assert(clock->p_flags==0 && !clock->p_blocked_frame_valid);
   assert(clock->p_reg.pc==pc && clock->p_reg.a[2]==OK && proc_is_ready_queued(clock));
-  assert(cp32_ipc_state_check() && cp32_ready_queue_check());
+  assert(ipc_state_check() && ready_queue_check());
   k_reenter=0;
   /* An interrupt arriving before RECEIVE is consumed immediately, once. */
   interrupt(CLOCK); interrupt(CLOCK);
@@ -237,17 +237,17 @@ static unsigned console_cpu_share(int parked) {
   for (int n=-NR_TASKS;n<=LOW_USER;n++) {
     struct proc *p=proc_addr(n);
     p->p_reg=proc_addr(CLOCK)->p_reg;
-    p->p_flags=parked ? cp32_boot_process_flags(n) : 0;
+    p->p_flags=parked ? boot_process_flags(n) : 0;
     if(n==TTY_PROC_NR || n==CLOCK || n==SYSTASK || n==MM_PROC_NR || n==FS_PROC_NR || n==MEM || n==LOW_USER)
-      assert(cp32_boot_process_flags(n)==0);
-    else if(n!=IDLE && n!=HARDWARE) assert(cp32_boot_process_flags(n)==P_STOP);
+      assert(boot_process_flags(n)==0);
+    else if(n!=IDLE && n!=HARDWARE) assert(boot_process_flags(n)==P_STOP);
     if(n==FS_PROC_NR || n==MM_PROC_NR || n==SYSTASK || (parked && (n==MEM || n==LOW_USER))) continue;
     if(!isidlehardware(n) && !p->p_flags) ready(p);
   }
   proc_ptr=current_proc=proc_addr(IDLE);
   for(int tick=0;tick<1200;tick++) {
     sched();
-    assert(!proc_ptr->p_flags && cp32_ready_queue_check());
+    assert(!proc_ptr->p_flags && ready_queue_check());
     if(proc_ptr->p_nr==TTY_PROC_NR) tty_runs++;
     if(parked) assert(proc_ptr->p_nr==TTY_PROC_NR || proc_ptr->p_nr==CLOCK);
   }
@@ -269,7 +269,7 @@ static void task_queue_fairness(void) {
   for (int tick=0;tick<100;tick++) {
     sched();
     for (unsigned i=0;i<5;i++) if (proc_ptr->p_nr==tasks[i]) runs[i]++;
-    assert(cp32_ready_queue_check());
+    assert(ready_queue_check());
   }
   for (unsigned i=0;i<5;i++) {
     if (!runs[i]) fprintf(stderr,"starved runnable task %d\n",tasks[i]);
@@ -277,13 +277,13 @@ static void task_queue_fairness(void) {
   }
 }
 int main(void) {
-  cp32_user_frame_t valid={0};valid.pc=0x40374360;valid.sp=0x3fce5000;valid.a[1]=valid.sp;
-  assert(cp32_user_frame_contract_valid(&valid)); /* a15 zero is valid */
-  valid.a[15]=0x12345678;assert(cp32_user_frame_contract_valid(&valid));
-  valid.a[1]++;assert(!cp32_user_frame_contract_valid(&valid));valid.a[1]--;
-  valid.sp++;valid.a[1]++;assert(!cp32_user_frame_contract_valid(&valid));
-  valid.sp--;valid.a[1]--;valid.pc=0;assert(!cp32_user_frame_contract_valid(&valid));
-  assert(!cp32_user_frame_contract_valid(0));
+  user_frame_t valid={0};valid.pc=0x40374360;valid.sp=0x3fce5000;valid.a[1]=valid.sp;
+  assert(user_frame_contract_valid(&valid)); /* a15 zero is valid */
+  valid.a[15]=0x12345678;assert(user_frame_contract_valid(&valid));
+  valid.a[1]++;assert(!user_frame_contract_valid(&valid));valid.a[1]--;
+  valid.sp++;valid.a[1]++;assert(!user_frame_contract_valid(&valid));
+  valid.sp--;valid.a[1]--;valid.pc=0;assert(!user_frame_contract_valid(&valid));
+  assert(!user_frame_contract_valid(0));
 
   reset();
   struct proc *z=proc_addr(3);z->p_flags=P_ZOMBIE;
@@ -292,7 +292,7 @@ int main(void) {
   assert(mini_rec(proc_addr(FS_PROC_NR),3,&probe)==E_BAD_SRC);
   assert(mini_send(z,FS_PROC_NR,&probe)==EINVAL);
   assert(mini_rec(z,ANY,&probe)==EINVAL);
-  ready(z);assert(!proc_is_ready_queued(z) && cp32_ipc_state_check());
+  ready(z);assert(!proc_is_ready_queued(z) && ipc_state_check());
 
   for (int i=0;i<100;i++) { exchange(i&1,TTY_PROC_NR); exchange(i&1,MM_PROC_NR); exchange(i&1,SYSTASK); exchange(i&1,MEM); hardware_receive(i&1); }
   hardware_filtered_receive();
@@ -320,7 +320,7 @@ int main(void) {
 }
 '''
 # Declare instrumentation counters independently of production initialization.
-known=set(NAMES)|{'cp32_boot_process_flags'}|set(re.findall(r'\bcp32_\w+',PRELUDE))
+known=set(NAMES)|{'boot_process_flags'}|set(re.findall(r'\bcp32_\w+',PRELUDE))
 counters=set(re.findall(r'\bcp32_\w+', BODIES))-known
 prototypes='\n'.join(body[:body.index('{')].rstrip()+';' for body in
                       [extract_function(ROOT/'src/kernel/proc.c', n) for n in NAMES])

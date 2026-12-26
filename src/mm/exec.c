@@ -3,23 +3,23 @@
  * Staging only: no process maps or runnable context are changed here. */
 #include "exec.h"
 
-CP32_IRAM_EXT static void stack_word(unsigned char *p, uint32_t value)
+IRAM_EXT static void stack_word(unsigned char *p, uint32_t value)
 {
   unsigned i;
   for(i=0;i<4;i++) p[i]=(unsigned char)(value>>(i*8));
 }
 
-CP32_IRAM_EXT int cp32_exec_stack(unsigned char *buffer, unsigned capacity,
+IRAM_EXT int exec_stack(unsigned char *buffer, unsigned capacity,
     uint32_t base, unsigned argc, const char *const argv[],
     unsigned envc, const char *const envp[], uint32_t *sp)
 {
-  unsigned lengths[CP32_EXEC_VECTOR_MAX], total, count, i, n, start, offset, slot;
+  unsigned lengths[EXEC_VECTOR_MAX], total, count, i, n, start, offset, slot;
   uint32_t top;
   if(!buffer || !sp || (argc && !argv) || (envc && !envp) ||
       (base & 15U) || (capacity & 15U) || !capacity ||
-      capacity>CP32_EXEC_STACK_MAX || base>0xffffffffU-capacity)
+      capacity>EXEC_STACK_MAX || base>0xffffffffU-capacity)
     return -1;
-  if(argc>CP32_EXEC_VECTOR_MAX || envc>CP32_EXEC_VECTOR_MAX-argc) return -2;
+  if(argc>EXEC_VECTOR_MAX || envc>EXEC_VECTOR_MAX-argc) return -2;
   count=argc+envc;
   total=(count+3)*4;
   if(total>capacity) return -2;

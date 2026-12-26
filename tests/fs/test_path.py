@@ -42,11 +42,11 @@ with tempfile.TemporaryDirectory() as tmp:
                     str(ROOT/'src/fs/super.c'), str(ROOT/'src/fs/utility.c'),
                     *[str(ROOT/'src/fs'/name) for name in ('inode.c','path.c','misc.c','filedes.c','open.c','read.c','timestamp.c','stadir.c','create.c','write.c','cache.c')], '-o', path], check=True)
     lib = C.CDLL(path)
-    lib.cp32_minix_root_open.argtypes = [Reader, C.c_uint, C.POINTER(Dir)]
-    lib.cp32_minix_dir_open.argtypes = [Reader, C.c_uint, C.c_char_p, C.POINTER(Dir)]
-    lib.cp32_minix_root_next.argtypes = [C.POINTER(Dir), C.POINTER(C.c_uint), C.c_void_p]
-    lib.cp32_minix_file_open.argtypes = [Reader, C.c_uint, C.c_char_p, C.POINTER(File)]
-    lib.cp32_minix_file_read.argtypes = [C.POINTER(File), C.c_void_p, C.c_uint]
+    lib.minix_root_open.argtypes = [Reader, C.c_uint, C.POINTER(Dir)]
+    lib.minix_dir_open.argtypes = [Reader, C.c_uint, C.c_char_p, C.POINTER(Dir)]
+    lib.minix_root_next.argtypes = [C.POINTER(Dir), C.POINTER(C.c_uint), C.c_void_p]
+    lib.minix_file_open.argtypes = [Reader, C.c_uint, C.c_char_p, C.POINTER(File)]
+    lib.minix_file_read.argtypes = [C.POINTER(File), C.c_void_p, C.c_uint]
     image = build_image()
     assert image == build_image() and len(image) == 65536
     assert image[8192:8192+len(README)] == README
@@ -79,9 +79,9 @@ with tempfile.TemporaryDirectory() as tmp:
         C.memset(C.byref(directory), 0xa5, C.sizeof(directory))
         before = bytes(directory)
         if path is None:
-            result = lib.cp32_minix_root_open(read, len(data), C.byref(directory))
+            result = lib.minix_root_open(read, len(data), C.byref(directory))
         else:
-            result = lib.cp32_minix_dir_open(read, len(data), path, C.byref(directory))
+            result = lib.minix_dir_open(read, len(data), path, C.byref(directory))
         names = []
         if result:
             assert bytes(directory) == before
@@ -89,7 +89,7 @@ with tempfile.TemporaryDirectory() as tmp:
             while True:
                 name = C.create_string_buffer(15)
                 number = C.c_uint(0xdead)
-                result = lib.cp32_minix_root_next(C.byref(directory), C.byref(number), name)
+                result = lib.minix_root_next(C.byref(directory), C.byref(number), name)
                 if result != 1:
                     assert number.value == 0xdead
                     break
@@ -173,17 +173,17 @@ with tempfile.TemporaryDirectory() as tmp:
         file = File()
         C.memset(C.byref(file), 0xa5, C.sizeof(file))
         before = bytes(file)
-        result = lib.cp32_minix_file_open(read, len(data), name, C.byref(file))
+        result = lib.minix_file_open(read, len(data), name, C.byref(file))
         output = bytearray()
         if result:
             assert bytes(file) == before
         else:
-            assert lib.cp32_minix_file_read(C.byref(file), None, 0) == 0
+            assert lib.minix_file_read(C.byref(file), None, 0) == 0
             assert file.position == 0
             while True:
                 buffer = C.create_string_buffer(b'\xa5'*65, 65)
                 position = file.position
-                result = lib.cp32_minix_file_read(C.byref(file), buffer, count)
+                result = lib.minix_file_read(C.byref(file), buffer, count)
                 if result <= 0:
                     assert file.position == position and buffer.raw == b'\xa5'*65
                     break
@@ -290,13 +290,13 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert 0 <= offset and 0 < count <= len(indirect)-offset
                 C.memmove(buffer, bytes(indirect[offset:offset+count]), count)
                 return count-1 if offset == fail[0] else count
-            lib.cp32_fs_file_inode.argtypes = [Reader, C.POINTER(Super), C.c_uint, C.POINTER(File)]
+            lib.fs_file_inode.argtypes = [Reader, C.POINTER(Super), C.c_uint, C.POINTER(File)]
             f = File()
-            assert lib.cp32_fs_file_inode(reader, C.byref(superblock), 3, C.byref(f)) == 0
+            assert lib.fs_file_inode(reader, C.byref(superblock), 3, C.byref(f)) == 0
             def at(position, expected=None, error=None):
                 f.position = position
                 buf = C.create_string_buffer(b'Z'*64, 64)
-                result = lib.cp32_minix_file_read(C.byref(f), buf, 64)
+                result = lib.minix_file_read(C.byref(f), buf, 64)
                 if error is not None:
                     assert result == error and f.position == position and buf.raw == b'Z'*64
                 else:
@@ -331,7 +331,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 struct.pack_into(endian+'I', indirect, 4224+52, bad)
                 C.memset(C.byref(f), 0xa5, C.sizeof(f))
                 before = bytes(f)
-                assert lib.cp32_fs_file_inode(reader, C.byref(superblock), 3, C.byref(f)) == -3
+                assert lib.fs_file_inode(reader, C.byref(superblock), 3, C.byref(f)) == -3
                 assert bytes(f) == before
     print('Single-indirect reads: endian, scaled zones, holes, boundaries, corrupt pointers and short I/O pass')
 
@@ -348,37 +348,37 @@ with tempfile.TemporaryDirectory() as tmp:
         assert bool(expanded[3072+bit//8] & (1 << (bit%8))) == (zone <= 29)
     print('Boot indirect fixture: exact contents, inode/table ownership and scratch reservation pass')
 
-    lib.cp32_minix_file_seek.argtypes = [C.POINTER(File), C.c_long, C.c_int]
+    lib.minix_file_seek.argtypes = [C.POINTER(File), C.c_long, C.c_int]
     @Reader
     def seek_reader(offset, buffer, count):
         C.memmove(buffer, expanded[offset:offset+count], count)
         return count
     f = File()
-    assert lib.cp32_minix_file_open(seek_reader, len(expanded), b'boot/indirect', C.byref(f)) == 0
+    assert lib.minix_file_open(seek_reader, len(expanded), b'boot/indirect', C.byref(f)) == 0
     for offset, whence, expected in ((0,0,0), (7168,0,7168), (-17,2,7168),
                                     (-1,1,7167), (1,1,7168),
                                     (100,2,len(INDIRECT)+100), (0x7fffffff,0,0x7fffffff)):
-        assert lib.cp32_minix_file_seek(C.byref(f), offset, whence) == 0
+        assert lib.minix_file_seek(C.byref(f), offset, whence) == 0
         assert f.position == expected
     for offset, whence in ((1,1), (-1,0), (-2147483648,0), (0,3), (0,-1),
                            (-len(INDIRECT)-1,2)):
         before = bytes(f)
-        assert lib.cp32_minix_file_seek(C.byref(f), offset, whence) == -3
+        assert lib.minix_file_seek(C.byref(f), offset, whence) == -3
         assert bytes(f) == before
-    assert lib.cp32_minix_file_read(C.byref(f), C.create_string_buffer(64), 64) == 0
-    assert lib.cp32_minix_file_seek(C.byref(f), -17, 2) == 0
+    assert lib.minix_file_read(C.byref(f), C.create_string_buffer(64), 64) == 0
+    assert lib.minix_file_seek(C.byref(f), -17, 2) == 0
     buf = C.create_string_buffer(64)
-    assert lib.cp32_minix_file_read(C.byref(f), buf, 64) == 17
+    assert lib.minix_file_read(C.byref(f), buf, 64) == 17
     assert buf.raw[:17] == b'INDIRECT READ OK\n'
-    assert lib.cp32_minix_file_seek(None,0,0) == -3
+    assert lib.minix_file_seek(None,0,0) == -3
     print('Seek: start/current/end, signed limits, EOF, unchanged failures and indirect readback pass')
 
     f = File()
-    assert lib.cp32_minix_file_open(seek_reader,len(expanded),b'boot/double',C.byref(f)) == 0
-    assert lib.cp32_minix_file_seek(C.byref(f),263*1024,0) == 0
+    assert lib.minix_file_open(seek_reader,len(expanded),b'boot/double',C.byref(f)) == 0
+    assert lib.minix_file_seek(C.byref(f),263*1024,0) == 0
     output = b''
     while True:
-        n = lib.cp32_minix_file_read(C.byref(f),buf,64)
+        n = lib.minix_file_read(C.byref(f),buf,64)
         assert n >= 0
         if not n: break
         output += buf.raw[:n]
@@ -405,12 +405,12 @@ with tempfile.TemporaryDirectory() as tmp:
                 C.memmove(buffer,bytes(data[offset:offset+count]),count)
                 return count-1 if offset == fail[0] else count
             f = File()
-            assert lib.cp32_fs_file_inode(double_reader,C.byref(sp),3,C.byref(f)) == 0
+            assert lib.fs_file_inode(double_reader,C.byref(sp),3,C.byref(f)) == 0
             def check(index, expected=b'X'*64, error=None):
                 f.position=index*zb
                 before=bytes(f)
                 C.memset(buf,0x5a,64)
-                n=lib.cp32_minix_file_read(C.byref(f),buf,64)
+                n=lib.minix_file_read(C.byref(f),buf,64)
                 if error is not None:
                     assert n == error and bytes(f) == before and buf.raw == b'Z'*64
                 else:
@@ -435,13 +435,13 @@ with tempfile.TemporaryDirectory() as tmp:
             for bad in (5,sp.zones,13):
                 struct.pack_into(order+'I',data,4224+56,bad)
                 before=bytes(f)
-                assert lib.cp32_fs_file_inode(double_reader,C.byref(sp),3,C.byref(f)) == -3
+                assert lib.fs_file_inode(double_reader,C.byref(sp),3,C.byref(f)) == -3
                 assert bytes(f) == before
     print('Double indirect: endian/scaled zones, both index boundaries, holes, corrupt trees and short I/O pass')
 
     class Stat(C.Structure):
         _fields_ = [(n,C.c_uint) for n in ('inode','mode','links','uid','gid','size','atime','mtime','ctime')]
-    lib.cp32_minix_stat.argtypes = [Reader,C.c_uint,C.c_char_p,C.POINTER(Stat)]
+    lib.minix_stat.argtypes = [Reader,C.c_uint,C.c_char_p,C.POINTER(Stat)]
     for swapped in (False, True):
         data = swapped_image(image) if swapped else bytearray(image)
         order = '>' if swapped else '<'
@@ -455,35 +455,35 @@ with tempfile.TemporaryDirectory() as tmp:
             C.memmove(buffer,bytes(data[offset:offset+count]),count)
             return count-1 if len(calls)==fail[0] else count
         info=Stat()
-        assert lib.cp32_minix_stat(stat_reader,len(data),b'boot/readme',C.byref(info))==0
+        assert lib.minix_stat(stat_reader,len(data),b'boot/readme',C.byref(info))==0
         assert (info.inode,info.mode,info.links,info.uid,info.gid,info.size,info.atime,info.mtime,info.ctime)==(3,0o100444,2,1234,5678,len(README),100,200,300)
         assert (8192,len(README)) not in calls
         total=len(calls)
         for fault in range(1,total+1):
             calls.clear(); fail[0]=fault
             C.memset(C.byref(info),0xa5,C.sizeof(info)); before=bytes(info)
-            assert lib.cp32_minix_stat(stat_reader,len(data),b'boot/readme',C.byref(info))==-4
+            assert lib.minix_stat(stat_reader,len(data),b'boot/readme',C.byref(info))==-4
             assert bytes(info)==before
         fail[0]=None
         for path,error in ((b'missing',-5),(b'readme/',-8),(b'',-7)):
             before=bytes(info)
-            assert lib.cp32_minix_stat(stat_reader,len(data),path,C.byref(info))==error
+            assert lib.minix_stat(stat_reader,len(data),path,C.byref(info))==error
             assert bytes(info)==before
-        assert lib.cp32_minix_stat(stat_reader,len(data),b'/',C.byref(info))==0
+        assert lib.minix_stat(stat_reader,len(data),b'/',C.byref(info))==0
         assert (info.inode,info.size,info.links)==(1,64,3)
         for offset,fmt,value,error in ((4226,'H',0,-3),(4232,'I',0xffffffff,-3),(4224,'H',0o20644,-2)):
             saved=data[offset:offset+struct.calcsize(fmt)]
             struct.pack_into(order+fmt,data,offset,value)
             before=bytes(info)
-            assert lib.cp32_minix_stat(stat_reader,len(data),b'readme',C.byref(info))==error
+            assert lib.minix_stat(stat_reader,len(data),b'readme',C.byref(info))==error
             assert bytes(info)==before
             data[offset:offset+len(saved)]=saved
-    assert lib.cp32_minix_stat(seek_reader,len(expanded),b'boot/double',C.byref(info))==0
+    assert lib.minix_stat(seek_reader,len(expanded),b'boot/double',C.byref(info))==0
     assert info.size==263*1024+len(DOUBLE) and info.inode==5
     print('Stat: endian metadata, timestamps/owners, directories, sparse size, errors and unchanged output pass')
 
-    lib.cp32_minix_chdir.argtypes=[Reader,C.c_uint,C.c_void_p,C.c_char_p]
-    lib.cp32_minix_abspath.argtypes=[C.c_char_p,C.c_char_p,C.c_void_p]
+    lib.minix_chdir.argtypes=[Reader,C.c_uint,C.c_void_p,C.c_char_p]
+    lib.minix_abspath.argtypes=[C.c_char_p,C.c_char_p,C.c_void_p]
     for swapped in (False, True):
         data=swapped_image(image) if swapped else image
         calls=[]; fail=[None]
@@ -496,29 +496,29 @@ with tempfile.TemporaryDirectory() as tmp:
         for path,expected in ((b'boot',b'/boot'),(b'.',b'/boot'),
                               (b'../boot//./',b'/boot'),(b'..',b'/'),
                               (b'../../',b'/'),(b'/boot',b'/boot')):
-            assert lib.cp32_minix_chdir(cwd_reader,len(data),cwd,path)==0
+            assert lib.minix_chdir(cwd_reader,len(data),cwd,path)==0
             assert cwd.value==expected
         for path,error in ((b'readme',-8),(b'readme/..',-8),(b'missing',-5),
                            (b'',-7),(b'x'*256,-7)):
             before=cwd.raw
-            assert lib.cp32_minix_chdir(cwd_reader,len(data),cwd,path)==error
+            assert lib.minix_chdir(cwd_reader,len(data),cwd,path)==error
             assert cwd.raw==before
         calls.clear()
-        assert lib.cp32_minix_chdir(cwd_reader,len(data),cwd,b'/boot')==0
+        assert lib.minix_chdir(cwd_reader,len(data),cwd,b'/boot')==0
         total=len(calls)
         for fault in range(1,total+1):
             calls.clear(); fail[0]=fault; before=cwd.raw
-            assert lib.cp32_minix_chdir(cwd_reader,len(data),cwd,b'/boot')==-4
+            assert lib.minix_chdir(cwd_reader,len(data),cwd,b'/boot')==-4
             assert cwd.raw==before
     target=C.create_string_buffer(b'unchanged',256)
-    assert lib.cp32_minix_abspath(b'/boot',b'readme/..',target)==0
+    assert lib.minix_abspath(b'/boot',b'readme/..',target)==0
     assert target.value==b'/boot/readme/..'
-    assert lib.cp32_minix_abspath(b'/boot',b'/readme',target)==0
+    assert lib.minix_abspath(b'/boot',b'/readme',target)==0
     assert target.value==b'/readme'
-    assert lib.cp32_minix_abspath(b'/',b'x'*254,target)==0
+    assert lib.minix_abspath(b'/',b'x'*254,target)==0
     assert len(target.value)==255
     before=target.raw
-    assert lib.cp32_minix_abspath(b'/',b'x'*255,target)==-7
+    assert lib.minix_abspath(b'/',b'x'*255,target)==-7
     assert target.raw==before
     print('Cwd: relative/absolute paths, dot components, root clamp, path bounds and atomic short-I/O failures pass')
 
@@ -547,101 +547,101 @@ with tempfile.TemporaryDirectory() as tmp:
         C.memmove(buffer,bytes(data[offset:offset+count]),count)
         return count-1 if offset==fault[0] else count
     directory=Dir()
-    assert lib.cp32_minix_dir_open(dir_reader,len(data),b'boot/large',C.byref(directory))==0
+    assert lib.minix_dir_open(dir_reader,len(data),b'boot/large',C.byref(directory))==0
     for offset in (28*1024,3074,29*1024):
         directory.position=7*1024
         fault[0]=offset
         name=C.create_string_buffer(b'Z'*15,15); ino=C.c_uint(999)
         before=bytes(directory)
-        assert lib.cp32_minix_root_next(C.byref(directory),C.byref(ino),name)==-4
+        assert lib.minix_root_next(C.byref(directory),C.byref(ino),name)==-4
         assert bytes(directory)==before and ino.value==999 and name.raw==b'Z'*15
     fault[0]=None
     for bad in (0,5,21,30,63):
         struct.pack_into('<I',data,4416+52,bad)
         before=bytes(directory)
-        assert lib.cp32_minix_dir_open(dir_reader,len(data),b'boot/large',C.byref(directory))==-3
+        assert lib.minix_dir_open(dir_reader,len(data),b'boot/large',C.byref(directory))==-3
         assert bytes(directory)==before
     print('Indirect directory: failed root/metadata/data reads preserve handle and output')
 
-    lib.cp32_fd_open.argtypes=[Reader,C.c_uint,C.c_char_p]
-    lib.cp32_fd_close.argtypes=[C.c_int]
-    lib.cp32_fd_read.argtypes=[C.c_int,C.c_void_p,C.c_uint]
-    lib.cp32_fd_seek.argtypes=[C.c_int,C.c_long,C.c_int,C.POINTER(C.c_uint)]
+    lib.fd_open.argtypes=[Reader,C.c_uint,C.c_char_p]
+    lib.fd_close.argtypes=[C.c_int]
+    lib.fd_read.argtypes=[C.c_int,C.c_void_p,C.c_uint]
+    lib.fd_seek.argtypes=[C.c_int,C.c_long,C.c_int,C.POINTER(C.c_uint)]
     failure=[False]
     @Reader
     def fd_reader(offset,out,count):
         C.memmove(out,expanded[offset:offset+count],count)
         return count-1 if failure[0] else count
     for cycle in range(20):
-        assert lib.cp32_fd_open(fd_reader,len(expanded),b'missing')==-5
-        directory_fd=lib.cp32_fd_open(fd_reader,len(expanded),b'boot')
-        assert directory_fd==0 and lib.cp32_fd_close(directory_fd)==0
-        fds=[lib.cp32_fd_open(fd_reader,len(expanded),b'readme') for _ in range(8)]
+        assert lib.fd_open(fd_reader,len(expanded),b'missing')==-5
+        directory_fd=lib.fd_open(fd_reader,len(expanded),b'boot')
+        assert directory_fd==0 and lib.fd_close(directory_fd)==0
+        fds=[lib.fd_open(fd_reader,len(expanded),b'readme') for _ in range(8)]
         assert fds==list(range(8))
-        assert lib.cp32_fd_open(fd_reader,len(expanded),b'readme')==-10
+        assert lib.fd_open(fd_reader,len(expanded),b'readme')==-10
         buf=C.create_string_buffer(64)
-        assert lib.cp32_fd_read(0,buf,4)==4 and buf.raw[:4]==README[:4]
-        assert lib.cp32_fd_read(1,buf,4)==4 and buf.raw[:4]==README[:4]
-        assert lib.cp32_fd_read(0,buf,4)==4 and buf.raw[:4]==README[4:8]
+        assert lib.fd_read(0,buf,4)==4 and buf.raw[:4]==README[:4]
+        assert lib.fd_read(1,buf,4)==4 and buf.raw[:4]==README[:4]
+        assert lib.fd_read(0,buf,4)==4 and buf.raw[:4]==README[4:8]
         pos=C.c_uint(999)
-        assert lib.cp32_fd_seek(0,0,1,C.byref(pos))==0 and pos.value==8
+        assert lib.fd_seek(0,0,1,C.byref(pos))==0 and pos.value==8
         failure[0]=True; C.memset(buf,0x5a,64)
-        assert lib.cp32_fd_read(0,buf,4)==-4 and buf.raw==b'Z'*64
+        assert lib.fd_read(0,buf,4)==-4 and buf.raw==b'Z'*64
         failure[0]=False
-        assert lib.cp32_fd_seek(0,0,1,C.byref(pos))==0 and pos.value==8
+        assert lib.fd_seek(0,0,1,C.byref(pos))==0 and pos.value==8
         pos.value=999
-        assert lib.cp32_fd_seek(0,-100,0,C.byref(pos))==-3 and pos.value==999
-        assert lib.cp32_fd_close(3)==0
-        assert lib.cp32_fd_close(3)==-9
-        assert lib.cp32_fd_read(3,buf,1)==-9
-        assert lib.cp32_fd_open(fd_reader,len(expanded),b'boot/double')==3
-        assert lib.cp32_fd_seek(3,-len(DOUBLE),2,C.byref(pos))==0
+        assert lib.fd_seek(0,-100,0,C.byref(pos))==-3 and pos.value==999
+        assert lib.fd_close(3)==0
+        assert lib.fd_close(3)==-9
+        assert lib.fd_read(3,buf,1)==-9
+        assert lib.fd_open(fd_reader,len(expanded),b'boot/double')==3
+        assert lib.fd_seek(3,-len(DOUBLE),2,C.byref(pos))==0
         assert pos.value==263*1024
-        assert lib.cp32_fd_read(3,buf,64)==64 and buf.raw==DOUBLE[:64]
-        for fd in fds: assert lib.cp32_fd_close(fd)==0
+        assert lib.fd_read(3,buf,64)==64 and buf.raw==DOUBLE[:64]
+        for fd in fds: assert lib.fd_close(fd)==0
     for fd in (-1,8,0x7fffffff):
-        assert lib.cp32_fd_close(fd)==-9
-        assert lib.cp32_fd_read(fd,None,0)==-9
+        assert lib.fd_close(fd)==-9
+        assert lib.fd_read(fd,None,0)==-9
         pos.value=999
-        assert lib.cp32_fd_seek(fd,0,0,C.byref(pos))==-9 and pos.value==999
+        assert lib.fd_seek(fd,0,0,C.byref(pos))==-9 and pos.value==999
     print('Descriptors: independent offsets, exhaustion/reuse, failed opens/reads, seek, close and indirect data pass')
 
-    lib.cp32_fd_dup.argtypes=[C.c_int]
-    lib.cp32_fd_dup2.argtypes=[C.c_int,C.c_int]
+    lib.fd_dup.argtypes=[C.c_int]
+    lib.fd_dup2.argtypes=[C.c_int,C.c_int]
     for cycle in range(20):
-        a=lib.cp32_fd_open(fd_reader,len(expanded),b'readme')
-        b=lib.cp32_fd_dup(a)
-        independent=lib.cp32_fd_open(fd_reader,len(expanded),b'readme')
+        a=lib.fd_open(fd_reader,len(expanded),b'readme')
+        b=lib.fd_dup(a)
+        independent=lib.fd_open(fd_reader,len(expanded),b'readme')
         assert (a,b,independent)==(0,1,2)
-        assert lib.cp32_fd_read(a,buf,4)==4 and buf.raw[:4]==README[:4]
-        assert lib.cp32_fd_read(b,buf,4)==4 and buf.raw[:4]==README[4:8]
-        assert lib.cp32_fd_read(independent,buf,4)==4 and buf.raw[:4]==README[:4]
-        assert lib.cp32_fd_seek(b,0,0,None)==0
-        assert lib.cp32_fd_read(a,buf,4)==4 and buf.raw[:4]==README[:4]
-        assert lib.cp32_fd_dup2(a,a)==a
-        assert lib.cp32_fd_dup2(-1,independent)==-9
-        assert lib.cp32_fd_read(independent,buf,4)==4 and buf.raw[:4]==README[4:8]
-        assert lib.cp32_fd_dup2(a,independent)==independent
-        assert lib.cp32_fd_close(a)==0
-        assert lib.cp32_fd_read(b,buf,4)==4 and buf.raw[:4]==README[4:8]
-        assert lib.cp32_fd_read(independent,buf,4)==4 and buf.raw[:4]==README[8:12]
-        assert lib.cp32_fd_dup2(b,independent)==independent # already shared target
+        assert lib.fd_read(a,buf,4)==4 and buf.raw[:4]==README[:4]
+        assert lib.fd_read(b,buf,4)==4 and buf.raw[:4]==README[4:8]
+        assert lib.fd_read(independent,buf,4)==4 and buf.raw[:4]==README[:4]
+        assert lib.fd_seek(b,0,0,None)==0
+        assert lib.fd_read(a,buf,4)==4 and buf.raw[:4]==README[:4]
+        assert lib.fd_dup2(a,a)==a
+        assert lib.fd_dup2(-1,independent)==-9
+        assert lib.fd_read(independent,buf,4)==4 and buf.raw[:4]==README[4:8]
+        assert lib.fd_dup2(a,independent)==independent
+        assert lib.fd_close(a)==0
+        assert lib.fd_read(b,buf,4)==4 and buf.raw[:4]==README[4:8]
+        assert lib.fd_read(independent,buf,4)==4 and buf.raw[:4]==README[8:12]
+        assert lib.fd_dup2(b,independent)==independent # already shared target
         # New open reuses fd zero but must not overwrite the shared description.
-        a=lib.cp32_fd_open(fd_reader,len(expanded),b'boot/double')
+        a=lib.fd_open(fd_reader,len(expanded),b'boot/double')
         assert a==0
-        assert lib.cp32_fd_seek(b,0,1,C.byref(pos))==0 and pos.value==12
-        for fd in (a,b,independent): assert lib.cp32_fd_close(fd)==0
-        a=lib.cp32_fd_open(fd_reader,len(expanded),b'readme')
-        aliases=[a]+[lib.cp32_fd_dup(a) for _ in range(7)]
+        assert lib.fd_seek(b,0,1,C.byref(pos))==0 and pos.value==12
+        for fd in (a,b,independent): assert lib.fd_close(fd)==0
+        a=lib.fd_open(fd_reader,len(expanded),b'readme')
+        aliases=[a]+[lib.fd_dup(a) for _ in range(7)]
         assert aliases==list(range(8))
-        assert lib.cp32_fd_dup(a)==-10
-        assert lib.cp32_fd_dup2(a,7)==7 # full table, replacing alias succeeds
-        for fd in aliases: assert lib.cp32_fd_close(fd)==0
-    assert lib.cp32_fd_dup(0)==-9
-    for bad in (-2,-1,8): assert lib.cp32_fd_dup2(0,bad)==-9
+        assert lib.fd_dup(a)==-10
+        assert lib.fd_dup2(a,7)==7 # full table, replacing alias succeeds
+        for fd in aliases: assert lib.fd_close(fd)==0
+    assert lib.fd_dup(0)==-9
+    for bad in (-2,-1,8): assert lib.fd_dup2(0,bad)==-9
     print('Dup: shared offsets, independent opens, refcount lifetime, dup2 replacement/self/full-table and reuse pass')
 
-    lib.cp32_fd_fstat.argtypes=[C.c_int,C.POINTER(Stat)]
+    lib.fd_fstat.argtypes=[C.c_int,C.POINTER(Stat)]
     for swapped in (False,True):
         data=swapped_image(image) if swapped else bytearray(image)
         calls=[]; fault=[None]
@@ -650,40 +650,40 @@ with tempfile.TemporaryDirectory() as tmp:
             calls.append((offset,count))
             C.memmove(out,bytes(data[offset:offset+count]),count)
             return count-1 if offset==fault[0] else count
-        fd=lib.cp32_fd_open(metadata_reader,len(data),b'readme')
+        fd=lib.fd_open(metadata_reader,len(data),b'readme')
         assert fd==0
-        alias=lib.cp32_fd_dup(fd)
-        assert lib.cp32_fd_seek(fd,7,0,None)==0
+        alias=lib.fd_dup(fd)
+        assert lib.fd_seek(fd,7,0,None)==0
         info=Stat(); pathinfo=Stat()
-        assert lib.cp32_minix_stat(metadata_reader,len(data),b'readme',C.byref(pathinfo))==0
+        assert lib.minix_stat(metadata_reader,len(data),b'readme',C.byref(pathinfo))==0
         calls.clear()
-        assert lib.cp32_fd_fstat(alias,C.byref(info))==0 and bytes(info)==bytes(pathinfo)
+        assert lib.fd_fstat(alias,C.byref(info))==0 and bytes(info)==bytes(pathinfo)
         assert calls==[(2048,2),(4224,64)],calls # bitmap+inode only, no path traversal
-        assert lib.cp32_fd_seek(fd,0,1,C.byref(pos))==0 and pos.value==7
+        assert lib.fd_seek(fd,0,1,C.byref(pos))==0 and pos.value==7
         # Removing the directory entry from the synthetic image cannot change
         # which inode an already-open descriptor identifies.
         data[6192:6194]=b'\0\0'
-        assert lib.cp32_minix_stat(metadata_reader,len(data),b'readme',C.byref(pathinfo))==-5
-        assert lib.cp32_fd_close(fd)==0
-        assert lib.cp32_fd_fstat(alias,C.byref(info))==0 and info.inode==3
+        assert lib.minix_stat(metadata_reader,len(data),b'readme',C.byref(pathinfo))==-5
+        assert lib.fd_close(fd)==0
+        assert lib.fd_fstat(alias,C.byref(info))==0 and info.inode==3
         for offset in (2048,4224):
             fault[0]=offset
             before=bytes(info)
-            assert lib.cp32_fd_fstat(alias,C.byref(info))==-4
+            assert lib.fd_fstat(alias,C.byref(info))==-4
             assert bytes(info)==before
-            assert lib.cp32_fd_seek(alias,0,1,C.byref(pos))==0 and pos.value==7
+            assert lib.fd_seek(alias,0,1,C.byref(pos))==0 and pos.value==7
         fault[0]=None
-        assert lib.cp32_fd_fstat(alias,None)==-3
-        assert lib.cp32_fd_close(alias)==0
+        assert lib.fd_fstat(alias,None)==-3
+        assert lib.fd_close(alias)==0
         before=bytes(info)
-        assert lib.cp32_fd_fstat(alias,C.byref(info))==-9 and bytes(info)==before
-    fd=lib.cp32_fd_open(fd_reader,len(expanded),b'boot/double')
-    assert lib.cp32_fd_fstat(fd,C.byref(info))==0
+        assert lib.fd_fstat(alias,C.byref(info))==-9 and bytes(info)==before
+    fd=lib.fd_open(fd_reader,len(expanded),b'boot/double')
+    assert lib.fd_fstat(fd,C.byref(info))==0
     assert info.inode==5 and info.size==263*1024+len(DOUBLE)
-    assert lib.cp32_fd_close(fd)==0
+    assert lib.fd_close(fd)==0
     print('Fstat: inode identity, shared lifetime, endian fields, no path lookup/offset changes, failure atomicity and sparse size pass')
 
-    lib.cp32_fd_readdir.argtypes=[C.c_int,C.POINTER(C.c_uint),C.c_void_p]
+    lib.fd_readdir.argtypes=[C.c_int,C.POINTER(C.c_uint),C.c_void_p]
     for order in ('<','>'):
         data=bytearray(image if order=='<' else swapped_image(image))
         fault=[None]
@@ -691,33 +691,33 @@ with tempfile.TemporaryDirectory() as tmp:
         def directory_reader(offset,out,count):
             C.memmove(out,bytes(data[offset:offset+count]),count)
             return count-1 if offset==fault[0] else count
-        fd=lib.cp32_fd_open(directory_reader,len(data),b'/')
-        alias=lib.cp32_fd_dup(fd)
-        independent=lib.cp32_fd_open(directory_reader,len(data),b'/')
+        fd=lib.fd_open(directory_reader,len(data),b'/')
+        alias=lib.fd_dup(fd)
+        independent=lib.fd_open(directory_reader,len(data),b'/')
         assert (fd,alias,independent)==(0,1,2)
         ino=C.c_uint(999); name=C.create_string_buffer(15)
-        assert lib.cp32_fd_fstat(alias,C.byref(info))==0
+        assert lib.fd_fstat(alias,C.byref(info))==0
         assert info.inode==1 and info.mode & 0o170000==0o040000
-        assert lib.cp32_fd_readdir(fd,C.byref(ino),name)==1 and name.value==b'.'
-        assert lib.cp32_fd_readdir(alias,C.byref(ino),name)==1 and name.value==b'..'
-        assert lib.cp32_fd_readdir(independent,C.byref(ino),name)==1 and name.value==b'.'
-        assert lib.cp32_fd_close(fd)==0
-        assert lib.cp32_fd_readdir(alias,C.byref(ino),name)==1 and name.value==b'boot'
-        assert lib.cp32_fd_seek(alias,0,0,None)==0
-        assert lib.cp32_fd_read(alias,buf,17)==17 and buf.raw[:17]==data[6144:6161]
+        assert lib.fd_readdir(fd,C.byref(ino),name)==1 and name.value==b'.'
+        assert lib.fd_readdir(alias,C.byref(ino),name)==1 and name.value==b'..'
+        assert lib.fd_readdir(independent,C.byref(ino),name)==1 and name.value==b'.'
+        assert lib.fd_close(fd)==0
+        assert lib.fd_readdir(alias,C.byref(ino),name)==1 and name.value==b'boot'
+        assert lib.fd_seek(alias,0,0,None)==0
+        assert lib.fd_read(alias,buf,17)==17 and buf.raw[:17]==data[6144:6161]
         C.memset(name,0x5a,15); ino.value=999
-        assert lib.cp32_fd_readdir(alias,C.byref(ino),name)==-3 # unaligned byte offset
+        assert lib.fd_readdir(alias,C.byref(ino),name)==-3 # unaligned byte offset
         assert name.raw==b'Z'*15 and ino.value==999
-        assert lib.cp32_fd_seek(alias,0,1,C.byref(pos))==0 and pos.value==17
-        assert lib.cp32_fd_seek(alias,48,0,None)==0
-        assert lib.cp32_fd_readdir(alias,C.byref(ino),name)==1 and name.value==b'readme'
+        assert lib.fd_seek(alias,0,1,C.byref(pos))==0 and pos.value==17
+        assert lib.fd_seek(alias,48,0,None)==0
+        assert lib.fd_readdir(alias,C.byref(ino),name)==1 and name.value==b'readme'
         before=name.raw; old=ino.value
-        assert lib.cp32_fd_readdir(alias,C.byref(ino),name)==0
+        assert lib.fd_readdir(alias,C.byref(ino),name)==0
         assert name.raw==before and ino.value==old
-        assert lib.cp32_fd_seek(alias,4096,0,None)==0
-        assert lib.cp32_fd_read(alias,buf,16)==0
-        assert lib.cp32_fd_readdir(alias,C.byref(ino),name)==0
-        assert lib.cp32_fd_seek(alias,0,0,None)==0
+        assert lib.fd_seek(alias,4096,0,None)==0
+        assert lib.fd_read(alias,buf,16)==0
+        assert lib.fd_readdir(alias,C.byref(ino),name)==0
+        assert lib.fd_seek(alias,0,0,None)==0
         # Skip a deleted entry then hit short I/O, invalid inode, bad name.
         data[6144:6146]=b'\0\0'
         for broken in ('io','inode','name'):
@@ -726,103 +726,103 @@ with tempfile.TemporaryDirectory() as tmp:
             elif broken=='inode': struct.pack_into(order+'H',data,6160,0xffff)
             else: data[6162]=ord('/')
             C.memset(name,0x5a,15); ino.value=999
-            assert lib.cp32_fd_readdir(alias,C.byref(ino),name)=={'io':-4,'inode':-3,'name':-2}[broken]
+            assert lib.fd_readdir(alias,C.byref(ino),name)=={'io':-4,'inode':-3,'name':-2}[broken]
             assert name.raw==b'Z'*15 and ino.value==999
-            assert lib.cp32_fd_seek(alias,0,1,C.byref(pos))==0 and pos.value==0
+            assert lib.fd_seek(alias,0,1,C.byref(pos))==0 and pos.value==0
             data[6160:6176]=saved; fault[0]=None
-        assert lib.cp32_fd_readdir(alias,C.byref(ino),name)==1 and name.value==b'..'
-        for active in (alias,independent): assert lib.cp32_fd_close(active)==0
+        assert lib.fd_readdir(alias,C.byref(ino),name)==1 and name.value==b'..'
+        for active in (alias,independent): assert lib.fd_close(active)==0
         # Reused description must shed its directory type.
-        fd=lib.cp32_fd_open(directory_reader,len(data),b'readme')
-        assert lib.cp32_fd_readdir(fd,C.byref(ino),name)==-8
-        assert lib.cp32_fd_read(fd,buf,4)==4 and buf.raw[:4]==README[:4]
-        assert lib.cp32_fd_close(fd)==0
-        assert lib.cp32_fd_readdir(fd,C.byref(ino),name)==-9
+        fd=lib.fd_open(directory_reader,len(data),b'readme')
+        assert lib.fd_readdir(fd,C.byref(ino),name)==-8
+        assert lib.fd_read(fd,buf,4)==4 and buf.raw[:4]==README[:4]
+        assert lib.fd_close(fd)==0
+        assert lib.fd_readdir(fd,C.byref(ino),name)==-9
 
     data=bytearray(expanded); fault[0]=None
-    fd=lib.cp32_fd_open(directory_reader,len(data),b'boot/large')
+    fd=lib.fd_open(directory_reader,len(data),b'boot/large')
     assert fd==0
     # Exercise production single-indirect mapping at the shared byte offset.
-    assert lib.cp32_fd_seek(fd,7*1024,0,None)==0
-    assert lib.cp32_fd_readdir(fd,C.byref(ino),name)==1 and name.value==b'readme'
+    assert lib.fd_seek(fd,7*1024,0,None)==0
+    assert lib.fd_readdir(fd,C.byref(ino),name)==1 and name.value==b'readme'
     for broken in ('io','hole'):
-        assert lib.cp32_fd_seek(fd,7*1024,0,None)==0
+        assert lib.fd_seek(fd,7*1024,0,None)==0
         saved=bytes(data[28*1024:28*1024+4])
         if broken=='io': fault[0]=29*1024
         else: data[28*1024:28*1024+4]=b'\0'*4
         C.memset(buf,0x5a,64); C.memset(name,0x5a,15); ino.value=999
         error=-4 if broken=='io' else -3
-        assert lib.cp32_fd_read(fd,buf,16)==error and buf.raw==b'Z'*64
-        assert lib.cp32_fd_readdir(fd,C.byref(ino),name)==error
+        assert lib.fd_read(fd,buf,16)==error and buf.raw==b'Z'*64
+        assert lib.fd_readdir(fd,C.byref(ino),name)==error
         assert name.raw==b'Z'*15 and ino.value==999
-        assert lib.cp32_fd_seek(fd,0,1,C.byref(pos))==0 and pos.value==7*1024
+        assert lib.fd_seek(fd,0,1,C.byref(pos))==0 and pos.value==7*1024
         data[28*1024:28*1024+4]=saved; fault[0]=None
-    assert lib.cp32_fd_close(fd)==0
+    assert lib.fd_close(fd)==0
     print('Directory descriptors: shared/independent offsets, raw reads, fstat, seek, endian, deleted entries, indirect zones and atomic errors pass')
 
-    lib.cp32_fd_fcntl.argtypes=[C.c_int,C.c_int,C.c_long]
+    lib.fd_fcntl.argtypes=[C.c_int,C.c_int,C.c_long]
     DUPFD,GETFD,SETFD,GETFL,SETFL=range(5)
     CLOEXEC,APPEND,NONBLOCK=1,0o2000,0o4000
     for pathname in (b'readme',b'boot'):
         for cycle in range(12):
-            a=lib.cp32_fd_open(fd_reader,len(expanded),pathname)
-            independent=lib.cp32_fd_open(fd_reader,len(expanded),pathname)
+            a=lib.fd_open(fd_reader,len(expanded),pathname)
+            independent=lib.fd_open(fd_reader,len(expanded),pathname)
             assert (a,independent)==(0,1)
-            assert lib.cp32_fd_fcntl(a,GETFD,0)==0
-            assert lib.cp32_fd_fcntl(a,GETFL,0)==0
-            assert lib.cp32_fd_fcntl(a,SETFD,0xff)==0
-            assert lib.cp32_fd_fcntl(a,GETFD,0)==CLOEXEC
-            assert lib.cp32_fd_fcntl(a,SETFL,APPEND|NONBLOCK|3|0o100)==0
-            assert lib.cp32_fd_fcntl(a,GETFL,0)==APPEND|NONBLOCK
-            b=lib.cp32_fd_fcntl(a,DUPFD,4)
+            assert lib.fd_fcntl(a,GETFD,0)==0
+            assert lib.fd_fcntl(a,GETFL,0)==0
+            assert lib.fd_fcntl(a,SETFD,0xff)==0
+            assert lib.fd_fcntl(a,GETFD,0)==CLOEXEC
+            assert lib.fd_fcntl(a,SETFL,APPEND|NONBLOCK|3|0o100)==0
+            assert lib.fd_fcntl(a,GETFL,0)==APPEND|NONBLOCK
+            b=lib.fd_fcntl(a,DUPFD,4)
             assert b==4 # leaves free descriptors 2 and 3 untouched
-            assert lib.cp32_fd_fcntl(a,DUPFD,4)==5 # never replaces occupied fd
-            assert lib.cp32_fd_fcntl(b,GETFD,0)==0
-            assert lib.cp32_fd_fcntl(b,GETFL,0)==APPEND|NONBLOCK
-            assert lib.cp32_fd_fcntl(independent,GETFL,0)==0
-            assert lib.cp32_fd_fcntl(b,SETFD,1)==0
-            assert lib.cp32_fd_fcntl(a,SETFD,0)==0
-            assert lib.cp32_fd_fcntl(b,GETFD,0)==1
-            assert lib.cp32_fd_fcntl(b,SETFL,NONBLOCK)==0
-            assert lib.cp32_fd_fcntl(a,GETFL,0)==NONBLOCK
-            assert lib.cp32_fd_seek(a,16,0,None)==0
-            assert lib.cp32_fd_seek(b,0,1,C.byref(pos))==0 and pos.value==16
-            assert lib.cp32_fd_fcntl(b,DUPFD,-1)==-3
-            assert lib.cp32_fd_fcntl(b,DUPFD,8)==-3
-            assert lib.cp32_fd_fcntl(b,DUPFD,0x100000000)==-3
-            assert lib.cp32_fd_fcntl(b,99,0)==-3
-            for cmd in (5,6,7): assert lib.cp32_fd_fcntl(b,cmd,0)==-2
-            assert lib.cp32_fd_fcntl(b,GETFD,0)==1
-            assert lib.cp32_fd_fcntl(b,GETFL,0)==NONBLOCK
-            assert lib.cp32_fd_seek(b,0,1,C.byref(pos))==0 and pos.value==16
+            assert lib.fd_fcntl(a,DUPFD,4)==5 # never replaces occupied fd
+            assert lib.fd_fcntl(b,GETFD,0)==0
+            assert lib.fd_fcntl(b,GETFL,0)==APPEND|NONBLOCK
+            assert lib.fd_fcntl(independent,GETFL,0)==0
+            assert lib.fd_fcntl(b,SETFD,1)==0
+            assert lib.fd_fcntl(a,SETFD,0)==0
+            assert lib.fd_fcntl(b,GETFD,0)==1
+            assert lib.fd_fcntl(b,SETFL,NONBLOCK)==0
+            assert lib.fd_fcntl(a,GETFL,0)==NONBLOCK
+            assert lib.fd_seek(a,16,0,None)==0
+            assert lib.fd_seek(b,0,1,C.byref(pos))==0 and pos.value==16
+            assert lib.fd_fcntl(b,DUPFD,-1)==-3
+            assert lib.fd_fcntl(b,DUPFD,8)==-3
+            assert lib.fd_fcntl(b,DUPFD,0x100000000)==-3
+            assert lib.fd_fcntl(b,99,0)==-3
+            for cmd in (5,6,7): assert lib.fd_fcntl(b,cmd,0)==-2
+            assert lib.fd_fcntl(b,GETFD,0)==1
+            assert lib.fd_fcntl(b,GETFL,0)==NONBLOCK
+            assert lib.fd_seek(b,0,1,C.byref(pos))==0 and pos.value==16
             # Self dup2 preserves descriptor-local flags; replacement clears them.
-            assert lib.cp32_fd_dup2(b,b)==b
-            assert lib.cp32_fd_fcntl(b,GETFD,0)==1
-            assert lib.cp32_fd_dup2(a,b)==b
-            assert lib.cp32_fd_fcntl(b,GETFD,0)==0
-            assert lib.cp32_fd_fcntl(a,SETFD,1)==0
-            normal=lib.cp32_fd_dup(a)
-            assert normal==2 and lib.cp32_fd_fcntl(normal,GETFD,0)==0
-            assert lib.cp32_fd_fcntl(normal,GETFL,0)==NONBLOCK
-            assert lib.cp32_fd_close(a)==0
-            assert lib.cp32_fd_fcntl(b,GETFL,0)==NONBLOCK
-            reused=lib.cp32_fd_open(fd_reader,len(expanded),pathname)
-            assert reused==0 and lib.cp32_fd_fcntl(reused,GETFD,0)==0
-            assert lib.cp32_fd_fcntl(reused,GETFL,0)==0
-            for active in (reused,independent,normal,b,5): assert lib.cp32_fd_close(active)==0
+            assert lib.fd_dup2(b,b)==b
+            assert lib.fd_fcntl(b,GETFD,0)==1
+            assert lib.fd_dup2(a,b)==b
+            assert lib.fd_fcntl(b,GETFD,0)==0
+            assert lib.fd_fcntl(a,SETFD,1)==0
+            normal=lib.fd_dup(a)
+            assert normal==2 and lib.fd_fcntl(normal,GETFD,0)==0
+            assert lib.fd_fcntl(normal,GETFL,0)==NONBLOCK
+            assert lib.fd_close(a)==0
+            assert lib.fd_fcntl(b,GETFL,0)==NONBLOCK
+            reused=lib.fd_open(fd_reader,len(expanded),pathname)
+            assert reused==0 and lib.fd_fcntl(reused,GETFD,0)==0
+            assert lib.fd_fcntl(reused,GETFL,0)==0
+            for active in (reused,independent,normal,b,5): assert lib.fd_close(active)==0
         # Higher-bound exhaustion even when low descriptors are available.
-        a=lib.cp32_fd_open(fd_reader,len(expanded),pathname)
-        assert lib.cp32_fd_fcntl(a,DUPFD,7)==7
-        assert lib.cp32_fd_fcntl(a,DUPFD,7)==-10
-        assert lib.cp32_fd_fcntl(a,DUPFD,0)==1
-        for active in (a,1,7): assert lib.cp32_fd_close(active)==0
+        a=lib.fd_open(fd_reader,len(expanded),pathname)
+        assert lib.fd_fcntl(a,DUPFD,7)==7
+        assert lib.fd_fcntl(a,DUPFD,7)==-10
+        assert lib.fd_fcntl(a,DUPFD,0)==1
+        for active in (a,1,7): assert lib.fd_close(active)==0
         # Entire table full: a failed duplicate leaves flags and references intact.
-        fds=[lib.cp32_fd_open(fd_reader,len(expanded),pathname) for _ in range(8)]
+        fds=[lib.fd_open(fd_reader,len(expanded),pathname) for _ in range(8)]
         assert fds==list(range(8))
-        assert lib.cp32_fd_fcntl(0,SETFD,1)==0
-        assert lib.cp32_fd_fcntl(0,DUPFD,0)==-10
-        assert lib.cp32_fd_fcntl(0,GETFD,0)==1
-        for active in fds: assert lib.cp32_fd_close(active)==0
+        assert lib.fd_fcntl(0,SETFD,1)==0
+        assert lib.fd_fcntl(0,DUPFD,0)==-10
+        assert lib.fd_fcntl(0,GETFD,0)==1
+        for active in fds: assert lib.fd_close(active)==0
     for fd in (-1,0,8,0x7fffffff):
-        for cmd in range(9): assert lib.cp32_fd_fcntl(fd,cmd,-1)==-9
+        for cmd in range(9): assert lib.fd_fcntl(fd,cmd,-1)==-9
     print('Fcntl: minimum-fd duplication, independent/shared flags, dup2, close/reuse, limits, invalid requests and both inode types pass')

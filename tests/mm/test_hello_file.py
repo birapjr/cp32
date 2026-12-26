@@ -66,32 +66,32 @@ source=r'''
 #include "fs.h"
 #include "image.h"
 static int reader(unsigned off,char *p,int n) {
-  return cp32_ramdisk_read_bytes(off,p,n) ? -1 : n;
+  return ramdisk_read_bytes(off,p,n) ? -1 : n;
 }
 __PRODUCTION_READER__
 int main(int argc,char **argv) {
   unsigned char text[16384],data[12288], expected[32769], actual[32769];
-  struct cp32_image image;
-  struct cp32_minix_stat stat;
+  struct image image;
+  struct minix_stat stat;
   FILE *f; unsigned size, done=0;
   assert(argc==6);
-  assert(cp32_minix_demo_init()==0);
+  assert(minix_demo_init()==0);
   for(int app=1;app<argc;app++) {
   done=0;f=fopen(argv[app],"rb"); assert(f);
   size=fread(expected,1,sizeof(expected),f); assert(feof(f)); fclose(f);
-  int fd=cp32_fd_open(reader,65536,app==1 ? "/boot/hello" : app==2 ? "/boot/echo" : app==3 ? "/boot/cat" : app==4 ? "/boot/wc" : "/boot/ls"); assert(fd>=0);
-  assert(!cp32_fd_fstat(fd,&stat)); assert(stat.size==size && stat.mode==0100555);
+  int fd=fd_open(reader,65536,app==1 ? "/boot/hello" : app==2 ? "/boot/echo" : app==3 ? "/boot/cat" : app==4 ? "/boot/wc" : "/boot/ls"); assert(fd>=0);
+  assert(!fd_fstat(fd,&stat)); assert(stat.size==size && stat.mode==0100555);
   while(done<size) {
     unsigned n=size-done>64 ? 64 : size-done;
-    assert(cp32_fd_read(fd,(char *)actual+done,n)==(int)n); done+=n;
+    assert(fd_read(fd,(char *)actual+done,n)==(int)n); done+=n;
   }
   assert(!memcmp(actual,expected,size));
-  assert(!cp32_image_load(cp32_shell_app_read,&fd,size,text,data,&image));
-  assert(image.entry==CP32_APP_TEXT);
+  assert(!image_load(shell_app_read,&fd,size,text,data,&image));
+  assert(image.entry==APP_TEXT);
   for(unsigned i=image.data.filesz;i<sizeof(data);i++) assert(data[i]==0);
   assert(!memcmp(text,expected+image.text.offset,image.text.filesz));
   assert(!memcmp(data,expected+image.data.offset,image.data.filesz));
-  assert(!cp32_fd_close(fd));
+  assert(!fd_close(fd));
   }
   memset(actual,1,1024); assert(reader(63*1024,(char *)actual,1024)==1024);
   for(unsigned i=0;i<1024;i++) assert(!actual[i]);
@@ -100,7 +100,7 @@ int main(int argc,char **argv) {
 '''
 sys.path.insert(0,str(root/'tests'))
 from test_idle_handoff import extract_function
-source=source.replace('__PRODUCTION_READER__',extract_function(root/'src/kernel/cp32-shell.c','cp32_shell_app_read'))
+source=source.replace('__PRODUCTION_READER__',extract_function(root/'src/kernel/cp32-shell.c','shell_app_read'))
 with tempfile.TemporaryDirectory() as folder:
     p=Path(folder)
     # Valid ELF with trailing padding forces production reads into indirect zones.

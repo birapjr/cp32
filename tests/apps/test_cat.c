@@ -1,7 +1,7 @@
 #include <assert.h>
 #include <string.h>
 #include "io.h"
-int app_main(unsigned,char **,char **,const struct cp32_app_services *);
+int app_main(unsigned,char **,char **,const struct app_services *);
 static const char text[]="first line\nsecond line\n";
 static char captured[128];static unsigned at,used;static int mode;
 static int input(char *p,unsigned n) {
@@ -15,7 +15,7 @@ static int output(const char *p,unsigned n) {
  if(n>2)n=2;assert(used+n<sizeof(captured));memcpy(captured+used,p,n);used+=n;return n;
 }
 int main(int argc,char **argv) {
- struct cp32_app_services s={5,output,0,0,0,0,input,0};
+ struct app_services s={5,output,0,0,0,0,input,0};
  if(argc>1)mode=argv[1][0]-'0';
  int result=app_main(mode==3 ? 2:1,argv,0,&s);
  if(mode==1 || mode==2)assert(result==1);

@@ -17,7 +17,7 @@ for folder in ('build','build-updater','build-ram','build-sd-soft','build-sd-sof
  # first-receive resumption is independently validated. Not a general ABI rule.
  assert re.search(r's32i(?:\.n)?\s+a15, a1,',body),folder
  assert re.search(r'(?:or\s+a15, a1, a1|mov\.n\s+a15, a1)',body),folder
- assert '<cp32_trace_mm_receive>:' in text,folder
+ assert '<trace_mm_receive>:' in text,folder
  checked+=1
 print(f'MM task build: preserved frame/trace boundaries in {checked} variants')
 PY

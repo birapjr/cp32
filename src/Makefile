@@ -51,7 +51,7 @@ endif
 # Production fork/exec/wait/exit policy now lives in mm/process.c.
 C_SRCS = process.c context.c application.c launch_trace.c start.c hardware_init.c main.c cp32-shell.c misc.c proc.c serial.c wdt.c klib.c port.c clock.c system.c tty.c memory.c cardputer.c display.c $(STORAGE_SRCS)
 MM_SRCS = main.c alloc.c exec.c image.c process.c signal.c
-MM_HEADERS = $(wildcard mm/*.h) include/minix/cp32_mm.h kernel/app_process.h
+MM_HEADERS = $(wildcard mm/*.h) include/minix/mm.h kernel/app_process.h
 FS_SRCS = timestamp.c time.c rename.c appfile.c fproc.c misc.c filedes.c cache.c stadir.c super.c inode.c path.c open.c read.c write.c create.c utility.c
 # The recovery image exposes no SD mutation commands.
 ifeq ($(STORAGE),ram)

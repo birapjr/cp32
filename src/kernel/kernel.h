@@ -8,16 +8,16 @@
  * Date: 22.05.2026
  */
 #define _POSIX_SOURCE      1	/* tell headers to include POSIX stuff */
-#define _CP32              1	/* tell headers to include CP32 stuff */
+#define PORT_BUILD              1	/* tell headers to include CP32 stuff */
 #define _SYSTEM            1	/* tell headers that this is the kernel */
 
 /* High-volume bring-up traces are kept in source for later debugging, but
  * must not occupy the 32 KiB ROM-loader IRAM window in normal images. */
-#define CP32_VERBOSE_DIAGNOSTICS 1
+#define VERBOSE_DIAGNOSTICS 1
 #if defined(__XTENSA__)
-#define CP32_IRAM_EXT __attribute__((section(".iram_ext.text")))
+#define IRAM_EXT __attribute__((section(".iram_ext.text")))
 #else
-#define CP32_IRAM_EXT
+#define IRAM_EXT
 #endif
 
 #include <minix/config.h> /* must be first */

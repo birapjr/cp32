@@ -1,9 +1,9 @@
-#ifndef CP32_SDCARD_H
-#define CP32_SDCARD_H
+#ifndef SDCARD_H
+#define SDCARD_H
 #include "../drivers/sd_spi.h"
-CP32_IRAM_EXT int cp32_sdcard_init(void);
-CP32_IRAM_EXT uint64_t cp32_sdcard_sectors(void);
-CP32_IRAM_EXT int cp32_sdcard_read(uint32_t,unsigned char *);
-CP32_IRAM_EXT int cp32_sdcard_write(uint32_t,const unsigned char *);
-CP32_IRAM_EXT int cp32_sdcard_sync(void);
+IRAM_EXT int sdcard_init(void);
+IRAM_EXT uint64_t sdcard_sectors(void);
+IRAM_EXT int sdcard_read(uint32_t,unsigned char *);
+IRAM_EXT int sdcard_write(uint32_t,const unsigned char *);
+IRAM_EXT int sdcard_sync(void);
 #endif

@@ -11,30 +11,30 @@ test = r'''
 #include <string.h>
 #include <setjmp.h>
 #include "abi.h"
-int app_main(unsigned,char **,char **,const struct cp32_app_services *);
+int app_main(unsigned,char **,char **,const struct app_services *);
 static int calls, ids[8], codes[8], writes,tree_mode,exited,group=1;
 static jmp_buf done;
 static int file(unsigned op,int fd,void *buffer,unsigned arg){
  if(tree_mode){
-  if(op==CP32_APP_GETPGRP)return group;
-  if(op==CP32_APP_SETSID){if(group==99)return -1;group=99;return group;}
-  if(op==CP32_APP_FORK){
+  if(op==APP_GETPGRP)return group;
+  if(op==APP_SETSID){if(group==99)return -1;group=99;return group;}
+  if(op==APP_FORK){
    int call=calls++;
    if(call<tree_mode-1){group=1;return 0;}
    return tree_mode==3 ? -11:100+call;
   }
-  if(op==CP32_APP_WAITPID && fd==0)return -10;
-  assert(op==CP32_APP_WAITPID && fd==-(100+tree_mode-1));
+  if(op==APP_WAITPID && fd==0)return -10;
+  assert(op==APP_WAITPID && fd==-(100+tree_mode-1));
   *(int *)buffer=9<<8;return -fd;
  }
- if(op==CP32_APP_FORK){
+ if(op==APP_FORK){
   assert(!fd && !buffer && !arg);
   int i;for(i=0;i<8 && ids[i];i++){}
   if(i==8)return -11;
   ids[i]=100+calls;codes[i]=(calls<8 ? calls+1:calls==8 ? 42:0)<<8;
   calls++;return ids[i];
  }
- assert(op==CP32_APP_WAITPID && arg<=1);
+ assert(op==APP_WAITPID && arg<=1);
  for(int i=0;i<8;i++)if(ids[i] && (fd==-1 || fd==ids[i])){
   int pid=ids[i];*(int *)buffer=codes[i];ids[i]=0;return pid;
  }
@@ -49,7 +49,7 @@ static int getpid(void){return 99;}
 static int input(char *p,unsigned n){(void)p;(void)n;assert(0);return -1;}
 static void child_exit(int n){assert(tree_mode>1);exited=n;longjmp(done,1);}
 int main(int argc,char **argv){
- struct cp32_app_services s={0};
+ struct app_services s={0};
  s.version=27;s.getpid=getpid;s.read=input;s.write=output;s.exit=child_exit;s.file=file;
  char *args[]={"hello","--wait",0};
  if(argc>1){

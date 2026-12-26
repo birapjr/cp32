@@ -24,30 +24,30 @@ static volatile unsigned kbd_trace_stage;
 static volatile unsigned kbd_transaction_busy;
 static volatile unsigned kbd_ready;
 
-CP32_IRAM_EXT static void wait_i2c(void) { volatile unsigned n = 80; while (n--) ; }
-CP32_IRAM_EXT static void release(unsigned pin) { *(volatile uint32_t *)GPIO_ENABLE_W1TC = 1u << pin; }
-CP32_IRAM_EXT static void pull_low(unsigned pin) {
+IRAM_EXT static void wait_i2c(void) { volatile unsigned n = 80; while (n--) ; }
+IRAM_EXT static void release(unsigned pin) { *(volatile uint32_t *)GPIO_ENABLE_W1TC = 1u << pin; }
+IRAM_EXT static void pull_low(unsigned pin) {
   *(volatile uint32_t *)GPIO_OUT_W1TC = 1u << pin;
   *(volatile uint32_t *)GPIO_ENABLE_W1TS = 1u << pin;
 }
-CP32_IRAM_EXT static int read_pin(unsigned pin) { return (*(volatile uint32_t *)GPIO_IN >> pin) & 1; }
-CP32_IRAM_EXT static void configure_pads(void) {
+IRAM_EXT static int read_pin(unsigned pin) { return (*(volatile uint32_t *)GPIO_IN >> pin) & 1; }
+IRAM_EXT static void configure_pads(void) {
   *(volatile uint32_t *)IO_MUX_PIN(KBD_SDA) |= IO_MUX_FUN_PU | IO_MUX_FUN_IE;
   *(volatile uint32_t *)IO_MUX_PIN(KBD_SCL) |= IO_MUX_FUN_PU | IO_MUX_FUN_IE;
   *(volatile uint32_t *)IO_MUX_PIN(KBD_INT) |= IO_MUX_FUN_PU | IO_MUX_FUN_IE;
 }
-CP32_IRAM_EXT static void start_i2c(void) {
+IRAM_EXT static void start_i2c(void) {
   release(KBD_SDA); release(KBD_SCL); wait_i2c(); pull_low(KBD_SDA); wait_i2c(); pull_low(KBD_SCL);
 }
-CP32_IRAM_EXT static void restart_i2c(void) {
+IRAM_EXT static void restart_i2c(void) {
   /* A repeated START must release SDA while SCL is high before asserting it. */
   release(KBD_SDA); release(KBD_SCL); wait_i2c();
   pull_low(KBD_SDA); wait_i2c(); pull_low(KBD_SCL);
 }
-CP32_IRAM_EXT static void stop_i2c(void) {
+IRAM_EXT static void stop_i2c(void) {
   pull_low(KBD_SDA); release(KBD_SCL); wait_i2c(); release(KBD_SDA); wait_i2c();
 }
-CP32_IRAM_EXT static int write_byte(uint8_t value) {
+IRAM_EXT static int write_byte(uint8_t value) {
   unsigned bit;
   for (bit = 0; bit < 8; bit++) {
     if (value & 0x80) release(KBD_SDA); else pull_low(KBD_SDA);
@@ -56,7 +56,7 @@ CP32_IRAM_EXT static int write_byte(uint8_t value) {
   release(KBD_SDA); release(KBD_SCL); wait_i2c(); bit = !read_pin(KBD_SDA); pull_low(KBD_SCL); return (int)bit;
 }
 
-CP32_IRAM_EXT static uint8_t read_byte(int acknowledge) {
+IRAM_EXT static uint8_t read_byte(int acknowledge) {
   unsigned bit;
   uint8_t value = 0;
   release(KBD_SDA);
@@ -70,7 +70,7 @@ CP32_IRAM_EXT static uint8_t read_byte(int acknowledge) {
   return value;
 }
 
-CP32_IRAM_EXT static int write_register(uint8_t reg, uint8_t value)
+IRAM_EXT static int write_register(uint8_t reg, uint8_t value)
 {
   int ack;
   start_i2c();
@@ -81,7 +81,7 @@ CP32_IRAM_EXT static int write_register(uint8_t reg, uint8_t value)
   return ack;
 }
 
-CP32_IRAM_EXT static int init_write(uint8_t reg, uint8_t value)
+IRAM_EXT static int init_write(uint8_t reg, uint8_t value)
 {
   int result = write_register(reg, value);
   if (!result) {
@@ -94,7 +94,7 @@ CP32_IRAM_EXT static int init_write(uint8_t reg, uint8_t value)
   return result;
 }
 
-CP32_IRAM_EXT static int read_register(uint8_t reg, unsigned char *value)
+IRAM_EXT static int read_register(uint8_t reg, unsigned char *value)
 {
   int ack;
   kbd_trace_stage = 1;
@@ -118,14 +118,14 @@ CP32_IRAM_EXT static int read_register(uint8_t reg, unsigned char *value)
   return ack;
 }
 
-CP32_IRAM_EXT int cardputer_keyboard_read_status(unsigned char *status, unsigned char *count)
+IRAM_EXT int cardputer_keyboard_read_status(unsigned char *status, unsigned char *count)
 {
   if (status == (unsigned char *)0 || count == (unsigned char *)0) return -1;
   if (!read_register(0x02, status) || !read_register(0x03, count)) return -1;
   return 0;
 }
 
-CP32_IRAM_EXT int cardputer_keyboard_read_config(unsigned char *rows, unsigned char *cols0,
+IRAM_EXT int cardputer_keyboard_read_config(unsigned char *rows, unsigned char *cols0,
                                    unsigned char *cols1, unsigned char *cfg)
 {
   if (!rows || !cols0 || !cols1 || !cfg) return -1;
@@ -134,7 +134,7 @@ CP32_IRAM_EXT int cardputer_keyboard_read_config(unsigned char *rows, unsigned c
   return 0;
 }
 
-CP32_IRAM_EXT int cardputer_keyboard_read_event(unsigned char *event)
+IRAM_EXT int cardputer_keyboard_read_event(unsigned char *event)
 {
   int ack;
   /* The caller supplies a stack byte. Reject corrupted/non-SRAM pointers
@@ -162,7 +162,7 @@ CP32_IRAM_EXT int cardputer_keyboard_read_event(unsigned char *event)
   return ack ? (*event != 0) : -1;
 }
 
-CP32_IRAM_EXT int cardputer_keyboard_init(void)
+IRAM_EXT int cardputer_keyboard_init(void)
 {
   int ok = 1;
   unsigned char pending, stale;
@@ -203,7 +203,7 @@ CP32_IRAM_EXT int cardputer_keyboard_init(void)
   return ok;
 }
 
-CP32_IRAM_EXT int cardputer_keyboard_probe(void)
+IRAM_EXT int cardputer_keyboard_probe(void)
 {
   int ack;
   configure_pads();
@@ -214,21 +214,21 @@ CP32_IRAM_EXT int cardputer_keyboard_probe(void)
   return ack;
 }
 
-CP32_IRAM_EXT int cardputer_keyboard_interrupt_asserted(void)
+IRAM_EXT int cardputer_keyboard_interrupt_asserted(void)
 {
   /* TCA8418 INT is active low and open drain on Cardputer Adv G11. */
   release(KBD_INT);
   return read_pin(KBD_INT) == 0;
 }
 
-CP32_IRAM_EXT unsigned cardputer_keyboard_bus_idle(void)
+IRAM_EXT unsigned cardputer_keyboard_bus_idle(void)
 {
   release(KBD_SDA);
   release(KBD_SCL);
   return (unsigned)read_pin(KBD_SDA) | ((unsigned)read_pin(KBD_SCL) << 1);
 }
 
-CP32_IRAM_EXT unsigned cardputer_keyboard_trace_stage(void)
+IRAM_EXT unsigned cardputer_keyboard_trace_stage(void)
 {
   return kbd_trace_stage;
 }

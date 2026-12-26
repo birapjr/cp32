@@ -16,8 +16,8 @@ unsigned int processor;
 
 /* Startup validation sentinels. The image loader must initialize .data at
  * its DRAM VMA, while startup must clear .bss before entering C. */
-volatile uint32_t cp32_data_sentinel = 0xC032DA7Au;
-volatile uint32_t cp32_bss_sentinel;
+volatile uint32_t data_sentinel = 0xC032DA7Au;
+volatile uint32_t bss_sentinel;
 
 extern char _vectors_start[];
 extern char _vectors_end[];
@@ -43,10 +43,10 @@ void start() {
     status_line("\r\nstart()", 2);
     status_line("checking initialized memory", 0);
     usbj_print(".data sentinel: ");
-    usbj_print_hex32(cp32_data_sentinel);
+    usbj_print_hex32(data_sentinel);
     usbj_print(" (expected 0xC032DA7A)\r\n");
     usbj_print(".bss sentinel:  ");
-    usbj_print_hex32(cp32_bss_sentinel);
+    usbj_print_hex32(bss_sentinel);
     usbj_print(" (expected 0x00000000)\r\n");
 
     status_line("checking exception vectors", 0);
@@ -115,7 +115,7 @@ void start() {
 /*==========================================================================*
  *				k_atoi					    *
  *==========================================================================*/
-CP32_IRAM_EXT PRIVATE int k_atoi(s)
+IRAM_EXT PRIVATE int k_atoi(s)
 register char *s;
 {
 /* Convert string to integer. */
@@ -127,7 +127,7 @@ register char *s;
 /*==========================================================================*
  *				k_getenv				    *
  *==========================================================================*/
-CP32_IRAM_EXT PUBLIC char *k_getenv(name)
+IRAM_EXT PUBLIC char *k_getenv(name)
 char *name;
 {
 /* Get environment value - kernel version of getenv to avoid setting up the

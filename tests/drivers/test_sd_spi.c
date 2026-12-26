@@ -78,16 +78,16 @@ static void select_card(int state) {
 static unsigned delayed,bursts,bulk_failure,fault;
 static void delay(unsigned ms) {assert(ms==10 || ms==1);delayed+=ms;}
 static int receive_bytes(uint8_t *p,unsigned n) {
- bursts++;if(bulk_failure)return CP32_SD_TIMEOUT;
+ bursts++;if(bulk_failure)return SD_TIMEOUT;
  for(unsigned i=0;i<n;i++)p[i]=transfer(255);
  return 0;
 }
 static int transmit_bytes(const uint8_t *p,unsigned n) {
- if(bulk_failure)return CP32_SD_TIMEOUT;
+ if(bulk_failure)return SD_TIMEOUT;
  for(unsigned i=0;i<n;i++)transfer(p[i]);return 0;
 }
 static int error(void) {return fault;}
-static struct cp32_sd_bus bus={transfer,select_card,delay,0,error,0};
+static struct sd_bus bus={transfer,select_card,delay,0,error,0};
 static void reset(void) {
  writing=write_n=write_reject=write_busy=status_error=command_error=0;
  delayed=bursts=bulk_failure=fault=0;
@@ -96,52 +96,52 @@ static void reset(void) {
  version=2;hc=1;memset(commands,0,sizeof(commands));
 }
 int main(void) {
- struct cp32_sd card;unsigned char bytes[512];
+ struct sd card;unsigned char bytes[512];
  for(unsigned bulk=0;bulk<2;bulk++) {
  bus.receive=bulk ? receive_bytes:0;bus.transmit=bulk ? transmit_bytes:0;
  for(unsigned mode=0;mode<3;mode++) {
   reset();version=mode==0 ? 1:2;hc=mode==2;
-  assert(!cp32_sd_init(&card,&bus) && card.ready && !selected);
+  assert(!sd_init(&card,&bus) && card.ready && !selected);
   assert(card.sectors==(hc ? 8192:16384));
-  assert(!cp32_sd_read(&card,7,bytes) && read_arg==(hc ? 7:7*512) && !selected);
+  assert(!sd_read(&card,7,bytes) && read_arg==(hc ? 7:7*512) && !selected);
   for(unsigned i=0;i<512;i++)assert(bytes[i]==(uint8_t)(i^0xa5));
-  assert(cp32_sd_read(&card,(uint32_t)card.sectors,bytes)==CP32_SD_IO);
-  bad_crc=1;assert(cp32_sd_read(&card,7,bytes)==CP32_SD_CRC && !selected);bad_crc=0;
-  read_error=1;assert(cp32_sd_read(&card,7,bytes)==CP32_SD_IO && !selected);read_error=0;
-  delayed=0;no_token=1;assert(cp32_sd_read(&card,7,bytes)==CP32_SD_TIMEOUT && !selected);
+  assert(sd_read(&card,(uint32_t)card.sectors,bytes)==SD_IO);
+  bad_crc=1;assert(sd_read(&card,7,bytes)==SD_CRC && !selected);bad_crc=0;
+  read_error=1;assert(sd_read(&card,7,bytes)==SD_IO && !selected);read_error=0;
+  delayed=0;no_token=1;assert(sd_read(&card,7,bytes)==SD_TIMEOUT && !selected);
   assert(delayed>=256);no_token=0;
-  assert(!cp32_sd_write(&card,7,bytes) && !selected);
+  assert(!sd_write(&card,7,bytes) && !selected);
   assert(write_arg==(hc ? 7:7*512) && !memcmp(written,bytes,512));
   assert(commands[13]==1);
-  assert(!cp32_sd_sync(&card) && commands[13]==2 && !selected);
-  status_error=1;assert(cp32_sd_sync(&card)==CP32_SD_IO && !selected);status_error=0;
-  ready_busy=1;assert(cp32_sd_sync(&card)==CP32_SD_TIMEOUT && !selected);ready_busy=0;
-  fault=1;assert(cp32_sd_sync(&card)==CP32_SD_IO && !selected);fault=0;
-  card.ready=0;assert(cp32_sd_sync(&card)==CP32_SD_IO);card.ready=1;
+  assert(!sd_sync(&card) && commands[13]==2 && !selected);
+  status_error=1;assert(sd_sync(&card)==SD_IO && !selected);status_error=0;
+  ready_busy=1;assert(sd_sync(&card)==SD_TIMEOUT && !selected);ready_busy=0;
+  fault=1;assert(sd_sync(&card)==SD_IO && !selected);fault=0;
+  card.ready=0;assert(sd_sync(&card)==SD_IO);card.ready=1;
   unsigned before=commands[24];
-  assert(cp32_sd_write(&card,(uint32_t)card.sectors,bytes)==CP32_SD_IO && commands[24]==before);
-  write_reject=11;assert(cp32_sd_write(&card,7,bytes)==CP32_SD_CRC && !selected);
-  write_reject=13;assert(cp32_sd_write(&card,7,bytes)==CP32_SD_IO && !selected);write_reject=0;
+  assert(sd_write(&card,(uint32_t)card.sectors,bytes)==SD_IO && commands[24]==before);
+  write_reject=11;assert(sd_write(&card,7,bytes)==SD_CRC && !selected);
+  write_reject=13;assert(sd_write(&card,7,bytes)==SD_IO && !selected);write_reject=0;
   write_busy=1;delayed=0;
-  assert(cp32_sd_write(&card,7,bytes)==CP32_SD_TIMEOUT && !selected && delayed>=1000);write_busy=0;
-  status_error=0x20;assert(cp32_sd_write(&card,7,bytes)==CP32_SD_IO && !selected);status_error=0;
+  assert(sd_write(&card,7,bytes)==SD_TIMEOUT && !selected && delayed>=1000);write_busy=0;
+  status_error=0x20;assert(sd_write(&card,7,bytes)==SD_IO && !selected);status_error=0;
   command_error=1;write_n=0;
-  assert(cp32_sd_write(&card,7,bytes)==CP32_SD_IO && !selected && !write_n);command_error=0;
-  if(bulk) {bulk_failure=1;assert(cp32_sd_write(&card,7,bytes)==CP32_SD_TIMEOUT && !selected);bulk_failure=0;}
+  assert(sd_write(&card,7,bytes)==SD_IO && !selected && !write_n);command_error=0;
+  if(bulk) {bulk_failure=1;assert(sd_write(&card,7,bytes)==SD_TIMEOUT && !selected);bulk_failure=0;}
  }
  for(unsigned failure=0;failure<6;failure++) {
   reset();
   if(failure==0)absent=1;if(failure==1)stuck=1;if(failure==2)bad_echo=1;
   if(failure==3)bad_ocr=1;if(failure==4)bad_csd=1;if(failure==5)bad_crc=1;
-  assert(cp32_sd_init(&card,&bus)<0 && !selected && !card.ready && !card.sectors);
-  assert(cp32_sd_read(&card,0,bytes)==CP32_SD_IO);
+  assert(sd_init(&card,&bus)<0 && !selected && !card.ready && !card.sectors);
+  assert(sd_read(&card,0,bytes)==SD_IO);
  }
- reset();assert(!cp32_sd_init(&card,&bus));
- fault=1;assert(cp32_sd_read(&card,7,bytes)==CP32_SD_IO && !selected);fault=0;
+ reset();assert(!sd_init(&card,&bus));
+ fault=1;assert(sd_read(&card,7,bytes)==SD_IO && !selected);fault=0;
  if(bulk) {
-  bulk_failure=1;assert(cp32_sd_read(&card,7,bytes)==CP32_SD_TIMEOUT && !selected);
+  bulk_failure=1;assert(sd_read(&card,7,bytes)==SD_TIMEOUT && !selected);
   reset();bulk_failure=1;
-  assert(cp32_sd_init(&card,&bus)==CP32_SD_TIMEOUT && !card.ready && !selected);
+  assert(sd_init(&card,&bus)==SD_TIMEOUT && !card.ready && !selected);
  }
  }
  puts("SD SPI: SDSC v1/v2, SDHC, CMD24/CRC16/status/busy and read/addressing/error paths pass");

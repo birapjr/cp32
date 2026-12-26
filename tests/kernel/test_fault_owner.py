@@ -14,7 +14,7 @@ app=r'''
 #include <string.h>
 #include <setjmp.h>
 #include "io.h"
-int app_main(unsigned,char **,char **,const struct cp32_app_services *);
+int app_main(unsigned,char **,char **,const struct app_services *);
 static unsigned char heap[128];static unsigned used;static int mode,forks,waits,writes;static jmp_buf done;
 static void quit(int n){longjmp(done,n+1);}
 void simulated_fault(int kind){assert((mode==1 && kind==0) || (mode==6 && kind==1));longjmp(done,100+kind);}
@@ -23,13 +23,13 @@ static int input(char *p,unsigned n){(void)p;(void)n;return 0;}
 static int output(const char *p,unsigned n){assert(n==19 && !memcmp(p,"Fault ownership OK\n",19));writes++;return n;}
 static int file(unsigned op,int fd,void *p,unsigned n){
  (void)n;
- if(op==CP32_APP_FORK){forks++;return (mode==1 && forks==1) || (mode==2 && forks==2) || (mode==6 && forks==3) ? 0:100+forks;}
- assert(op==CP32_APP_WAITPID);waits++;
+ if(op==APP_FORK){forks++;return (mode==1 && forks==1) || (mode==2 && forks==2) || (mode==6 && forks==3) ? 0:100+forks;}
+ assert(op==APP_WAITPID);waits++;
  *(int *)p=mode==4 ? 0:forks%2 ? (forks==1 ? 4:11):(7<<8);return fd;
 }
 int main(int argc,char **argv){
  mode=argc>1 ? argv[1][0]-'0':0;
- struct cp32_app_services s={.version=mode==3 ? 35:36,.read=input,.write=output,.exit=quit,.file=file,.sbrk=grow};
+ struct app_services s={.version=mode==3 ? 35:36,.read=input,.write=output,.exit=quit,.file=file,.sbrk=grow};
  char *args[]={"hello","--fault-owner",0};int exited=setjmp(done);
  if(!exited){int r=app_main(2,args,0,&s);
   if(mode==3)assert(r==90 && !forks);

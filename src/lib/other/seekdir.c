@@ -3,9 +3,9 @@
 #include "../posix/dirent.h"
 #include "../../fs/fs.h"
 
-CP32_IRAM_EXT int cp32_seekdir(struct cp32_dir *dir,long position)
+IRAM_EXT int seekdir(struct dir *dir,long position)
 {
-  if(!dir || dir->fd<0) return -CP32_FILE_BAD_FD;
-  if(position<0 || position%16) return -CP32_SUPER_INVALID;
-  return cp32_fd_seek(dir->fd,position,0,0);
+  if(!dir || dir->fd<0) return -FILE_BAD_FD;
+  if(position<0 || position%16) return -SUPER_INVALID;
+  return fd_seek(dir->fd,position,0,0);
 }

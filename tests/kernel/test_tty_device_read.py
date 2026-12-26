@@ -7,7 +7,7 @@ import tempfile
 ROOT=Path(__file__).resolve().parents[2]
 source=(ROOT/'src/kernel/tty.c').read_text()
 def extract(name):
-    m=re.search(r'^CP32_IRAM_EXT (?:PUBLIC|PRIVATE|static) [^\n]*\b'+name+r'\(',source,re.M)
+    m=re.search(r'^IRAM_EXT (?:PUBLIC|PRIVATE|static) [^\n]*\b'+name+r'\(',source,re.M)
     assert m, name
     opening=source.index('{',m.start())
     depth=0
@@ -17,8 +17,8 @@ def extract(name):
             depth-=1
             if depth==0:return source[m.start():opening+t.end()]
 names=['in_transfer','do_read','handle_events','in_process','echo','rawecho',
-       'back_over','reprint','out_process','cp32_console_echo','cp32_console_read',
-       'cp32_tty_poll_tick','tty_init','scr_init','cp32_cardputer_key']
+       'back_over','reprint','out_process','console_echo','console_read',
+       'tty_poll_tick','tty_init','scr_init','cardputer_key']
 bodies=[extract(n) for n in names]
 # Preserve actual defaults and actual header indexes/layout in the harness.
 defaults=re.search(r'PRIVATE struct termios termios_defaults = \{.*?\n\};',source,re.S).group()
@@ -28,7 +28,7 @@ prelude=r'''
 #include <string.h>
 #include <assert.h>
 #include <limits.h>
-#define CP32_IRAM_EXT
+#define IRAM_EXT
 #define PRIVATE static
 #define PUBLIC
 #define EXTERN
@@ -52,9 +52,9 @@ struct winsize {unsigned short ws_row,ws_col,ws_xpixel,ws_ypixel;};
 #define tty_addr(n) (tty_table+(n))
 enum {OK=0,EFAULT=-14,EINVAL=-22,EIO=-5,EAGAIN=-11,SUSPEND=-998,TASK_REPLY=100,REVIVE=101,TTY=-9};
 typedef struct {int m_source,PROC_NR,COUNT,TTY_FLAGS; char *ADDRESS;} message;
-static volatile int cp32_console_ready;
+static volatile int console_ready;
 static int cursor_calls,cursor_enabled,runtime_read_pending;
-static int cp32_runtime_read_pending(void){return runtime_read_pending;}
+static int runtime_read_pending(void){return runtime_read_pending;}
 static unsigned get_uptime(void) {return 123;}
 static void cardputer_display_cursor(int active,unsigned ticks) {assert(ticks==123);cursor_calls++;cursor_enabled=!!active;}
 static int notifications,depth,used,replies,types[8],statuses[8],mask;
@@ -75,7 +75,7 @@ static void lock(void) {mask++;}
 static void unlock(void) {assert(mask);mask--;}
 static void interrupt(int task) {assert(task==TTY);notifications++;}
 static int cardputer_keyboard_interrupt_asserted(void) {return event_pos<event_count;}
-static int cp32_read_keyboard_event(unsigned char *e) {*e=events[event_pos++]; return 1;}
+static int read_keyboard_event(unsigned char *e) {*e=events[event_pos++]; return 1;}
 static void cardputer_display_begin_batch(void) {depth++;}
 static void cardputer_display_end_batch(void) {assert(depth);depth--;}
 static void cardputer_display_putc(char c) {assert(depth);output[used++]=c;}
@@ -85,14 +85,14 @@ static void cardputer_display_defer_newline(void) {
 static void settimer(tty_t *tp,int on) {(void)tp;(void)on;}
 static void sigchar(tty_t *tp,int sig) {(void)tp;(void)sig;assert(!"unexpected signal");}
 static void dev_ioctl(tty_t *tp) {(void)tp;assert(!"unexpected ioctl");}
-static void cp32_trace_tty_read(unsigned count) {(void)count;}
+static void trace_tty_read(unsigned count) {(void)count;}
 static void tty_devnop(tty_t *tp) {(void)tp;}
-static void cp32_console_write(tty_t *tp) {(void)tp;}
+static void console_write(tty_t *tp) {(void)tp;}
 static void rs_init(tty_t *tp) {(void)tp;}
 #define pty_init(tp) ((void)(tp))
 '''
-prototypes='\n'.join(' '.join(re.match(r'(?:CP32_IRAM_EXT )?(PUBLIC|PRIVATE|static) (\w+) (\w+)\(',b).groups())+'();' for b in bodies)
-prototypes=prototypes.replace('static int cp32_cardputer_key();', 'static int cp32_cardputer_key(unsigned char, char *);')
+prototypes='\n'.join(' '.join(re.match(r'(?:IRAM_EXT )?(PUBLIC|PRIVATE|static) (\w+) (\w+)\(',b).groups())+'();' for b in bodies)
+prototypes=prototypes.replace('static int cardputer_key();', 'static int cardputer_key(unsigned char, char *);')
 tests=r'''
 static tty_t *reset(int count) {
  tty_t *t=tty_table; memset(t,0,sizeof(*t)); tty_init(t);
@@ -119,14 +119,14 @@ int main(void) {
  assert(t->tty_termios.c_cc[VEOF]==4 && t->tty_termios.c_cc[VMIN]==1);
  assert(t->tty_termios.c_cc[VTIME]==0 && t->tty_termios.c_cc[VKILL]==21);
  assert(t->tty_termios.c_cc[VINTR]==3 && t->tty_termios.c_cc[VERASE]==127);
- cp32_console_ready=0; cp32_tty_poll_tick(); assert(!notifications);
- cp32_console_ready=1; cp32_tty_poll_tick();assert(notifications==1 && t->tty_events);
+ console_ready=0; tty_poll_tick(); assert(!notifications);
+ console_ready=1; tty_poll_tick();assert(notifications==1 && t->tty_events);
  assert(!cursor_calls); /* clock notification alone never performs display I/O */
  read_request(t,64,0); assert(replies==1 && statuses[0]==SUSPEND);
  assert(cursor_calls && cursor_enabled);
  key('l');key('x');key('\b');key('s');handle_events(t);
  assert(replies==1 && t->tty_incount==2 && !t->tty_eotct);
- key('\n');cp32_tty_poll_tick();handle_events(t);
+ key('\n');tty_poll_tick();handle_events(t);
  assert(!cursor_enabled);
  assert(replies==2 && types[1]==REVIVE && statuses[1]==3);
  assert(!memcmp(destination+1,"ls\n",3) && destination[4]==0x55);
@@ -145,8 +145,8 @@ int main(void) {
  assert(replies==2 && types[1]==REVIVE && statuses[1]==0);
  t=reset(1);t->tty_termios.c_lflag=0;read_request(t,1,0);assert(!cursor_enabled);key('\b');handle_events(t);
  assert(replies==2 && statuses[1]==1 && destination[1]=='\b');
- t=reset(64);for(int i=0;i<10;i++)key('a');cp32_console_read(t);
- assert(event_pos==8 && t->tty_incount==8);cp32_console_read(t);assert(event_pos==10);
+ t=reset(64);for(int i=0;i<10;i++)key('a');console_read(t);
+ assert(event_pos==8 && t->tty_incount==8);console_read(t);assert(event_pos==10);
  t=reset(64);read_request(t,0,0);assert(statuses[0]==EINVAL);
  t=reset(3);read_request(t,4,0);assert(statuses[0]==EFAULT);
  t=reset(64);read_request(t,64,0);read_request(t,64,0);assert(statuses[1]==EIO);

@@ -25,7 +25,7 @@ static struct proc table[NR_PROCS]={
     [4]={.p_nr=4,.p_reg={.pc=0x4037447f,.a={[0]=0x403726a1}},.p_pid=102,.p_app_pending=0x800},
 };
 #define proc_addr(n) (&table[n])
-volatile struct proc *cp32_irq_saved_owner=&table[2];
+volatile struct proc *irq_saved_owner=&table[2];
 static int lock_depth,in_irq;
 static unsigned counter,reads;
 static uint64_t systimer_unit0_read(void){assert(lock_depth);reads++;return counter;}
@@ -46,14 +46,14 @@ static void usbj_print_u32(unsigned v){
 }
 '''
 checks = r'''
-static void event(enum cp32_launch_step step,unsigned value){
+static void event(enum launch_step step,unsigned value){
     int saved=lock_depth;
-    cp32_trace_launch(step,value);
+    trace_launch(step,value);
     assert(lock_depth==saved);
 }
 static void tick(unsigned count){
     in_irq=1;
-    while(count--)cp32_trace_launch_tick();
+    while(count--)trace_launch_tick();
     in_irq=0;
 }
 static void quiet_ticks(unsigned count){
@@ -78,14 +78,14 @@ int main(int argc,char **argv){
         event(LAUNCH_ACCEPT,0);tick(1);quiet_ticks(1200);
         event(LAUNCH_SLOT,3);quiet_ticks(1200);
         event(LAUNCH_DONE,0);
-        cp32_irq_saved_owner=NULL;
+        irq_saved_owner=NULL;
         event(LAUNCH_LOAD,0x403d8000);quiet_ticks(599);tick(1);quiet_ticks(1200);
     }else if(!strcmp(argv[1],"fork")){
         event(LAUNCH_LOAD,0x403d8000);event(LAUNCH_SLOT,3);event(LAUNCH_FORK,4);
         int saved=lock_save();
-        cp32_trace_swap_end();assert(!reads);
-        counter=0xfffffff0U;cp32_trace_swap_begin();counter+=0x30;
-        cp32_trace_swap_end();cp32_trace_swap_begin();cp32_trace_swap_end();
+        trace_swap_end();assert(!reads);
+        counter=0xfffffff0U;trace_swap_begin();counter+=0x30;
+        trace_swap_end();trace_swap_begin();trace_swap_end();
         assert(reads==2);restore_lock(saved);
         event(LAUNCH_SIGNAL,12);event(LAUNCH_SIGRETURN,0x4037447f);
         quiet_ticks(599);tick(1);quiet_ticks(600);event(LAUNCH_DONE,0);

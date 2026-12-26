@@ -1,5 +1,5 @@
-#ifndef CP32_FS_H
-#define CP32_FS_H
+#ifndef FS_H
+#define FS_H
 /* Master filesystem header, corresponding to MINIX src/fs/fs.h. */
 #include "const.h"
 #include "type.h"

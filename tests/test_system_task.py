@@ -10,7 +10,7 @@ from test_idle_handoff import extract_function
 ROOT=Path(__file__).resolve().parents[1]
 loop=extract_function(ROOT/'src/kernel/system.c','sys_task')
 handlers=[extract_function(ROOT/'src/kernel/system.c',n) for n in ('do_getsp','do_times')]
-client=extract_function(ROOT/'src/kernel/cp32-shell.c','cp32_shell_sys_query')
+client=extract_function(ROOT/'src/kernel/cp32-shell.c','shell_sys_query')
 opcodes=sorted(set(re.findall(r'case (SYS_\w+)',loop)))
 stubs=sorted(set(re.findall(r'r = (do_\w+)\(&m\)',loop))-{'do_getsp','do_times'})
 PRELUDE=r'''
@@ -19,7 +19,7 @@ PRELUDE=r'''
 #include <string.h>
 #include <assert.h>
 #include <setjmp.h>
-#define CP32_IRAM_EXT
+#define IRAM_EXT
 #define PRIVATE static
 #define PUBLIC
 #define TRUE 1
@@ -47,7 +47,7 @@ static jmp_buf stopped;
 static int lock_save(void) { int old=mask; mask=15; return old; }
 static void restore_lock(int old) { mask=old; }
 static long get_uptime(void) { return 1234; }
-static void cp32_trace_sys_receive(void) { traces++; }
+static void trace_sys_receive(void) { traces++; }
 static void panic(const char *s,int n) { (void)s; (void)n; assert(!"unexpected panic"); }
 '''
 IO=r'''
@@ -94,7 +94,7 @@ int main(void) {
   request.PROC1=2; assert(do_times(&request)==E_BAD_PROC);
   request.PROC1=-1; assert(do_getsp(&request)==E_BAD_PROC);
   request.PROC1=FS_PROC_NR; mask=7; assert(do_times(&request)==OK && mask==7);
-  uint32_t ticks=0; assert(cp32_shell_sys_query(&ticks)==OK && ticks==1234);
+  uint32_t ticks=0; assert(shell_sys_query(&ticks)==OK && ticks==1234);
   puts("SYS: receive/dispatch/reply, saved SP, uptime/accounting, invalid targets and client queries passed");
   return 0;
 }

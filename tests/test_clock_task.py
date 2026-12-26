@@ -8,7 +8,7 @@ sys.dont_write_bytecode = True
 from test_idle_handoff import extract_function
 
 ROOT = Path(__file__).resolve().parents[1]
-NAMES = ['clock_task', 'cp32_clock_task_dispatch', 'do_clocktick',
+NAMES = ['clock_task', 'clock_task_dispatch', 'do_clocktick',
          'do_getuptime', 'get_uptime', 'do_get_time', 'do_set_time']
 with tempfile.TemporaryDirectory() as source_dir:
     source=Path(source_dir)/'clock.c'
@@ -23,8 +23,8 @@ PRELUDE = r'''
 #include <assert.h>
 #define PUBLIC
 #define PRIVATE static
-#define CP32_IRAM_EXT
-#define CP32_VERBOSE_DIAGNOSTICS 1
+#define IRAM_EXT
+#define VERBOSE_DIAGNOSTICS 1
 #define TRUE 1
 #define NIL_PROC ((struct proc*)0)
 #define SHADOWING 0
@@ -46,7 +46,7 @@ static long boot_time;
 static clock_t realtime, pending_ticks, next_alarm;
 static int sched_ticks, watchdog_proc;
 static void (*watch_dog[NR_TASKS+NR_PROCS])(void);
-static unsigned cp32_clock_alarm_expiries, cp32_clock_dispatch_count;
+static unsigned clock_alarm_expiries, clock_dispatch_count;
 static message mc;
 static int mask=3, receives, sends, traces, schedules, signals, watchdogs;
 static jmp_buf stop;
@@ -54,7 +54,7 @@ static int lock_save(void) { int old=mask; mask=15; return old; }
 static void restore_lock(int value) { mask=value; }
 static void usbj_print(const char *s) { (void)s; }
 static void panic(const char *s,int n) { (void)s; (void)n; assert(!"unexpected panic"); }
-static void cp32_trace_clock_receive(void) { traces++; }
+static void trace_clock_receive(void) { traces++; }
 static void cause_sig(int n,int sig) { assert(n==0 && sig==SIGALRM); signals++; }
 static void watchdog(void) { assert(watchdog_proc==-3); watchdogs++; }
 void lock_sched(void) { schedules++; current_proc=&proc[0]; }
@@ -79,7 +79,7 @@ int main(void) {
   bill_ptr=prev_ptr=current_proc=&proc[NR_TASKS+1];
   realtime=100; pending_ticks=7; next_alarm=LONG_MAX; sched_ticks=1;
   if (!setjmp(stop)) clock_task();
-  assert(receives==3 && traces==2 && sends==1 && cp32_clock_dispatch_count==2);
+  assert(receives==3 && traces==2 && sends==1 && clock_dispatch_count==2);
   assert(realtime==114 && pending_ticks==0 && sched_ticks==SCHED_RATE);
   assert(current_proc==bill_ptr && schedules==0 && mask==3);
   /* Uptime includes undrained ticks without consuming them or changing PS. */
@@ -88,17 +88,17 @@ int main(void) {
   proc[NR_TASKS].p_alarm=120; proc[NR_TASKS-3].p_alarm=119;
   proc[NR_TASKS+2].p_alarm=200; watch_dog[NR_TASKS-3]=watchdog;
   next_alarm=119;
-  assert(cp32_clock_task_dispatch(HARD_INT)==0);
+  assert(clock_task_dispatch(HARD_INT)==0);
   assert(realtime==122 && pending_ticks==0 && next_alarm==200);
-  assert(signals==1 && watchdogs==1 && cp32_clock_alarm_expiries==2);
+  assert(signals==1 && watchdogs==1 && clock_alarm_expiries==2);
   assert(current_proc==bill_ptr && mask==3);
-  assert(cp32_clock_task_dispatch(HARD_INT)==0);
+  assert(clock_task_dispatch(HARD_INT)==0);
   assert(signals==1 && watchdogs==1);
-  mc.NEW_TIME=1000;assert(cp32_clock_task_dispatch(SET_TIME)==1);
-  assert(cp32_clock_task_dispatch(GET_TIME)==1 && mc.NEW_TIME==1000);
-  realtime+=120;assert(cp32_clock_task_dispatch(GET_TIME)==1 && mc.NEW_TIME==1002);
-  mc.NEW_TIME=0;assert(cp32_clock_task_dispatch(SET_TIME)==1);
-  assert(cp32_clock_task_dispatch(GET_TIME)==1 && mc.NEW_TIME==0);
+  mc.NEW_TIME=1000;assert(clock_task_dispatch(SET_TIME)==1);
+  assert(clock_task_dispatch(GET_TIME)==1 && mc.NEW_TIME==1000);
+  realtime+=120;assert(clock_task_dispatch(GET_TIME)==1 && mc.NEW_TIME==1002);
+  mc.NEW_TIME=0;assert(clock_task_dispatch(SET_TIME)==1);
+  assert(clock_task_dispatch(GET_TIME)==1 && mc.NEW_TIME==0);
   puts("CLOCK task: live receive/dispatch/reply, retained uptime, quantum owner and alarms passed");
   return 0;
 }
@@ -111,4 +111,4 @@ with tempfile.TemporaryDirectory(prefix='cp32-clock-task-') as folder:
 
 # A pending scheduling quantum cannot authorize an unsafe context handoff.
 clock_source=(Path(__file__).resolve().parents[1]/"src/kernel/clock.c").read_text()
-assert "cp32_quantum_expired || cp32_context_handoff_gate" not in clock_source
+assert "quantum_expired || context_handoff_gate" not in clock_source

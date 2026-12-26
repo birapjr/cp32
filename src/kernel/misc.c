@@ -20,7 +20,7 @@ phys_clicks tot_mem_size;
 /*=========================================================================*
  *				mem_init				   *
  *=========================================================================*/
-CP32_IRAM_EXT PUBLIC void mem_init()
+IRAM_EXT PUBLIC void mem_init()
 {
 	phys_bytes start = (phys_bytes)_heap_start;
 	phys_bytes end = (phys_bytes)_heap_end;
@@ -46,7 +46,7 @@ CP32_IRAM_EXT PUBLIC void mem_init()
 /*=========================================================================*
  *				env_parse				   *
  *=========================================================================*/
-CP32_IRAM_EXT PUBLIC int env_parse(env, fmt, field, param, min, max)
+IRAM_EXT PUBLIC int env_parse(env, fmt, field, param, min, max)
 char *env;		/* environment variable to inspect */
 char *fmt;		/* template to parse it with */
 int field;		/* field number of value to return */
@@ -121,7 +121,7 @@ badenv:
 /*=========================================================================*
  *				bad_assertion				   *
  *=========================================================================*/
-CP32_IRAM_EXT PUBLIC void bad_assertion(file, line, what)
+IRAM_EXT PUBLIC void bad_assertion(file, line, what)
 char *file;
 int line;
 char *what;
@@ -133,7 +133,7 @@ char *what;
 /*=========================================================================*
  *				bad_compare				   *
  *=========================================================================*/
-CP32_IRAM_EXT PUBLIC void bad_compare(file, line, lhs, what, rhs)
+IRAM_EXT PUBLIC void bad_compare(file, line, lhs, what, rhs)
 char *file;
 int line;
 int lhs;

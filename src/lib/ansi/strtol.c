@@ -4,17 +4,17 @@
 #include <errno.h>
 #include <limits.h>
 #if defined(__XTENSA__)
-#define CP32_IRAM_EXT __attribute__((section(".iram_ext.text")))
+#define IRAM_EXT __attribute__((section(".iram_ext.text")))
 #else
-#define CP32_IRAM_EXT
+#define IRAM_EXT
 #endif
 
-CP32_IRAM_EXT static int isspace_local(int c)
+IRAM_EXT static int isspace_local(int c)
 {
 	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v';
 }
 
-CP32_IRAM_EXT static int digit_value(int c)
+IRAM_EXT static int digit_value(int c)
 {
 	if (c >= '0' && c <= '9') return c - '0';
 	if (c >= 'a' && c <= 'z') return c - 'a' + 10;
@@ -22,7 +22,7 @@ CP32_IRAM_EXT static int digit_value(int c)
 	return -1;
 }
 
-CP32_IRAM_EXT static unsigned long string2long(const char *nptr,
+IRAM_EXT static unsigned long string2long(const char *nptr,
     char **endptr, int base, int is_signed, int *negative, int *error)
 {
     const char *s = nptr;
@@ -66,7 +66,7 @@ CP32_IRAM_EXT static unsigned long string2long(const char *nptr,
     return value;
 }
 
-CP32_IRAM_EXT long strtol(const char *nptr, char **endptr, int base)
+IRAM_EXT long strtol(const char *nptr, char **endptr, int base)
 {
     int negative, error;
     unsigned long value = string2long(nptr, endptr, base, 1, &negative, &error);
@@ -76,7 +76,7 @@ CP32_IRAM_EXT long strtol(const char *nptr, char **endptr, int base)
     return -(long)value;
 }
 
-CP32_IRAM_EXT unsigned long strtoul(const char *nptr, char **endptr, int base)
+IRAM_EXT unsigned long strtoul(const char *nptr, char **endptr, int base)
 {
     int negative, error;
     unsigned long value = string2long(nptr, endptr, base, 0, &negative, &error);

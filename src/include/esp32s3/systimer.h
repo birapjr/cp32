@@ -12,7 +12,7 @@
 /* CORE0 interrupt-matrix register for SYSTIMER TARGET0. */
 #define INTERRUPT_CORE0_BASE                         0x600C2000UL
 #define INTERRUPT_CORE0_SYSTIMER_TARGET0_INT_MAP_REG (INTERRUPT_CORE0_BASE + 0x0E4)
-#define CP32_SYSTIMER_CPU_INT                        2u
+#define SYSTIMER_CPU_INT                        2u
 
 /*===========================================================================*
  * Raw register offsets (ESP32-S3 TRM v1.8, section 11.6)

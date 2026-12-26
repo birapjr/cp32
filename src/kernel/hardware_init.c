@@ -8,7 +8,7 @@
  */
 #include "kernel.h"
 
-void cp32_hardware_reset(void)
+void hardware_reset(void)
 {
     /* ESP32-S3 rtc_cntl_ll_reset_system() uses this write. The ROM reloads
      * the image, then CP32 rebuilds .bss, stacks and process state. Leave
@@ -18,7 +18,7 @@ void cp32_hardware_reset(void)
     for (;;) { }
 }
 
-void cp32_hardware_init(void)
+void hardware_init(void)
 {
     /* Match the first part of the ESP-IDF reset path: leave the CPU with no
      * pending or enabled interrupts while peripheral/cache state is staged. */

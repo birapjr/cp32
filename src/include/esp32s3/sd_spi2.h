@@ -1,5 +1,5 @@
-#ifndef CP32_SD_SPI2_REGS_H
-#define CP32_SD_SPI2_REGS_H
+#ifndef SD_SPI2_REGS_H
+#define SD_SPI2_REGS_H
 /* ESP32-S3 TRM GPSPI and Espressif v5.4.2 spi_reg.h, system_reg.h,
  * gpio_sig_map.h. SPI2 only; SPI0/1 flash and SPI3 are untouched. */
 #define SD_SPI2_BASE 0x60024000UL

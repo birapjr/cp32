@@ -11,13 +11,13 @@ names=['display_cursor_hide','cardputer_display_cursor','cardputer_display_clear
        'glyph_scaled','cardputer_display_layout_char','cardputer_display_putc',
        'cardputer_display_defer_newline','cardputer_display_write']
 bodies=[extract_function(ROOT/'src/kernel/display.c',n) for n in names]
-bodies.append(extract_function(ROOT/'src/kernel/tty.c','cp32_cardputer_key'))
+bodies.append(extract_function(ROOT/'src/kernel/tty.c','cardputer_key'))
 PRELUDE=r'''
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <assert.h>
-#define CP32_IRAM_EXT
+#define IRAM_EXT
 #define DC 1
 #define CS 2
 static unsigned x,y,ready,spi_fault,display_batch,display_redraw_pending;
@@ -180,35 +180,35 @@ int main(void) {
     assert(pixels[py*240+px]==((px>=start && px<start+2) ? 0xFFFF : 0));
   }
   char key=0;
-  assert(cp32_cardputer_key(55|0x80,&key)==1 && key=='-');
-  assert(cp32_cardputer_key(0x87,&key)==0); /* Aa/Shift pressed. */
-  assert(cp32_cardputer_key(55|0x80,&key)==1 && key=='_');
-  assert(cp32_cardputer_key(7,&key)==0); /* Shift released. */
-  assert(cp32_cardputer_key(55|0x80,&key)==1 && key=='-');
-  assert(cp32_cardputer_key(55,&key)==0);
+  assert(cardputer_key(55|0x80,&key)==1 && key=='-');
+  assert(cardputer_key(0x87,&key)==0); /* Aa/Shift pressed. */
+  assert(cardputer_key(55|0x80,&key)==1 && key=='_');
+  assert(cardputer_key(7,&key)==0); /* Shift released. */
+  assert(cardputer_key(55|0x80,&key)==1 && key=='-');
+  assert(cardputer_key(55,&key)==0);
   /* Official matrix: Fn=3, Aa=7, Ctrl=4, a=13. Releasing Aa while
    * a remains held must not emit a second character or latch uppercase. */
   for(unsigned cycle=0;cycle<20;cycle++) {
-    assert(cp32_cardputer_key(0x8d,&key)==1 && key=='a');
-    assert(cp32_cardputer_key(13,&key)==0);
-    assert(cp32_cardputer_key(0x87,&key)==0);
-    assert(cp32_cardputer_key(0x8d,&key)==1 && key=='A');
-    assert(cp32_cardputer_key(7,&key)==0);
-    assert(cp32_cardputer_key(13,&key)==0);
-    assert(cp32_cardputer_key(0x8d,&key)==1 && key=='a');
-    assert(cp32_cardputer_key(0x83,&key)==0); /* Fn is not Shift. */
-    assert(cp32_cardputer_key(0x8d,&key)==1 && key=='a');
-    assert(cp32_cardputer_key(3,&key)==0);
+    assert(cardputer_key(0x8d,&key)==1 && key=='a');
+    assert(cardputer_key(13,&key)==0);
+    assert(cardputer_key(0x87,&key)==0);
+    assert(cardputer_key(0x8d,&key)==1 && key=='A');
+    assert(cardputer_key(7,&key)==0);
+    assert(cardputer_key(13,&key)==0);
+    assert(cardputer_key(0x8d,&key)==1 && key=='a');
+    assert(cardputer_key(0x83,&key)==0); /* Fn is not Shift. */
+    assert(cardputer_key(0x8d,&key)==1 && key=='a');
+    assert(cardputer_key(3,&key)==0);
   }
-  assert(cp32_cardputer_key(0x84,&key)==0);
-  assert(cp32_cardputer_key(0x87,&key)==0);
-  assert(cp32_cardputer_key(0x8d,&key)==1 && key==1); /* Ctrl-Shift-A */
-  assert(cp32_cardputer_key(4,&key)==0);
-  assert(cp32_cardputer_key(7,&key)==0);
-  assert(cp32_cardputer_key(0x8d,&key)==1 && key=='a');
+  assert(cardputer_key(0x84,&key)==0);
+  assert(cardputer_key(0x87,&key)==0);
+  assert(cardputer_key(0x8d,&key)==1 && key==1); /* Ctrl-Shift-A */
+  assert(cardputer_key(4,&key)==0);
+  assert(cardputer_key(7,&key)==0);
+  assert(cardputer_key(0x8d,&key)==1 && key=='a');
   for(unsigned e=0;e<256;e++) {
     unsigned code=(e&127)-1;
-    if(code/10>=7 || code%10>=8) assert(cp32_cardputer_key(e,&key)==0);
+    if(code/10>=7 || code%10>=8) assert(cardputer_key(e,&key)==0);
   }
   /* Plus is a centered cross, including black margins and the row gap. */
   reset(); cardputer_display_putc('+');

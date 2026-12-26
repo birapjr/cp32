@@ -7,7 +7,7 @@
 #include "proc.h"
 #include "launch_trace.h"
 
-extern volatile struct proc *cp32_irq_saved_owner;
+extern volatile struct proc *irq_saved_owner;
 
 static const char *const names[] = {
   "load", "accept", "alloc", "slot", "files", "publish", "reply",
@@ -16,11 +16,11 @@ static const char *const names[] = {
 };
 static unsigned runs;
 static volatile unsigned seen, ticks_left;
-static enum cp32_launch_step last_step;
+static enum launch_step last_step;
 static int sampled;
 static unsigned root_slot, child_slot;
 
-void cp32_trace_launch(enum cp32_launch_step step, unsigned value)
+void trace_launch(enum launch_step step, unsigned value)
 {
   unsigned bit = 1U << step;
   int saved;
@@ -60,7 +60,7 @@ void cp32_trace_launch(enum cp32_launch_step step, unsigned value)
 static unsigned swap_start;
 static int swap_started, swap_measured;
 
-void cp32_trace_swap_begin(void)
+void trace_swap_begin(void)
 {
   if (!swap_measured && runs > 0 && runs <= 2) {
     swap_start = (unsigned)systimer_unit0_read();
@@ -68,13 +68,13 @@ void cp32_trace_swap_begin(void)
   }
 }
 
-void cp32_trace_swap_end(void)
+void trace_swap_end(void)
 {
   if (swap_started) {
     unsigned elapsed = (unsigned)systimer_unit0_read() - swap_start;
     swap_started = 0;
     swap_measured = 1;
-    cp32_trace_launch(LAUNCH_SWAP_TICKS, elapsed);
+    trace_launch(LAUNCH_SWAP_TICKS, elapsed);
   }
 }
 
@@ -94,12 +94,12 @@ static void print_slot(unsigned nr)
 
 /* IRQ entry saved EPC1 in the interrupted owner's frame. Sample it before
  * clock_handler can select another process. No IPC or scheduler calls here. */
-void cp32_trace_launch_tick(void)
+void trace_launch_tick(void)
 {
   const volatile struct proc *owner;
   if (!ticks_left || --ticks_left) return;
   sampled = 1;
-  owner = cp32_irq_saved_owner;
+  owner = irq_saved_owner;
   usbj_print("[CTX V207 stall=");
   usbj_print(names[last_step]);
   usbj_print(" owner=");

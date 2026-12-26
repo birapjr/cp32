@@ -4,19 +4,19 @@
 /* Keep this fallback local because serial.c is also used by freestanding
  * builds that do not include kernel.h. */
 #if defined(__XTENSA__)
-#define CP32_IRAM_EXT __attribute__((section(".iram_ext.text")))
+#define IRAM_EXT __attribute__((section(".iram_ext.text")))
 #else
-#define CP32_IRAM_EXT
+#define IRAM_EXT
 #endif
 
-extern void cp32_hardware_reset(void);
+extern void hardware_reset(void);
 
 /* Cleared by CP32 on every reset. Standalone diagnostics never touch the
  * USB FIFO, so shell/TTY/IRQ work cannot wait for a disconnected reader. */
 static int console_standalone;
 static int usbj_stalled;
 
-CP32_IRAM_EXT static void usbj_putc(char c) {
+IRAM_EXT static void usbj_putc(char c) {
     volatile uint32_t t = 200000;
     if (console_standalone) return;
     while (!(USBJ_EP1_CONF & USBJ_IN_EP_DATA_FREE)) {
@@ -39,24 +39,24 @@ void usbj_print(const char *s) {
 }
 
 /* Read one byte from the host-to-device EP1 FIFO without blocking. */
-CP32_IRAM_EXT int usbj_read_byte(unsigned char *byte)
+IRAM_EXT int usbj_read_byte(unsigned char *byte)
 {
     if (!byte || !(USBJ_EP1_CONF & USBJ_OUT_EP_DATA_AVAIL)) return 0;
     *byte = (unsigned char)USBJ_EP1;
     return 1;
 }
 
-CP32_IRAM_EXT void cp32_console_poll(void)
+IRAM_EXT void console_poll(void)
 {
     /* Called from the normal idle path, never from an IRQ or a print.
      * A fresh serial IN token means development output is requested.
      * Wait for G0 release so reset cannot enter download mode. */
     if (console_standalone && (USBJ_INT_RAW & USBJ_IN_TOKEN_REC) &&
-        (CP32_GPIO_IN & CP32_GO_MASK))
-        cp32_hardware_reset();
+        (GPIO_IN & GO_MASK))
+        hardware_reset();
 }
 
-CP32_IRAM_EXT static void console_boot_marker(void)
+IRAM_EXT static void console_boot_marker(void)
 {
     usbj_print("[BOOT V74 console=usb]\r\n");
 }
@@ -134,12 +134,12 @@ void print_diagnostics(void) {
 /* MINIX cstart has a local console and no USB dependency. CP32 chooses its
  * diagnostic sink before the first print, retaining the same main()/TTY
  * startup for both choices. Keep interrupts disabled and watchdogs fed. */
-CP32_IRAM_EXT void startup_usb_conn(void) {
+IRAM_EXT void startup_usb_conn(void) {
     unsigned go_samples = 0;
-    CP32_GPIO_ENABLE_W1TC = CP32_GO_MASK;
-    CP32_GO_IO_MUX = (CP32_GO_IO_MUX &
-        ~(CP32_IO_MUX_PD | CP32_IO_MUX_FUNC_MASK)) |
-        CP32_IO_MUX_PU | CP32_IO_MUX_IE | CP32_IO_MUX_GPIO;
+    GPIO_ENABLE_W1TC = GO_MASK;
+    GO_IO_MUX = (GO_IO_MUX &
+        ~(IO_MUX_PD | IO_MUX_FUNC_MASK)) |
+        IO_MUX_PU | IO_MUX_IE | IO_MUX_GPIO;
     /* Ignore tokens left by the loader; only a live reader selects USB. */
     USBJ_INT_CLR = USBJ_IN_TOKEN_REC;
     for (;;) {
@@ -170,7 +170,7 @@ CP32_IRAM_EXT void startup_usb_conn(void) {
             console_boot_marker();
             return;
         }
-        if (CP32_GPIO_IN & CP32_GO_MASK) go_samples = 0;
+        if (GPIO_IN & GO_MASK) go_samples = 0;
         else if (++go_samples == 3) {
             console_standalone = 1;
             return;

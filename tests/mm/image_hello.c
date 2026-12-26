@@ -12,52 +12,52 @@ static __attribute__((noinline)) int option(unsigned argc,char **argv,const char
 }
 /* Exercise image ownership through nested saves, repeated exchanges, exec
  * of the deepest child, restoration and a second complete reuse cycle. */
-static int image_level(const struct cp32_app_services *s,unsigned level)
+static int image_level(const struct app_services *s,unsigned level)
 {
   volatile unsigned local=0x1234+level;
   unsigned *word=s->sbrk(16);int pid=s->getpid(),child,status,i;
   if(word==(void *)-1)return 231;
   *word=0x5678+level;started=level+1;
   if(level)for(i=0;i<3;i++) {
-    if(cp32_yield() || local!=0x1234+level || *word!=0x5678+level ||
+    if(yield() || local!=0x1234+level || *word!=0x5678+level ||
        started!=level+1 || s->getpid()!=pid)return 232;
   }
   if(level==2) {
     const char *args[]={"hello","--image-exec",0};
-    cp32_execv("/boot/hello",args);return 233;
+    execv("/boot/hello",args);return 233;
   }
-  child=cp32_fork();if(child<0)return 234;
+  child=fork();if(child<0)return 234;
   if(!child)s->exit(image_level(s,level+1));
   for(i=0;i<3;i++) {
     if(local!=0x1234+level || *word!=0x5678+level || started!=level+1 ||
-       s->getpid()!=pid || cp32_yield())return 235;
+       s->getpid()!=pid || yield())return 235;
   }
-  if(cp32_waitpid(child,&status,0)!=child || status || local!=0x1234+level ||
+  if(waitpid(child,&status,0)!=child || status || local!=0x1234+level ||
      *word!=0x5678+level || started!=level+1 || s->getpid()!=pid)return 236;
   if(s->sbrk(-16)==(void *)-1)return 237;
   return 0;
 }
-int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_services *s)
+int app_main(unsigned argc,char **argv,char **envp,const struct app_services *s)
 {
   unsigned i,n;
   if(!s || s->version<1 || s->version>36 || !s->write || !s->exit || started)return 1;
   started=1;
-  if(option(argc,argv,"--t"))return CP32_HELLO_TEST_REQUEST;
+  if(option(argc,argv,"--t"))return HELLO_TEST_REQUEST;
   if(option(argc,argv,"--image-exec"))return 0;
   if(option(argc,argv,"--image")) {
     int r;
-    if(s->version<36 || cp32_io_init(s))return 90;
+    if(s->version<36 || io_init(s))return 90;
     r=image_level(s,0);if(!r)r=image_level(s,0);
     if(r)return r;
-    return cp32_write(1,"Image ownership OK\n",19)==19 ? 0:238;
+    return write(1,"Image ownership OK\n",19)==19 ? 0:238;
   }
   if(option(argc,argv,"--line")) {
     char line[16];int count;
-    if(cp32_io_init(s) || cp32_write(1,"Line: ",6)!=6) return 1;
+    if(io_init(s) || write(1,"Line: ",6)!=6) return 1;
     do {
-      count=cp32_readline(line,sizeof(line));
+      count=readline(line,sizeof(line));
       if(count<0) return 1;
-      if(cp32_write(1,line,(unsigned)count)!=count) return 1;
+      if(write(1,line,(unsigned)count)!=count) return 1;
     } while(count && line[count-1]!='\n');
     return 0;
   }

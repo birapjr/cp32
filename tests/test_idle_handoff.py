@@ -34,7 +34,7 @@ HARNESS = r'''
 #include <setjmp.h>
 #include <stdio.h>
 #include <string.h>
-#define CP32_IRAM_EXT
+#define IRAM_EXT
 #define PRIVATE static
 #define NIL_PROC ((struct proc *)0)
 enum { IDLE = -7, FS_PROC_NR = 1, LOW_USER = 2 };
@@ -43,10 +43,10 @@ struct proc {
     struct { uintptr_t pc, sp; } p_reg;
 };
 struct proc *proc_ptr, *current_proc;
-volatile struct proc *cp32_last_selected_fs;
-volatile int cp32_context_restore_gate;
+volatile struct proc *last_selected_fs;
+volatile int context_restore_gate;
 volatile int k_reenter;
-volatile uint32_t cp32_timer_irq_ticks;
+volatile uint32_t timer_irq_ticks;
 static jmp_buf exit_idle;
 static unsigned delays, restores, console_polls;
 static uintptr_t running_stack;
@@ -55,7 +55,7 @@ static struct proc *restore_owner, *restore_frame;
 void unlock(void) {}
 void status_line(const char *s, int state) { (void)s; (void)state; }
 void wdt_feed_all(void) {}
-void cp32_console_poll(void) { ++console_polls; }
+void console_poll(void) { ++console_polls; }
 void usbj_print(const char *s) { (void)s; }
 void usbj_print_u32(uint32_t value) { (void)value; }
 void delay(unsigned count)
@@ -64,7 +64,7 @@ void delay(unsigned count)
     /* Let one complete iteration run, including the former restore bypass. */
     if (++delays == 2) longjmp(exit_idle, 1);
 }
-void cp32_enter_initial_user(struct proc *frame)
+void enter_initial_user(struct proc *frame)
 {
     ++restores;
     restore_owner = proc_ptr;
@@ -86,8 +86,8 @@ static int idle_keeps_owner(int owner_number, int paused)
         fs.p_reg.sp = 0x3FCD6D20;
     }
     proc_ptr = current_proc = &owner;
-    cp32_last_selected_fs = &fs; /* Retained from an earlier IRQ selection. */
-    cp32_context_restore_gate = 1;
+    last_selected_fs = &fs; /* Retained from an earlier IRQ selection. */
+    context_restore_gate = 1;
     k_reenter = 0;
     delays = restores = console_polls = 0;
     restore_owner = restore_frame = NIL_PROC;
@@ -111,7 +111,7 @@ static int selection_does_not_restore(void)
     struct proc fs = { FS_PROC_NR, 0, { 0x40378410, 0x3FCD6D50 } };
     proc_ptr = &fs; /* pick_proc() has published its choice. */
     current_proc = &owner;
-    cp32_context_restore_gate = 1;
+    context_restore_gate = 1;
     k_reenter = 0;
     restores = 0;
     running_stack = owner.p_reg.sp;

@@ -1,17 +1,17 @@
 /* MINIX exec.c read_header responsibility, using Xtensa ELF32 rather than
  * x86 a.out. Fixed destinations deliberately exclude kernel/stack storage. */
 #include "image.h"
-CP32_IRAM_EXT static uint32_t u32(const unsigned char *p)
+IRAM_EXT static uint32_t u32(const unsigned char *p)
 {
   return (uint32_t)p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);
 }
-CP32_IRAM_EXT static unsigned u16(const unsigned char *p)
+IRAM_EXT static unsigned u16(const unsigned char *p)
 { return p[0]|((unsigned)p[1]<<8); }
-CP32_IRAM_EXT int cp32_image_read(cp32_image_reader read,void *context,
-                                uint32_t size,struct cp32_image *out)
+IRAM_EXT int image_read(image_reader read,void *context,
+                                uint32_t size,struct image *out)
 {
   unsigned char h[52], p[32];
-  struct cp32_image next;
+  struct image next;
   uint32_t phoff, end[2];
   unsigned i;
   if(!read || !out || size<sizeof(h)) return -1;
@@ -26,13 +26,13 @@ CP32_IRAM_EXT int cp32_image_read(cp32_image_reader read,void *context,
   if(phoff<52 || phoff>size || size-phoff<64) return -1;
   next.entry=u32(h+24);
   for(i=0;i<2;i++) {
-    struct cp32_image_segment *s=i ? &next.data : &next.text;
-    uint32_t align, limit=i ? CP32_APP_STACK : CP32_APP_TEXT_END;
+    struct image_segment *s=i ? &next.data : &next.text;
+    uint32_t align, limit=i ? APP_STACK : APP_TEXT_END;
     if(read(context,phoff+i*32,p,sizeof(p))) return -2;
     s->offset=u32(p+4); s->address=u32(p+8);
     s->filesz=u32(p+16); s->memsz=u32(p+20); align=u32(p+28);
     if(u32(p)!=1 || u32(p+12)!=s->address || u32(p+24)!=(i?6U:5U) ||
-       s->address!=(i?CP32_APP_DATA:CP32_APP_TEXT) ||
+       s->address!=(i?APP_DATA:APP_TEXT) ||
        !s->memsz || (!i && !s->filesz) || s->filesz>s->memsz ||
        s->memsz>limit-s->address || s->offset<phoff+64 ||
        s->offset>size || s->filesz>size-s->offset ||
@@ -47,27 +47,27 @@ CP32_IRAM_EXT int cp32_image_read(cp32_image_reader read,void *context,
   return 0;
 }
 
-CP32_IRAM_EXT static void clear_image(unsigned char *text,unsigned char *data)
+IRAM_EXT static void clear_image(unsigned char *text,unsigned char *data)
 {
   unsigned i;
-  for(i=0;i<CP32_APP_TEXT_END-CP32_APP_TEXT;i++) text[i]=0;
-  for(i=0;i<CP32_APP_STACK-CP32_APP_DATA;i++) data[i]=0;
+  for(i=0;i<APP_TEXT_END-APP_TEXT;i++) text[i]=0;
+  for(i=0;i<APP_STACK-APP_DATA;i++) data[i]=0;
 }
 
 /* MINIX exec.c load_seg/zeroing responsibility, staging into an inactive
  * slot only. The runtime owner supplies the writable instruction alias. */
-CP32_IRAM_EXT int cp32_image_load(cp32_image_reader read,void *context,
-    uint32_t size,unsigned char *text,unsigned char *data,struct cp32_image *out)
+IRAM_EXT int image_load(image_reader read,void *context,
+    uint32_t size,unsigned char *text,unsigned char *data,struct image *out)
 {
-  struct cp32_image next;
+  struct image next;
   unsigned i;
   int result;
   if(!text || !data || !out) return -1;
-  result=cp32_image_read(read,context,size,&next);
+  result=image_read(read,context,size,&next);
   if(result) return result;
   clear_image(text,data);
   for(i=0;i<2;i++) {
-    const struct cp32_image_segment *s=i ? &next.data : &next.text;
+    const struct image_segment *s=i ? &next.data : &next.text;
     unsigned char *dest=i ? data : text;
     uint32_t offset=0;
     while(offset<s->filesz) {

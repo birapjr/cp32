@@ -7,7 +7,7 @@ source=r'''
 #include <setjmp.h>
 #include <string.h>
 #include "io.h"
-int app_main(unsigned,char **,char **,const struct cp32_app_services *);
+int app_main(unsigned,char **,char **,const struct app_services *);
 static int mode,opens,forks,waits,reads,closes,writes;static unsigned mask=0022;
 static char cwd[16]="/";static jmp_buf done;
 static void quit(int n){longjmp(done,n+1);}
@@ -15,22 +15,22 @@ static int output(const char *p,unsigned n){if(mode==2){if(!writes)assert(n==21 
 static int input(char *p,unsigned n){(void)p;(void)n;return 0;}
 static int file(unsigned op,int fd,void *p,unsigned n){
  switch(op) {
- case CP32_APP_CHDIR:strcpy(cwd,p);return 0;
- case CP32_APP_UMASK:{unsigned old=mask;mask=n;return old;}
- case CP32_APP_GETCWD:assert(n>=strlen(cwd)+1);strcpy(p,cwd);return 0;
- case CP32_APP_OPEN:assert(!strcmp(p,"/boot/hello"));opens++;return mode==2 ? -2:3;
- case CP32_APP_FORK:forks++;return mode==1 || mode==5 ? 0:100+forks;
- case CP32_APP_YIELD:return mode==5 ? -5:0;
- case CP32_APP_SEEK_CUR:assert(fd==3);return mode==3 ? 0:1;
- case CP32_APP_WAITPID:waits++;*(int *)p=mode==4 ? 7<<8:0;return fd;
- case CP32_APP_READ:assert(fd==3 && n==1);*(char *)p='a';reads++;return 1;
- case CP32_APP_CLOSE:assert(fd==3);closes++;return 0;
+ case APP_CHDIR:strcpy(cwd,p);return 0;
+ case APP_UMASK:{unsigned old=mask;mask=n;return old;}
+ case APP_GETCWD:assert(n>=strlen(cwd)+1);strcpy(p,cwd);return 0;
+ case APP_OPEN:assert(!strcmp(p,"/boot/hello"));opens++;return mode==2 ? -2:3;
+ case APP_FORK:forks++;return mode==1 || mode==5 ? 0:100+forks;
+ case APP_YIELD:return mode==5 ? -5:0;
+ case APP_SEEK_CUR:assert(fd==3);return mode==3 ? 0:1;
+ case APP_WAITPID:waits++;*(int *)p=mode==4 ? 7<<8:0;return fd;
+ case APP_READ:assert(fd==3 && n==1);*(char *)p='a';reads++;return 1;
+ case APP_CLOSE:assert(fd==3);closes++;return 0;
  default:assert(0);return -1;
  }
 }
 int main(int argc,char **argv){
  mode=argc>1 ? argv[1][0]-'0':0;
- struct cp32_app_services s={.version=mode==6 ? 35:36,.write=output,.exit=quit,.read=input,.file=file};
+ struct app_services s={.version=mode==6 ? 35:36,.write=output,.exit=quit,.read=input,.file=file};
  char *args[]={"hello","--fs-owner",0};int exited=setjmp(done);
  if(!exited){int r=app_main(2,args,0,&s);
   if(mode==2)assert(r==232 && !forks && writes==2);
