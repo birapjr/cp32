@@ -14,15 +14,8 @@
 /*===========================================================================*
  *		This section contains user-settable parameters		     *
  *===========================================================================*/
-#define MACHINE           CARDPUTER_ADV	/* Must be one of the names listed below */
+#define MACHINE           ESP32_S3	/* M5Stack Cardputer Adv (ESP32-S3) */
 
-#define IBM_PC             1	/* any  8088 or 80x86-based system */
-#define SUN_4             40	/* any Sun SPARC-based system */
-#define SUN_4_60	        40	/* Sun-4/60 (aka SparcStation 1 or Campus) */
-#define ATARI             60	/* ATARI ST/STe/TT (68000/68030) */
-#define AMIGA             61	/* Commodore Amiga (68000) */
-#define MACINTOSH         62	/* Apple Macintosh (68000) */
-#define CARDPUTER_ADV     63  /* M5Stack Cardputer Adv (ESP32-S3) */
 
 /* Word size in bytes (a constant equal to sizeof(int)). */
 #if __ACK__
@@ -41,29 +34,7 @@
 #define NR_PROCS          32
 
 /* The buffer cache should be made as large as you can afford. */
-#if (MACHINE == IBM_PC && _WORD_SIZE == 2)
-#define NR_BUFS           40	/* # blocks in the buffer cache */
-#define NR_BUF_HASH       64	/* size of buf hash table; MUST BE POWER OF 2*/
-#endif
-
-#if (MACHINE == IBM_PC && _WORD_SIZE == 4)
-#define NR_BUFS           80	/* # blocks in the buffer cache */
-#define NR_BUF_HASH      128	/* size of buf hash table; MUST BE POWER OF 2*/
-#endif
-
-#if (MACHINE == SUN_4_60)
-#define NR_BUFS		 512	/* # blocks in the buffer cache (<=1536) */
-#define NR_BUF_HASH	 512	/* size of buf hash table; MUST BE POWER OF 2*/
-#endif
-
-#if (MACHINE == ATARI)
-#define NR_BUFS		1536	/* # blocks in the buffer cache (<=1536) */
-#define NR_BUF_HASH	2048	/* size of buf hash table; MUST BE POWER OF 2*/
-#endif
-
-#if (MACHINE == CARDPUTER_ADV)
 #define DEV_WIP 1
-#endif
 
 /* Defines for kernel configuration. */
 #define AUTO_BIOS          0	/* xt_wini.c - use Western's autoconfig BIOS */
@@ -101,55 +72,6 @@
 #define	NR_RS_LINES	   2	/* # rs232 terminals (0, 1, or 2) */
 #define	NR_PTYS		   0	/* # pseudo terminals (0 to 64) */
 
-#if (MACHINE == ATARI)
-/* The next define says if you have an ATARI ST or TT */
-#define ATARI_TYPE	  TT
-#define ST		   1	/* all ST's and Mega ST's */
-#define STE		   2	/* all STe and Mega STe's */
-#define TT		   3
-
-/* if SCREEN is set to 1 graphical screen operations are possible */
-#define SCREEN             1	
-
-/* This define says whether the keyboard generates VT100 or IBM_PC escapes. */
-#define KEYBOARD       VT100	/* either VT100 or IBM_PC */
-#define VT100		 100
-
-/* The next define determines the kind of partitioning. */
-#define PARTITIONING   SUPRA	/* one of the following or ATARI */
-#define SUPRA		   1	/*ICD, SUPRA and BMS are all the same */
-#define BMS		   1
-#define ICD		   1
-#define CBHD		   2
-#define EICKMANN	   3
-
-/* Define the number of hard disk drives on your system. */
-#define NR_ACSI_DRIVES	   3	/* typically 0 or 1 */
-#define NR_SCSI_DRIVES	   1	/* typically 0 (ST, STe) or 1 (TT) */
-
-/* Some systems need to have a little delay after each winchester
- * commands. These systems need FAST_DISK set to 0. Other disks do not
- * need this delay, and thus can have FAST_DISK set to 1 to avoid this delay.
- */
-#define FAST_DISK	   1	/* 0 or 1 */
-
-/* Note: if you want to make your kernel smaller, you can set NR_FD_DRIVES
- * to 0. You will still be able to boot minix.img from floppy. However, you
- * MUST fetch both the root and usr filesystem from a hard disk
- */
-
-/* Define the number of floppy disk drives on your system. */
-#define NR_FD_DRIVES	   1	/* 0, 1, 2 */
-
-/* This configuration define controls parallel printer code. */
-#define PAR_PRINTER	   1	/* disable (0) / enable (1) parallel printer */
-
-/* This configuration define controls disk controller clock code. */
-#define HD_CLOCK	   1	/* disable (0) / enable (1) hard disk clock */
-
-#endif
-
-
 /*===========================================================================*
  *	There are no user-settable parameters after this line		     *
  *===========================================================================*/
@@ -157,37 +79,12 @@
  * indicative of more than just the CPU.  For example, machines for which
  * CHIP == INTEL are expected to have 8259A interrrupt controllers and the
  * other properties of IBM PC/XT/AT/386 types machines in general. */
-#define INTEL             1	/* CHIP type for PC, XT, AT, 386 and clones */
-#define M68000            2	/* CHIP type for Atari, Amiga, Macintosh    */
-#define SPARC             3	/* CHIP type for SUN-4 (e.g. SPARCstation)  */
 #define ESP32_S3          4 /* CHIP type for Cardputer Adv              */
 
 /* Set the FP_FORMAT type based on the machine selected, either hw or sw    */
 #define FP_NONE		  0	/* no floating point support                */
 #define FP_IEEE		  1	/* conform IEEE floating point standard     */
 
-#if (MACHINE == IBM_PC)
-#define CHIP          INTEL
-#define SHADOWING	  0
-#define ENABLE_WINI	(ENABLE_AT_WINI || ENABLE_BIOS_WINI || \
-			ENABLE_ESDI_WINI || ENABLE_XT_WINI)
-#define ENABLE_SCSI	(ENABLE_ADAPTEC_SCSI)
-#define ENABLE_CDROM	(ENABLE_MITSUMI_CDROM)
-#define ENABLE_AUDIO	(ENABLE_SB_AUDIO)
-#endif
-
-#if (MACHINE == ATARI) || (MACHINE == AMIGA) || (MACHINE == MACINTOSH)
-#define CHIP         M68000
-#define SHADOWING	  1
-#endif
-
-#if (MACHINE == SUN_4) || (MACHINE == SUN_4_60)
-#define CHIP          SPARC
-#define FP_FORMAT   FP_IEEE
-#define SHADOWING	  0
-#endif
-
-#if (MACHINE == CARDPUTER_ADV)
 #define CHIP          ESP32_S3
 #define SHADOWING	  0
 #define FP_FORMAT   FP_NONE
@@ -195,18 +92,6 @@
 #define ENABLE_SCSI  0
 #define ENABLE_CDROM 0
 #define ENABLE_AUDIO 0
-#endif
-
-#if (MACHINE == ATARI) || (MACHINE == SUN_4)
-#define ASKDEV            1	/* ask for boot device */
-#define FASTLOAD          1	/* use multiple block transfers to init ram */
-#endif
-
-#if (ATARI_TYPE == TT) /* and all other 68030's */
-#define FPP
-#undef SHADOWING
-#define SHADOWING 0
-#endif
 
 #ifndef FP_FORMAT
 #define FP_FORMAT   FP_NONE

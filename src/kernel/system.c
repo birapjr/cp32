@@ -243,11 +243,7 @@ message *m_ptr;			/* pointer to request message */
   phys_copy(src_phys, vir2phys(rp->p_map), (phys_bytes) sizeof(rp->p_map));
 
 #if (SHADOWING == 0)
-#if (CHIP != M68000)
   alloc_segments(rp);
-#else
-  pmmu_init_proc(rp);
-#endif
   old_flags = rp->p_flags;	/* save the previous value of the flags */
   rp->p_flags &= ~NO_MAP;
   if (old_flags != 0 && rp->p_flags == 0) lock_ready(rp);
@@ -320,13 +316,6 @@ register message *m_ptr;	/* pointer to request message */
   rp->p_getfrom = ANY;
   /* PROC2 indicates tracing. Retain MM's signal policy. */
   if (m_ptr->PROC2) cause_sig(m_ptr->PROC1, SIGTRAP);
-#if (CHIP == M68000)
-  rp->p_splow = sp;		/* set the stack pointer low water */
-#ifdef FPP
-  /* Initialize fpp for this process */
-  fpp_new_state(rp);
-#endif
-#endif
   rp->p_alarm = 0;		/* reset alarm timer */
 
   /* Save command name for debugging, ps(1) output, etc. */
@@ -404,10 +393,6 @@ message *m_ptr;			/* pointer to request message */
 		}
 	}
   }
-#if (CHIP == M68000) && (SHADOWING == 0)
-  pmmu_delete(rc);	/* we're done remove tables */
-#endif
-
   if (rc->p_flags & PENDING) --sig_procs;
   sigemptyset(&rc->p_pending);
   rc->p_pendcount = 0;
@@ -908,21 +893,6 @@ register message *m_ptr;
 	     TR_ADDR > sizeof(struct stackframe_s) - sizeof(reg_t))
 		return(EIO);
 	i = (int) TR_ADDR;
-#if (CHIP == INTEL)
-	/* Altering segment registers might crash the kernel when it
-	 * tries to load them prior to restarting a process, so do
-	 * not allow it.
-	 */
-	if (i == (int) &((struct proc *) 0)->p_reg.cs ||
-	    i == (int) &((struct proc *) 0)->p_reg.ds ||
-	    i == (int) &((struct proc *) 0)->p_reg.es ||
-#if _WORD_SIZE == 4
-	    i == (int) &((struct proc *) 0)->p_reg.gs ||
-	    i == (int) &((struct proc *) 0)->p_reg.fs ||
-#endif
-	    i == (int) &((struct proc *) 0)->p_reg.ss)
-		return(EIO);
-#endif
 	if (i == (int) &((struct proc *) 0)->p_reg.psw)
 		/* only selected bits are changeable */
 		SETPSW(rp, TR_DATA);
@@ -1039,9 +1009,7 @@ IRAM_EXT PUBLIC phys_bytes umap(struct proc *rp, int seg,
 #else
   vir_clicks vc;		/* the virtual address in clicks */
   phys_bytes pa;		/* intermediate variables as phys_bytes */
-#if (CHIP == INTEL) || (CHIP == ESP32_S3)
   phys_bytes seg_base;
-#endif
 
   /* If 'seg' is D it could really be S and vice versa.  T really means T.
    * If the virtual address falls in the gap,  it causes a problem. On the
@@ -1054,40 +1022,16 @@ IRAM_EXT PUBLIC phys_bytes umap(struct proc *rp, int seg,
   if (bytes <= 0) return( (phys_bytes) 0);
   vc = (vir_addr + bytes - 1) >> CLICK_SHIFT;	/* last click of data */
 
-#if (CHIP == INTEL) || (CHIP == M68000)
-  if (seg != T)
-	seg = (vc < rp->p_map[D].mem_vir + rp->p_map[D].mem_len ? D : S);
-#else
   if (seg != T)
 	seg = (vc < rp->p_map[S].mem_vir ? D : S);
-#endif
 
   if((vir_addr>>CLICK_SHIFT) >= rp->p_map[seg].mem_vir+ rp->p_map[seg].mem_len)
 	return( (phys_bytes) 0 );
-#if (CHIP == INTEL)
-  seg_base = (phys_bytes) rp->p_map[seg].mem_phys;
-  seg_base = seg_base << CLICK_SHIFT;	/* segment origin in bytes */
-#elif (CHIP == ESP32_S3)
   /* ESP32-S3 uses flat byte addressing; mem_phys is still stored in clicks. */
   seg_base = (phys_bytes) rp->p_map[seg].mem_phys << CLICK_SHIFT;
-#endif
   pa = (phys_bytes) vir_addr;
-#if (CHIP != M68000)
   pa -= rp->p_map[seg].mem_vir << CLICK_SHIFT;
   return(seg_base + pa);
-#endif
-#if (CHIP == M68000)
-#if (SHADOWING == 0)
-  pa -= (phys_bytes)rp->p_map[seg].mem_vir << CLICK_SHIFT;
-  pa += (phys_bytes)rp->p_map[seg].mem_phys << CLICK_SHIFT;
-#else
-  if (rp->p_shadow && seg != T) {
-	pa -= (phys_bytes)rp->p_map[D].mem_phys << CLICK_SHIFT;
-	pa += (phys_bytes)rp->p_shadow << CLICK_SHIFT;
-  }
-#endif
-  return(pa);
-#endif
 #endif /* ESP32_S3 flat maps */
 }
 
@@ -1180,52 +1124,6 @@ IRAM_EXT PUBLIC int mem_copy(int src_proc, vir_bytes src_vir, int dst_proc, vir_
 }
 
 
-
-#if (CHIP == INTEL)
-/*==========================================================================*
- *				alloc_segments				    *
- *==========================================================================*/
-IRAM_EXT PUBLIC void alloc_segments(rp)
-register struct proc *rp;
-{
-/* This is called only by do_newmap, but is broken out as a separate function
- * because so much is hardware-dependent.
- */
-
-  phys_bytes code_bytes;
-  phys_bytes data_bytes;
-  int privilege;
-
-  if (protected_mode) {
-	data_bytes = (phys_bytes) (rp->p_map[S].mem_vir + rp->p_map[S].mem_len)
-	             << CLICK_SHIFT;
-	if (rp->p_map[T].mem_len == 0)
-		code_bytes = data_bytes;	/* common I&D, poor protect */
-	else
-		code_bytes = (phys_bytes) rp->p_map[T].mem_len << CLICK_SHIFT;
-	privilege = istaskp(rp) ? TASK_PRIVILEGE : USER_PRIVILEGE;
-	init_codeseg(&rp->p_ldt[CS_LDT_INDEX],
-		     (phys_bytes) rp->p_map[T].mem_phys << CLICK_SHIFT,
-		     code_bytes, privilege);
-	init_dataseg(&rp->p_ldt[DS_LDT_INDEX],
-		     (phys_bytes) rp->p_map[D].mem_phys << CLICK_SHIFT,
-		     data_bytes, privilege);
-	rp->p_reg.cs = (CS_LDT_INDEX * DESC_SIZE) | TI | privilege;
-#if _WORD_SIZE == 4
-	rp->p_reg.gs =
-	rp->p_reg.fs =
-#endif
-	rp->p_reg.ss =
-	rp->p_reg.es =
-	rp->p_reg.ds = (DS_LDT_INDEX*DESC_SIZE) | TI | privilege;
-  } else {
-	rp->p_reg.cs = click_to_hclick(rp->p_map[T].mem_phys);
-	rp->p_reg.ss =
-	rp->p_reg.es =
-	rp->p_reg.ds = click_to_hclick(rp->p_map[D].mem_phys);
-  }
-}
-#endif /* (CHIP == INTEL) */
 
 #if (CHIP == ESP32_S3)
 /*==========================================================================*

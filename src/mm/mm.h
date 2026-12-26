@@ -1,5 +1,5 @@
-#ifndef MM_H
-#define MM_H
+#ifndef MM_KERNEL_H
+#define MM_KERNEL_H
 /* MINIX-style master MM header. The current service remains kernel-linked
  * and uses the existing process table; no separate MM process table yet. */
 #include "../kernel/kernel.h"

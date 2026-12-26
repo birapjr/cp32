@@ -53,9 +53,6 @@
 #include <signal.h>
 #include <minix/callnr.h>
 #include <minix/com.h>
-#if (CHIP == INTEL)
-#include <minix/keymap.h>
-#endif
 #include "tty.h"
 #include "cardputer.h"
 #include "display.h"
@@ -481,16 +478,6 @@ message *m_ptr;			/* pointer to message sent to task */
 	size = sizeof(struct tchars);
 	break;
 #endif
-#if (MACHINE == IBM_PC)
-    case KIOCSMAP:	/* load keymap (Minix extension) */
-        size = sizeof(keymap_t);
-        break;
-
-    case TIOCSFON:	/* load font (Minix extension) */
-        size = sizeof(u8_t [8192]);
-        break;
-
-#endif
     case TCDRAIN:	/* Posix tcdrain function -- no parameter */
     default:		size = 0;
   }
@@ -592,24 +579,6 @@ message *m_ptr;			/* pointer to message sent to task */
     case TIOCSETC:
 	phys_copy(user_phys, vir2phys(&param.tc), (phys_bytes) size);
 	compat_setc(tp, &param.tc);
-	break;
-#endif
-
-#if (MACHINE == IBM_PC)
-    case KIOCSMAP:
-	/* Load a new keymap (only /dev/console). */
-	if (isconsole(tp)) r = kbd_loadmap(user_phys);
-	break;
-
-    case TIOCSFON:
-	/* Load a font into an EGA or VGA card (hs@hck.hr) */
-	if (isconsole(tp)) r = con_loadfont(user_phys);
-	break;
-#endif
-
-#if (MACHINE == ATARI)
-    case VDU_LOADFONT:
-	r = vdu_loadfont(m_ptr);
 	break;
 #endif
 
