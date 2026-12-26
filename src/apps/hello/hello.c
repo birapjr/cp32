@@ -218,6 +218,13 @@ int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_service
     if(cp32_io_init(s))return 90;
     return pipe_test();
   }
+  if(option(argc,argv,"--ids")) {
+    if(cp32_io_init(s) || s->version<38)return 90;
+    if(cp32_getuid()!=0 || cp32_geteuid()!=0 || cp32_getgid()!=0 || cp32_getegid()!=0 ||
+       cp32_setgid(2) || cp32_setuid(1) || cp32_getuid()!=1 || cp32_geteuid()!=1 ||
+       cp32_getgid()!=2 || cp32_getegid()!=2 || cp32_setuid(3)!=-1 || cp32_errno!=CP32_EPERM)return 254;
+    return cp32_write(1,"IDs OK\n",7)==7 ? 0:255;
+  }
   if(option(argc,argv,"--process") || option(argc,argv,"--signals") || option(argc,argv,"--orphan") ||
      option(argc,argv,"--io-exec") || (argc==5 && option(2,argv,"--exec-child"))) {
     if(s->version<37 || !s->getpid || !s->getppid || cp32_io_init(s))return 90;

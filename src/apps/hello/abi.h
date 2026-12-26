@@ -1,6 +1,6 @@
 #ifndef CP32_APP_ABI_H
 #define CP32_APP_ABI_H
-/* Application ABI v37 (earlier prefixes preserved): trusted call0 callbacks,
+/* Application ABI v38 (earlier prefixes preserved): trusted call0 callbacks,
  * no hardware privilege boundary.
  * Loader supplies this table in a2; stack is built by cp32_exec_stack.
  * write returns bytes written or a negative error; exit must not return.
@@ -138,4 +138,10 @@ struct cp32_app_times {unsigned user,system,children_user,children_system,uptime
 /* v34 extends KILL selectors to application groups and saved ancestors. */
 /* v37: independently scheduled processes and validated signal return. */
 #define CP32_APP_SIGRETURN 50
+#define CP32_APP_GETUID 51
+#define CP32_APP_GETEUID 52
+#define CP32_APP_GETGID 53
+#define CP32_APP_GETEGID 54
+#define CP32_APP_SETUID 55
+#define CP32_APP_SETGID 56
 #endif

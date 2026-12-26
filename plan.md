@@ -551,3 +551,20 @@ application-slot boundary. Host build, fsck and file regressions pass.
 Image 225 hardware acceptance passed via automated USB input: `hello --pipe`
 returned `Pipe OK` and `Hello exit=0` after normal flash and SD app update.
 The host injector supports piped/interactive input, reconnect waiting, and logs.
+
+### [x] Priority 3 — image 226 identity system calls
+
+MINIX `getuid`, `geteuid`, `getgid`, and `getegid` are now exposed through
+validated application file operations and read the kernel-owned `cp32_fproc`
+credential record. `hello --ids` verifies all four root credentials. Build,
+fsck, application regressions, automated USB input, and normal hardware flash
+passed; capture: `docs/hardware/ids-v226-normal.log`. Mutating credential calls
+(`setuid`/`setgid`) remain intentionally deferred until privilege policy exists.
+
+### [x] Priority 3 — image 227 credential mutation calls
+
+Added MINIX-compatible `setuid` and `setgid` with root/current-identity
+authorization. `hello --ids` verifies root mutation to UID 1/GID 2 and rejects
+a later unauthorized UID change. Build, fsck, application regressions, SD
+update, normal flash, and automated USB hardware validation passed; capture:
+`docs/hardware/ids-v227-normal.log`.

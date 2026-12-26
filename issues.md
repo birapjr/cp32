@@ -6084,3 +6084,12 @@ the same regression. The matching SD applications can be reused for the retest.
 Image 225 passed hardware acceptance after correcting application opcode
 routing: automated USB input produced `Pipe OK` and `Hello exit=0`.
 Capture: `docs/hardware/pipe-v225-normal.log`.
+
+Image 226 identity calls passed on hardware: automated USB input ran
+`hello --ids`, which returned `IDs OK` and `Hello exit=0`.
+Capture: `docs/hardware/ids-v226-normal.log`.
+
+Image 227 also passed the credential mutation checks: root set UID/GID,
+subsequent identity reads, and unauthorized setuid rejection all completed
+with `IDs OK` and `Hello exit=0`.
+Capture: `docs/hardware/ids-v227-normal.log`.

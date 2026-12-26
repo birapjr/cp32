@@ -423,6 +423,18 @@ CP32_IRAM_EXT int cp32_runtime_dispatch(message *m)
       case CP32_APP_SETSID:r=(m->m1_i2 || m->m1_i3 || m->m1_p1) ? -22:
         p->p_app_group==p->p_pid ? -1:(p->p_app_group=p->p_pid);break;
       case CP32_APP_TIMES:r=process_times(p,m);break;
+      case CP32_APP_GETUID:r=p->p_files ? p->p_files->uid:-1;break;
+      case CP32_APP_GETEUID:r=p->p_files ? p->p_files->euid:-1;break;
+      case CP32_APP_GETGID:r=p->p_files ? p->p_files->gid:-1;break;
+      case CP32_APP_GETEGID:r=p->p_files ? p->p_files->egid:-1;break;
+      case CP32_APP_SETUID:
+        if(!p->p_files || (p->p_files->euid!=0 && (unsigned)m->m1_i2!=p->p_files->uid))r=-1;
+        else {p->p_files->uid=(unsigned short)m->m1_i2;p->p_files->euid=(unsigned short)m->m1_i2;r=0;}
+        break;
+      case CP32_APP_SETGID:
+        if(!p->p_files || (p->p_files->euid!=0 && (unsigned)m->m1_i2!=p->p_files->gid))r=-1;
+        else {p->p_files->gid=(unsigned short)m->m1_i2;p->p_files->egid=(unsigned short)m->m1_i2;r=0;}
+        break;
       case CP32_APP_EXEC:r=exec_process(p,m);if(!r)return 1;break;
       default:r=-38;
     }
