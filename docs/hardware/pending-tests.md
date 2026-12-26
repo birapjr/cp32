@@ -465,3 +465,10 @@ complete USB capture and repeat once after a power cycle. This probe covers
 pair allocation, FIFO transfer, writer-close EOF and descriptor cleanup.
 Image 225 PASS: automated USB input delivered `hello --pipe`; the Cardputer
 reported `Pipe OK` and `Hello exit=0`. See `pipe-v225-normal.log`.
+
+Image 226 PASS: automated USB input delivered `hello --ids`; the Cardputer
+reported `IDs OK` and `Hello exit=0`. See `ids-v226-normal.log`.
+
+Image 227 PASS: the same probe verified root `setuid`/`setgid` mutation and
+unauthorized mutation rejection, returning `IDs OK` and `Hello exit=0`.
+See `ids-v227-normal.log`.

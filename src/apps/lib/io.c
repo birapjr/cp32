@@ -77,6 +77,24 @@ static int file_call(unsigned op,int fd,void *buffer,unsigned arg)
   r=api->file(op,fd,buffer,arg);
   return r<0 ? io_error(-r) : r;
 }
+static int identity(unsigned op)
+{
+  int r;
+  if(!api || api->version<6 || !api->file)return io_error(CP32_ENOSYS);
+  r=api->file(op,0,0,0);return r<0 ? io_error(-r):r;
+}
+int cp32_getuid(void){return identity(CP32_APP_GETUID);}
+int cp32_geteuid(void){return identity(CP32_APP_GETEUID);}
+int cp32_getgid(void){return identity(CP32_APP_GETGID);}
+int cp32_getegid(void){return identity(CP32_APP_GETEGID);}
+static int set_identity(unsigned op,unsigned id)
+{
+  int r;
+  if(!api || api->version<6 || !api->file)return io_error(CP32_ENOSYS);
+  r=api->file(op,(int)id,0,0);return r<0 ? io_error(-r):r;
+}
+int cp32_setuid(unsigned uid){return set_identity(CP32_APP_SETUID,uid);}
+int cp32_setgid(unsigned gid){return set_identity(CP32_APP_SETGID,gid);}
 static int open_path(const char *path,unsigned op)
 {
   unsigned n=0;

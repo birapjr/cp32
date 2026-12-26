@@ -99,6 +99,12 @@ int cp32_fcntl(int fd,int command,unsigned argument);
 #define CP32_EINVAL 22
 extern int cp32_errno;
 int cp32_io_init(const struct cp32_app_services *services);
+int cp32_getuid(void);
+int cp32_geteuid(void);
+int cp32_getgid(void);
+int cp32_getegid(void);
+int cp32_setuid(unsigned uid);
+int cp32_setgid(unsigned gid);
 /* cp32_open retains read-only compatibility; cp32_open_flags/creat select
  * v9 access/create/exclusive/truncate/append behavior. dup shares offsets.
  * Paths resolve against the calling process's cwd, inherited at fork.
