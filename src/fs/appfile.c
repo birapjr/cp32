@@ -69,6 +69,18 @@ CP32_FS_TEXT int cp32_fproc_file(struct cp32_fproc *p,cp32_disk_reader read,cp32
   unsigned position;
   if(!p->pid)return -9;
   if(op==CP32_APP_SYNC)return 0; /* device completion is brokered by FS */
+  if(op==CP32_APP_PIPE) {
+    struct cp32_app_pipe_request *q=buffer;int raw[2],i,slot[2];
+    if(!q)return -14;
+    for(i=0;i<CP32_FPROC_FDS;i++)if(!cp32_app_fds[i])break;
+    if(i==CP32_FPROC_FDS)return -24;slot[0]=i;
+    for(i++;i<CP32_FPROC_FDS;i++)if(!cp32_app_fds[i])break;
+    if(i==CP32_FPROC_FDS)return -24;slot[1]=i;
+    r=cp32_fd_make_pipe(&raw[0],&raw[1]);if(r)return cp32_fs_errno(r);
+    cp32_app_fds[slot[0]]=raw[0]+1;cp32_app_fds[slot[1]]=raw[1]+1;
+    p->cloexec&=~((1U<<slot[0])|(1U<<slot[1]));
+    q->fds[0]=slot[0]+3;q->fds[1]=slot[1]+3;return 0;
+  }
   if(op==CP32_APP_FSINFO) {
     struct cp32_minix_space info;
     typedef char layout[(sizeof(info)==sizeof(struct cp32_app_fsinfo)) ? 1:-1];
@@ -275,8 +287,12 @@ CP32_FS_TEXT int cp32_fproc_validate(unsigned op,char *buffer,unsigned n,uintptr
     if(buffer[255] || ((struct cp32_app_utime_request *)buffer)->current>1)return -22;
     return 0;
   }
+  if(op==CP32_APP_PIPE) {
+    if(n!=sizeof(struct cp32_app_pipe_request) || (p&3) || p<base || p>top || n>top-p)return -22;
+    return 0;
+  }
   if((op==CP32_APP_SYNC || op==CP32_APP_FSYNC) && (buffer || n))return -22;
-  if(op>CP32_APP_UTIME || op==CP32_APP_EXEC) return -22;
+  if((op>CP32_APP_UTIME && op!=CP32_APP_PIPE) || op==CP32_APP_EXEC) return -22;
   if(op==CP32_APP_FSINFO || op==CP32_APP_PREAD || op==CP32_APP_PWRITE || op==CP32_APP_OPEN || op==CP32_APP_OPENDIR || op==CP32_APP_READ ||
      op==CP32_APP_FSTAT || op==CP32_APP_READDIR || op==CP32_APP_STAT ||
      op==CP32_APP_OPEN_MODE || op==CP32_APP_MKDIR || op==CP32_APP_CHMOD || op==CP32_APP_RENAME || op==CP32_APP_LINK || op==CP32_APP_RENAME_NOREPLACE || op==CP32_APP_WRITE || op==CP32_APP_CHDIR || op==CP32_APP_GETCWD || op==CP32_APP_UNLINK || op==CP32_APP_RMDIR) {

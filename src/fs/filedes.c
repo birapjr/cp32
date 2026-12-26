@@ -1,6 +1,7 @@
 /* MINIX filedes.c:get_fd/get_filp responsibilities. Bounded inode-backed table
  * beneath fproc namespaces and internal service handles; serialized by FS. */
 #include "fs.h"
+#include <string.h>
 
 /* Backend indices/reference counts cannot exceed the eight-slot table.
  * Compact private metadata leaves SRAM for independent process records. */
@@ -16,6 +17,14 @@ static unsigned char descriptors[CP32_OPEN_MAX];
  * Application descriptor flags live in fproc; these flags serve internal users. */
 static unsigned char descriptor_flags[CP32_OPEN_MAX];
 static unsigned short status_flags[CP32_OPEN_MAX];
+/* Anonymous pipes use four bounded 7 KiB rings, matching MINIX PIPE_BUF. */
+#define CP32_PIPE_MAX 1
+/* This branch reserves one 1 KiB ring in the fixed DRAM budget. Larger MINIX
+ * PIPE_BUF rings require the later heap layout and are deliberately rejected. */
+#define CP32_PIPE_BYTES 640
+static unsigned char pipe_data[CP32_PIPE_MAX][CP32_PIPE_BYTES];
+static unsigned short pipe_head[CP32_PIPE_MAX],pipe_tail[CP32_PIPE_MAX],pipe_count[CP32_PIPE_MAX];
+static unsigned char pipe_readers[CP32_PIPE_MAX],pipe_writers[CP32_PIPE_MAX];
 #if !CP32_ROOT_RAM
 static cp32_disk_writer writers[CP32_OPEN_MAX];
 static unsigned char pending_unlink[CP32_OPEN_MAX];
@@ -56,6 +65,7 @@ CP32_FS_TEXT int cp32_fd_open(cp32_disk_reader read,unsigned capacity,const char
     files[slot].double_indirect=0;
     files[slot].inode=number;
     files[slot].exec_bulk=0;
+    files[slot].pipe_slot=0;files[slot].pipe_end=0;
     directory=1;
   }
   if(result) return result;
@@ -83,7 +93,8 @@ CP32_FS_TEXT static int refresh(int fd)
     return 0;
   }
   position=f->position;r=cp32_fs_file_inode(f->read,&f->super,f->inode,&next);
-  if(!r){*f=next;f->position=position;f->exec_bulk=0;}
+  if(!r){unsigned char bulk=f->exec_bulk,ps=f->pipe_slot,pe=f->pipe_end;
+    *f=next;f->position=position;f->exec_bulk=bulk;f->pipe_slot=ps;f->pipe_end=pe;}
   return r;
 }
 CP32_FS_TEXT int cp32_fd_open_mode(cp32_disk_reader read,cp32_disk_writer write,
@@ -125,6 +136,16 @@ CP32_FS_TEXT int cp32_fd_write(int fd,const char *bytes,unsigned count)
 #else
   struct cp32_minix_file *f=get_file(fd);unsigned slot,position;int r;
   if(!f)return -CP32_FILE_BAD_FD;
+  if(f->pipe_slot) {
+    unsigned id=f->pipe_slot-1,i,n;
+    if(f->pipe_end!=2)return -9;
+    if(count>64 || (count && !bytes))return -22;
+    if(!pipe_readers[id])return -32;
+    n=count<CP32_PIPE_BYTES-pipe_count[id] ? count:CP32_PIPE_BYTES-pipe_count[id];
+    for(i=0;i<n;i++){pipe_data[id][pipe_tail[id]]=((const unsigned char *)bytes)[i];
+      pipe_tail[id]=(pipe_tail[id]+1)%CP32_PIPE_BYTES;}
+    pipe_count[id]+=n;return (int)n;
+  }
   slot=descriptors[fd]-1;
   if(!(status_flags[slot]&3) || !writers[slot])return -CP32_FILE_BAD_FD;
   if(count>64 || (count && !bytes))return -CP32_SUPER_INVALID;
@@ -204,6 +225,10 @@ CP32_FS_TEXT int cp32_fd_close(int fd)
   if(!f)return -CP32_FILE_BAD_FD;
   slot=descriptors[fd]-1;
   if(f->exec_bulk)r=cp32_fs_data_time(f,1);
+  if(f->pipe_slot && references[slot]==1) {
+    unsigned id=f->pipe_slot-1;
+    if(f->pipe_end==1)pipe_readers[id]=0;else pipe_writers[id]=0;
+  }
 #if !CP32_ROOT_RAM
   if(pending_unlink[slot] && cp32_fd_inode_open(f->read,f->inode)==1)
     r=cp32_fs_reap_inode(f->read,writers[slot],&f->super,f->inode);
@@ -222,11 +247,42 @@ CP32_FS_TEXT int cp32_fd_mark_exec(int fd)
   return 0;
 }
 
+CP32_FS_TEXT int cp32_fd_make_pipe(int *readfd,int *writefd)
+{
+  unsigned id,rf,wf,rs,ws;struct cp32_minix_file *r,*w;
+  if(!readfd || !writefd)return -22;
+  for(id=0;id<CP32_PIPE_MAX;id++)if(!pipe_readers[id]&&!pipe_writers[id])break;
+  if(id==CP32_PIPE_MAX)return -24;
+  for(rf=0;rf<CP32_OPEN_MAX && descriptors[rf];rf++);
+  for(wf=rf+1;wf<CP32_OPEN_MAX && descriptors[wf];wf++);
+  if(rf==CP32_OPEN_MAX || wf==CP32_OPEN_MAX)return -24;
+  for(rs=0;rs<CP32_OPEN_MAX && references[rs];rs++);
+  for(ws=rs+1;ws<CP32_OPEN_MAX && references[ws];ws++);
+  if(rs==CP32_OPEN_MAX || ws==CP32_OPEN_MAX)return -24;
+  memset(&files[rs],0,sizeof(files[rs]));memset(&files[ws],0,sizeof(files[ws]));
+  r=&files[rs];w=&files[ws];r->pipe_slot=w->pipe_slot=(unsigned char)(id+1);
+  r->pipe_end=1;w->pipe_end=2;references[rs]=references[ws]=1;
+  descriptors[rf]=(unsigned char)(rs+1);descriptors[wf]=(unsigned char)(ws+1);
+  status_flags[rs]=CP32_O_RDONLY;status_flags[ws]=CP32_O_WRONLY;
+  descriptor_flags[rf]=descriptor_flags[wf]=0;pipe_head[id]=pipe_tail[id]=pipe_count[id]=0;
+  pipe_readers[id]=pipe_writers[id]=1;*readfd=(int)rf;*writefd=(int)wf;return 0;
+}
+
 CP32_FS_TEXT int cp32_fd_read(int fd,char *out,unsigned count)
 {
   struct cp32_minix_file *file=get_file(fd);
   int refreshed;
   if(!file || (status_flags[descriptors[fd]-1]&3)==CP32_O_WRONLY)return -CP32_FILE_BAD_FD;
+  if(file->pipe_slot) {
+    unsigned id=file->pipe_slot-1,i,n;
+    if(file->pipe_end!=1)return -9;
+    if(count>64 || (count && !out))return -22;
+    if(!pipe_count[id])return pipe_writers[id] ? -11:0;
+    n=count<pipe_count[id] ? count:pipe_count[id];
+    for(i=0;i<n;i++){((unsigned char *)out)[i]=pipe_data[id][pipe_head[id]];
+      pipe_head[id]=(pipe_head[id]+1)%CP32_PIPE_BYTES;}
+    pipe_count[id]-=n;return (int)n;
+  }
   refreshed=refresh(fd);if(refreshed)return refreshed;
   if(file && directories[descriptors[fd]-1] && count && file->position<file->size) {
     unsigned zone;

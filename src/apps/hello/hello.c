@@ -197,12 +197,27 @@ static int io_exec_test(const struct cp32_app_services *s)
      cp32_lseek(fd,0,1)!=3 || cp32_close(fd))return 247;
   return cp32_write(1,"Concurrent I/O exec OK\n",23)==23 ? 0:248;
 }
+static int pipe_test(void)
+{
+  int fds[2],n;char out[16];
+  if(cp32_pipe(fds) || fds[0]<3 || fds[1]<3 || fds[0]==fds[1])return 250;
+  if(cp32_write(fds[1],"pipe-ok",7)!=7 || cp32_close(fds[1]))return 251;
+  n=cp32_read(fds[0],out,7);out[n>0?n:0]=0;
+  if(n!=7 || out[0]!='p' || out[1]!='i' || out[2]!='p' || out[3]!='e' ||
+     out[4]!='-' || out[5]!='o' || out[6]!='k' || cp32_read(fds[0],out,1)!=0 ||
+     cp32_close(fds[0]))return 252;
+  return cp32_write(1,"Pipe OK\n",8)==8 ? 0:253;
+}
 int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_services *s)
 {
   unsigned i,n;
-  if(!s || s->version<1 || s->version>37 || !s->write || !s->exit || started)return 1;
+  if(!s || s->version<1 || s->version>38 || !s->write || !s->exit || started)return 1;
   started=1;
   if(option(argc,argv,"--t"))return CP32_HELLO_TEST_REQUEST;
+  if(option(argc,argv,"--pipe")) {
+    if(cp32_io_init(s))return 90;
+    return pipe_test();
+  }
   if(option(argc,argv,"--process") || option(argc,argv,"--signals") || option(argc,argv,"--orphan") ||
      option(argc,argv,"--io-exec") || (argc==5 && option(2,argv,"--exec-child"))) {
     if(s->version<37 || !s->getpid || !s->getppid || cp32_io_init(s))return 90;

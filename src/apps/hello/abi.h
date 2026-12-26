@@ -71,6 +71,9 @@ struct cp32_app_position_request {unsigned offset,count;char data[64];};
 struct cp32_app_fsinfo {unsigned zone_size,zones,free_zones,inodes,free_inodes,name_max;};
 #define CP32_APP_FSINFO 33 /* v22: sole mounted volume allocation counts */
 #define CP32_APP_FILE_MAX 4
+/* v38: anonymous in-memory pipe pair, returned as application fds. */
+#define CP32_APP_PIPE 66
+struct cp32_app_pipe_request {int fds[2];};
 
 #define CP32_APP_RENAME 34 /* v23: replacement and directory moves */
 /* v24: explicit device completion; no pointer payload. */

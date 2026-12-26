@@ -456,3 +456,12 @@ the run, not only at completion. Detailed USB output must still show each case.
 
 Image202 updater focused suite passed: [USB log](proc-context-v202-updater-pass.log).
 This does not establish the remaining priority1 features.
+
+## [x] Image 225 anonymous pipes and automated USB input
+
+After flashing image 224, run `hello --pipe`. Expect `Pipe OK` and exit 0.
+The boot log must identify `[FEATURE PIPE 224]` and `[TEST PIPE 224]`. Save the
+complete USB capture and repeat once after a power cycle. This probe covers
+pair allocation, FIFO transfer, writer-close EOF and descriptor cleanup.
+Image 225 PASS: automated USB input delivered `hello --pipe`; the Cardputer
+reported `Pipe OK` and `Hello exit=0`. See `pipe-v225-normal.log`.

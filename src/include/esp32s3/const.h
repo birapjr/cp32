@@ -24,6 +24,8 @@
 #define USBJ_EP1_CONF (*(volatile uint32_t*)(USB_SERIAL_JTAG_BASE + 0x04))
 #define USBJ_WR_DONE          (1u << 0)
 #define USBJ_IN_EP_DATA_FREE  (1u << 1)
+/* bit 2: host-to-device EP1 FIFO contains at least one byte */
+#define USBJ_OUT_EP_DATA_AVAIL (1u << 2)
 
 /* ESP-IDF v5.5.3 ESP32-S3 usb_serial_jtag_reg.h: RAW +0x08,
  * W1C +0x14, bit 8 records a host IN token for the serial endpoint.
