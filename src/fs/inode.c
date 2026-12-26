@@ -114,6 +114,7 @@ CP32_FS_TEXT int cp32_fs_file_inode(cp32_disk_reader read,
   next.position = 0;
   next.read = read;
   next.inode = number;
+  next.exec_bulk = 0;
   *file = next;
   return 0;
 }

@@ -66,7 +66,7 @@ CP32_FS_TEXT int cp32_minix_file_read(struct cp32_minix_file *file,
   } else {
     for (i = 0; i < chunk; i++) bytes[i] = 0;
   }
-  result=cp32_fs_data_time(file,1);if(result)return result;
+  if(!file->exec_bulk) { result=cp32_fs_data_time(file,1);if(result)return result; }
   for (i = 0; i < chunk; i++) buffer[i] = bytes[i];
   file->position += chunk;
   return (int)chunk;

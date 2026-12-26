@@ -8,5 +8,7 @@ struct cp32_minix_file {
   unsigned size, position, zone_bytes, zones[7];
   struct cp32_minix_super super;
   unsigned indirect, double_indirect, inode;
+  /* Exec staging reads many bounded chunks; stamp atime once at close. */
+  unsigned char exec_bulk;
 };
 #endif

@@ -256,7 +256,9 @@ CP32_FS_TEXT int cp32_fproc_exec_open(struct cp32_fproc *p,cp32_disk_reader read
   if(fd<0)return fd==-CP32_FILE_IS_DIR ? -13:cp32_fs_errno(fd);
   r=cp32_fd_fstat(fd,&info);
   if(r || (info.mode&0170000)!=0100000 || !(info.mode&0111) || !(info.mode&0444)){cp32_fd_close(fd);return r ? -5:-13;}
-  *size=info.size;return fd;
+  *size=info.size;
+  if(cp32_fd_mark_exec(fd)) { cp32_fd_close(fd); return -9; }
+  return fd;
 }
 
 /* Kernel supplies the fixed application address range before FS dispatch. */
