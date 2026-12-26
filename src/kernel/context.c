@@ -2,7 +2,7 @@
  * validation belongs to the caller; this helper publishes no runnable state. */
 #include "kernel.h"
 #include "proc.h"
-CP32_IRAM_EXT int cp32_exec_frame(struct proc *rp,reg_t pc,reg_t sp,reg_t argument)
+IRAM_EXT int exec_frame(struct proc *rp,reg_t pc,reg_t sp,reg_t argument)
 {
   if(rp==NIL_PROC || !pc || !sp || (sp & 15)) return EINVAL;
   memset(&rp->p_reg,0,sizeof(rp->p_reg));

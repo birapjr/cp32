@@ -1,10 +1,10 @@
-#ifndef CP32_IRQ_FRAME_H
-#define CP32_IRQ_FRAME_H
+#ifndef IRQ_FRAME_H
+#define IRQ_FRAME_H
 
 #include <stdint.h>
 
 /*
- * Must match CP32_IRQ_FRAME_BYTES and the save sequence in irq.S.
+ * Must match IRQ_FRAME_BYTES and the save sequence in irq.S.
  *
  * irq_level1 builds this temporary frame before calling C:
  *   +0  interrupted a0 (from EXCSAVE1)
@@ -91,7 +91,7 @@ typedef char cp32_syscall_return_contract_t_special_offsets[
     __builtin_offsetof(cp32_syscall_return_contract_t, lcount) == 88 ? 1 : -1];
 
 /* A handoff is safe only after a real dispatch selected a runnable target. */
-static inline int cp32_irq_handoff_allowed(int bridge_enabled, int nested,
+static inline int irq_handoff_allowed(int bridge_enabled, int nested,
                                             int owner_valid,
                                             int selected_valid,
                                             int selected_runnable,
@@ -103,7 +103,7 @@ static inline int cp32_irq_handoff_allowed(int bridge_enabled, int nested,
 
 /* call0 requires aligned a1/SP. a15 is a preserved general register,
  * not a mandatory frame pointer: optimized C may legitimately hold zero. */
-static inline int cp32_user_frame_contract_valid(const cp32_user_frame_t *frame)
+static inline int user_frame_contract_valid(const cp32_user_frame_t *frame)
 {
   return frame != (const cp32_user_frame_t *)0 && frame->pc != 0 &&
          frame->sp != 0 && (frame->sp & 0x0F) == 0 &&

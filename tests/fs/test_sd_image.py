@@ -41,44 +41,44 @@ code=r'''
 #include "rootdisk.h"
 #include <stdint.h>
 static FILE *disk;
-int cp32_sdcard_init(void) {return 0;}
-uint64_t cp32_sdcard_sectors(void) {return 101U*1024*2;}
-int cp32_sdcard_sync(void) {return 0;}
-int cp32_sdcard_read(uint32_t lba,unsigned char *p) {
+int sdcard_init(void) {return 0;}
+uint64_t sdcard_sectors(void) {return 101U*1024*2;}
+int sdcard_sync(void) {return 0;}
+int sdcard_read(uint32_t lba,unsigned char *p) {
  if(fseek(disk,(unsigned long)lba*512,SEEK_SET))return -1;
  return fread(p,1,512,disk)==512 ? 0:-1;
 }
-int cp32_sdcard_write(uint32_t lba,const unsigned char *p) {
+int sdcard_write(uint32_t lba,const unsigned char *p) {
  if(fseek(disk,(unsigned long)lba*512,SEEK_SET))return -1;
  int ok=fwrite(p,1,512,disk)==512;fflush(disk);return ok ? 0:-1;
 }
-static int rd(unsigned at,char *p,int n) {return cp32_root_read(at,p,n) ? -1:n;}
-static int wr(unsigned at,const char *p,int n) {return cp32_root_write(at,p,n) ? -1:n;}
+static int rd(unsigned at,char *p,int n) {return root_read(at,p,n) ? -1:n;}
+static int wr(unsigned at,const char *p,int n) {return root_write(at,p,n) ? -1:n;}
 int main(int argc,char **argv) {
  assert(argc==2);disk=fopen(argv[1],"r+b");assert(disk);
- unsigned capacity=100U*1024*1024;assert(!cp32_root_init() && cp32_root_capacity()==capacity);struct cp32_minix_super s;
- assert(!cp32_minix_super_read(rd,capacity,&s));
+ unsigned capacity=100U*1024*1024;assert(!root_init() && root_capacity()==capacity);struct cp32_minix_super s;
+ assert(!minix_super_read(rd,capacity,&s));
  assert(s.ninodes==4096 && s.zones==102399 && s.zmap_blocks>1);
- struct cp32_minix_space space;assert(!cp32_minix_space_read(rd,capacity,&space));
- char path[20];struct cp32_minix_stat st;
+ struct cp32_minix_space space;assert(!minix_space_read(rd,capacity,&space));
+ char path[20];struct minix_stat st;
  for(unsigned i=0;i<80;i++) {
   snprintf(path,sizeof(path),"/n%u",i);
-  assert(cp32_minix_create(rd,wr,capacity,path,"ok",2)==2);
+  assert(minix_create(rd,wr,capacity,path,"ok",2)==2);
  }
- assert(!cp32_minix_stat(rd,capacity,"/n79",&st) && st.inode>32);
+ assert(!minix_stat(rd,capacity,"/n79",&st) && st.inode>32);
  /* Occupy lower bitmap words to force a real allocator result beyond 16 bits.
   * This synthetic allocation map is used only in this disposable test copy. */
  char full[64];memset(full,255,sizeof(full));
  for(unsigned at=0;at<8192;at+=64)assert(wr((2+s.imap_blocks)*1024+at,full,64)==64);
- cp32_cache_invalidate();assert(cp32_minix_create(rd,wr,capacity,"/high","yes",3)==3);
+ cache_invalidate();assert(minix_create(rd,wr,capacity,"/high","yes",3)==3);
  struct cp32_minix_file file;char out[4];
- assert(!cp32_minix_file_open(rd,capacity,"/high",&file));
+ assert(!minix_file_open(rd,capacity,"/high",&file));
  assert(file.zones[0]>65535);
- assert(cp32_minix_file_read(&file,out,3)==3 && !memcmp(out,"yes",3));
- assert(cp32_minix_patch(rd,wr,capacity,"/high",0,"new",3)==3);
- assert(!cp32_minix_file_open(rd,capacity,"/high",&file));
- assert(cp32_minix_file_read(&file,out,3)==3 && !memcmp(out,"new",3));
- assert(!cp32_minix_unlink(rd,wr,capacity,"/high"));
+ assert(minix_file_read(&file,out,3)==3 && !memcmp(out,"yes",3));
+ assert(minix_patch(rd,wr,capacity,"/high",0,"new",3)==3);
+ assert(!minix_file_open(rd,capacity,"/high",&file));
+ assert(minix_file_read(&file,out,3)==3 && !memcmp(out,"new",3));
+ assert(!minix_unlink(rd,wr,capacity,"/high"));
  fclose(disk);return 0;
 }
 '''

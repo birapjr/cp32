@@ -1,6 +1,6 @@
-#ifndef CP32_SHELL_H
-#define CP32_SHELL_H
+#ifndef SHELL_H
+#define SHELL_H
 
-void cp32_tty_read_client(void);
+void tty_read_client(void);
 
 #endif

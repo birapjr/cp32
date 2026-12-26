@@ -8,28 +8,28 @@ setup=f.test[:f.test.index('int main(void)')]
 checks=r'''
 int main(void){
  for(int round=0;round<20;round++) {
-  setup();cp32_fork_bind(procs+3);
+  setup();fork_bind(procs+3);
   struct proc *active=procs+3;active->p_parent_pid=1;active->p_heap_floor=16;active->p_heap_break=32;
-  fail_dup=1;assert(cp32_fork_start(&active,200)==-24);fail_dup=0;
+  fail_dup=1;assert(fork_start(&active,200)==-24);fail_dup=0;
   assert(active==procs+3 && active->p_parent_pid==1 && active->p_heap_break==32);
-  assert(!cp32_fork_start(&active,200));
+  assert(!fork_start(&active,200));
   assert(active==procs+4 && active->p_parent_pid==100 && active->p_heap_floor==16 && active->p_heap_break==32);
   active->p_flags=RECEIVING;active->p_getfrom=FS_PROC_NR;
   active->p_heap_break=80;
   assert(procs[3].p_heap_break==32 && procs[3].p_parent_pid==1);
   message request={2007,0,45};
-  assert(cp32_fork_handoff(&active,&request)==200);
+  assert(fork_handoff(&active,&request)==200);
   assert(active==procs+3 && active->p_parent_pid==1 && active->p_heap_break==32);
   active->p_heap_break=64;
-  assert(cp32_fork_handoff(&active,&request)==0);
+  assert(fork_handoff(&active,&request)==0);
   assert(active==procs+4 && active->p_parent_pid==100 && active->p_heap_break==80);
-  assert(cp32_fork_finish(&active,0,0)==200);
+  assert(fork_finish(&active,0,0)==200);
   assert(active==procs+3 && active->p_heap_break==64 && active->p_parent_pid==1);
   assert(procs[4].p_parent_pid==100 && procs[4].p_flags==P_ZOMBIE && !procs[4].p_heap_floor && !procs[4].p_heap_break);
-  assert(cp32_fork_wait(200,0,0)==200);
-  assert(!cp32_fork_start(&active,201));
+  assert(fork_wait(200,0,0)==200);
+  assert(!fork_start(&active,201));
   assert(active==procs+4 && active->p_heap_break==64 && active->p_parent_pid==100);
-  assert(cp32_fork_finish(&active,0,0)==201 && cp32_fork_wait(201,0,0)==201);
+  assert(fork_finish(&active,0,0)==201 && fork_wait(201,0,0)==201);
   assert(!allocated && allocs==frees && refs==1);
  }
  puts("process state: persistent identity/heap, failed clone, exchange, cleared release and reuse PASS");
@@ -55,16 +55,16 @@ static int input(char *p,unsigned n){(void)p;(void)n;return 0;}
 static int output(const char *p,unsigned n){assert(n==17 && !memcmp(p,"Process state OK\n",17));writes++;return n;}
 static int file(unsigned op,int fd,void *p,unsigned n){
  (void)n;
- if(op==CP32_APP_FORK){forks++;return mode==1 || mode==2 ? 0:100+forks;}
- if(op==CP32_APP_YIELD){if(mode==2)used++;return 0;}
- if(op==CP32_APP_EXEC){
+ if(op==APP_FORK){forks++;return mode==1 || mode==2 ? 0:100+forks;}
+ if(op==APP_YIELD){if(mode==2)used++;return 0;}
+ if(op==APP_EXEC){
   struct cp32_app_exec_request *q=p;execs++;
   if(!strcmp(q->path,"/missing"))return -2;
   assert(!strcmp(q->path,"/boot/hello") && q->argc==4 && used==2096 && execs==2);
   assert(!strcmp(q->args,"hello") && !strcmp(q->args+6,"--state-exec"));
   longjmp(done,300);
  }
- assert(op==CP32_APP_WAITPID);waits++;if(mode==5)return -10;*(int *)p=0;return fd;
+ assert(op==APP_WAITPID);waits++;if(mode==5)return -10;*(int *)p=0;return fd;
 }
 int main(int argc,char **argv){
  mode=argc>1 ? argv[1][0]-'0':0;

@@ -17,25 +17,25 @@ static int slots_level(const struct cp32_app_services *s,unsigned depth)
 {
   int pid,status,count=0;
   while(count<7) {
-    pid=cp32_fork();
+    pid=fork();
     if(pid<0) {
       if(cp32_errno!=11 || depth<3 || !count)return 231;
-      if(cp32_wait(&status)<0 || status)return 232;
+      if(wait(&status)<0 || status)return 232;
       count--;
-      pid=cp32_fork();if(pid<0)return 233;
+      pid=fork();if(pid<0)return 233;
       if(!pid)s->exit(0);
-      if(cp32_waitpid(pid,&status,0)!=pid || status)return 234;
-      while(count--)if(cp32_wait(&status)<0 || status)return 235;
+      if(waitpid(pid,&status,0)!=pid || status)return 234;
+      while(count--)if(wait(&status)<0 || status)return 235;
       return 0;
     }
     if(!pid)s->exit(0);
     count++;
   }
   if(depth>=4)return 236;
-  pid=cp32_fork();if(pid<0)return 237;
+  pid=fork();if(pid<0)return 237;
   if(!pid)s->exit(slots_level(s,depth+1));
-  if(cp32_waitpid(pid,&status,0)!=pid || status)return 238;
-  while(count--)if(cp32_wait(&status)<0 || status)return 239;
+  if(waitpid(pid,&status,0)!=pid || status)return 238;
+  while(count--)if(wait(&status)<0 || status)return 239;
   return 0;
 }
 int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_services *s)
@@ -43,21 +43,21 @@ int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_service
   unsigned i,n;
   if(!s || s->version<1 || s->version>36 || !s->write || !s->exit || started)return 1;
   started=1;
-  if(option(argc,argv,"--t"))return CP32_HELLO_TEST_REQUEST;
+  if(option(argc,argv,"--t"))return HELLO_TEST_REQUEST;
   if(option(argc,argv,"--slots")) {
     int result;
-    if(s->version<36 || cp32_io_init(s))return 90;
+    if(s->version<36 || io_init(s))return 90;
     result=slots_level(s,0);
     if(result)return result;
-    return cp32_write(1,"Process slots OK\n",17)==17 ? 0:240;
+    return write(1,"Process slots OK\n",17)==17 ? 0:240;
   }
   if(option(argc,argv,"--line")) {
     char line[16];int count;
-    if(cp32_io_init(s) || cp32_write(1,"Line: ",6)!=6) return 1;
+    if(io_init(s) || write(1,"Line: ",6)!=6) return 1;
     do {
-      count=cp32_readline(line,sizeof(line));
+      count=readline(line,sizeof(line));
       if(count<0) return 1;
-      if(cp32_write(1,line,(unsigned)count)!=count) return 1;
+      if(write(1,line,(unsigned)count)!=count) return 1;
     } while(count && line[count-1]!='\n');
     return 0;
   }

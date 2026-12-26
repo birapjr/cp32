@@ -16,14 +16,14 @@ int main(void)
   p16(2048,3,swap);p16(2050,0xfffc,swap);
   p16(3072,3,swap);p16(3074,0xf800,swap);
   struct cp32_minix_space info,old;reads=fail=0;
-  assert(!cp32_minix_space_read(rd,sizeof(disk),&info));unsigned steps=reads;
+  assert(!minix_space_read(rd,sizeof(disk),&info));unsigned steps=reads;
   assert(info.zone_size==(1024U<<scale) && info.zones==26 && info.free_zones==25);
   assert(info.inodes==17 && info.free_inodes==16 && info.name_max==14);
   memset(&old,0x5a,sizeof(old));
-  for(unsigned i=1;i<=steps;i++){info=old;reads=0;fail=i;assert(cp32_minix_space_read(rd,sizeof(disk),&info)==-CP32_SUPER_IO && !memcmp(&info,&old,sizeof(info)));}
-  fail=0;memset(disk+2048,255,2048);assert(!cp32_minix_space_read(rd,sizeof(disk),&info) && !info.free_zones && !info.free_inodes);
-  memset(disk+2048,0,2048);assert(!cp32_minix_space_read(rd,sizeof(disk),&info) && info.free_zones==26 && info.free_inodes==17);
-  info=old;assert(cp32_minix_space_read(rd,2048,&info)==-CP32_SUPER_INVALID && !memcmp(&info,&old,sizeof(info)));
+  for(unsigned i=1;i<=steps;i++){info=old;reads=0;fail=i;assert(minix_space_read(rd,sizeof(disk),&info)==-SUPER_IO && !memcmp(&info,&old,sizeof(info)));}
+  fail=0;memset(disk+2048,255,2048);assert(!minix_space_read(rd,sizeof(disk),&info) && !info.free_zones && !info.free_inodes);
+  memset(disk+2048,0,2048);assert(!minix_space_read(rd,sizeof(disk),&info) && info.free_zones==26 && info.free_inodes==17);
+  info=old;assert(minix_space_read(rd,2048,&info)==-SUPER_INVALID && !memcmp(&info,&old,sizeof(info)));
  }
  puts("space: endian/scaled zones, reserved/padding bits, full/free maps, all read faults and atomic output pass");
 }

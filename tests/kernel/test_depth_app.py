@@ -15,13 +15,13 @@ static int input(char *p,unsigned n){(void)p;(void)n;return 0;}
 static int output(const char *p,unsigned n){assert(n==14 && !memcmp(p,"Fork depth OK\n",14));writes++;return n;}
 static int file(unsigned op,int fd,void *p,unsigned n){
  switch(op){
- case CP32_APP_FORK:
+ case APP_FORK:
   forks++;
   if(mode==1 || mode==4 || mode==6){if(forks<=(mode==4 ? 2:5)){child++;return 0;}return mode==6 ? -24:-12;}
   if(mode==2 && forks<=3){child++;return 0;}
   return 104;
- case CP32_APP_YIELD:assert(mode==1 && child==5);yields++;return 0;
- case CP32_APP_WAITPID:
+ case APP_YIELD:assert(mode==1 && child==5);yields++;return 0;
+ case APP_WAITPID:
   assert(fd==(n ? 104:-1));waits++;
   if(mode==2 && n){assert(*(int *)p==-1);return 0;}
   *(int *)p=(mode==5 && waits==2 ? 3:5)<<8;return 104;

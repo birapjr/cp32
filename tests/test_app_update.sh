@@ -32,10 +32,10 @@ if nm:
   elf=root/'src'/folder/'cp32.elf'
   if not elf.exists():continue
   symbols={x.split()[-1]:int(x.split()[0],16) for x in subprocess.check_output([nm,'-n',str(elf)],text=True).splitlines() if len(x.split())==3}
-  assert ('cp32_update_one' in symbols)==updater
+  assert ('update_one' in symbols)==updater
   assert ('payload_hello' in symbols)==updater
   assert symbols['_heap_end']-symbols['_heap_start']==(160 if updater else 192)*1024
   assert symbols['_runtime_stack_end']<=0x3fce8000
-  if updater:assert 0x40378000<=symbols['cp32_update_one']<symbols['_iram_ext_end']
+  if updater:assert 0x40378000<=symbols['update_one']<symbols['_iram_ext_end']
 print('updater build isolation, heap budget and internal placement pass')
 PY

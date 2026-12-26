@@ -11,7 +11,7 @@ pre=r'''
 #include <string.h>
 #include <assert.h>
 #include <stdio.h>
-#define CP32_IRAM_EXT
+#define IRAM_EXT
 #define PRIVATE static
 #define OK 0
 #define EINVAL -22
@@ -59,7 +59,7 @@ static unsigned ready,signals;
 static int locked;
 static int lock_save(void){assert(!locked);locked=1;return 0;}
 static void restore_lock(int old){assert(locked && !old);locked=old;}
-static int cp32_proc_clone(int parent,int child,int pid,int broker){
+static int proc_clone(int parent,int child,int pid,int broker){
  assert(broker==MM_PROC_NR && locked && parent==1 && child==2 && pid==77);return -22;
 }
 static void cause_sig(int n,int sig){assert(n==1 && sig==SIGTRAP);signals++;procs[n].p_flags|=SIG_PENDING;}
@@ -74,16 +74,16 @@ static void phys_copy(phys_bytes a,phys_bytes b,phys_bytes n){memcpy((void *)b,(
 '''
 def handler(name):
  text=(root/'src/kernel/system.c').read_text()
- body=re.search(r'CP32_IRAM_EXT PRIVATE int '+name+r'\(m_ptr\).*?\n}\n',text,re.S).group()
+ body=re.search(r'IRAM_EXT PRIVATE int '+name+r'\(m_ptr\).*?\n}\n',text,re.S).group()
  opening=body.index('{')
- return 'CP32_IRAM_EXT PRIVATE int '+name+'(message *m_ptr)\n'+body[opening:]
-functions='\n'.join([extract_function(root/'src/kernel/context.c','cp32_exec_frame')]+[handler(n) for n in ('do_exec','do_fork')])
+ return 'IRAM_EXT PRIVATE int '+name+'(message *m_ptr)\n'+body[opening:]
+functions='\n'.join([extract_function(root/'src/kernel/context.c','exec_frame')]+[handler(n) for n in ('do_exec','do_fork')])
 test=r'''
 int main(void) {
  struct proc p,old;memset(&p,0xa5,sizeof(p));old=p;
- assert(cp32_exec_frame(&p,0,16,0)==EINVAL && !memcmp(&p,&old,sizeof(p)));
- assert(cp32_exec_frame(&p,16,17,0)==EINVAL && !memcmp(&p,&old,sizeof(p)));
- assert(!cp32_exec_frame(&p,0x403d8000,0x3fcefff0,42));
+ assert(exec_frame(&p,0,16,0)==EINVAL && !memcmp(&p,&old,sizeof(p)));
+ assert(exec_frame(&p,16,17,0)==EINVAL && !memcmp(&p,&old,sizeof(p)));
+ assert(!exec_frame(&p,0x403d8000,0x3fcefff0,42));
  for(unsigned i=0;i<16;i++) assert(p.p_reg.a[i]==(i==1||i==15 ? 0x3fcefff0U:i==2 ? 42U:0U));
  assert(p.p_reg.pc==0x403d8000 && p.p_reg.psw==0x100 && p.p_reg.sp==0x3fcefff0);
  assert(!p.p_reg.sar && !p.p_reg.lbeg && !p.p_reg.lend && !p.p_reg.lcount);

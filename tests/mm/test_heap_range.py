@@ -10,7 +10,7 @@ pre=r'''
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-#define CP32_IRAM_EXT
+#define IRAM_EXT
 #define PUBLIC
 #define PRIVATE static
 #define CLICK_SHIFT 12
@@ -42,10 +42,10 @@ int main(void) {
  check(0x3fcb4c50,0x3fcd4c50,31);
  assert(mem[1].base==0x3fcb5);
  cp32_mem_allocator_ready=0;
- unsigned b=cp32_mem_alloc(8,1);assert(b==0x3fcb5);
- assert(cp32_mem_owned(b,8,1) && cp32_mem_free(b,1)==OK);
- b=cp32_mem_alloc(31,1);assert(b==0x3fcb5 && !cp32_mem_alloc(1,1));
- assert(cp32_mem_free(b,1)==OK);
+ unsigned b=mem_alloc(8,1);assert(b==0x3fcb5);
+ assert(mem_owned(b,8,1) && mem_free(b,1)==OK);
+ b=mem_alloc(31,1);assert(b==0x3fcb5 && !mem_alloc(1,1));
+ assert(mem_free(b,1)==OK);
  for(unsigned offset=0;offset<4096;offset++) {
   check(0x100000+offset,0x120000+offset,offset ? 31:32);
   check(0x100000+offset,0x100000+offset,0);

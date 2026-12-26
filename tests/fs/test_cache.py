@@ -10,7 +10,7 @@ with tempfile.TemporaryDirectory() as tmp:
     so=Path(tmp)/'cache.so'
     subprocess.run(['cc','-shared','-fPIC','-Wall','-Wextra','-Werror',str(ROOT/'src/fs/cache.c'),'-o',str(so)],check=True)
     lib=C.CDLL(str(so))
-    lib.cp32_cache_read.argtypes=[Reader,C.c_uint,C.c_uint,C.c_void_p,C.c_int]
+    lib.cache_read.argtypes=[Reader,C.c_uint,C.c_uint,C.c_void_p,C.c_int]
     data=bytearray(i%251 for i in range(6201)); calls=[]; fail=[None]
     @Reader
     def reader(offset,out,count):
@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory() as tmp:
         return count-1 if offset==fail[0] else count
     def read(offset,count=64,error=None,source=reader):
         out=C.create_string_buffer(b'Z'*64,64)
-        n=lib.cp32_cache_read(source,len(data),offset,out,count)
+        n=lib.cache_read(source,len(data),offset,out,count)
         if error is not None:
             assert n==error and out.raw==b'Z'*64
         else:
@@ -30,18 +30,18 @@ with tempfile.TemporaryDirectory() as tmp:
     read(1000); assert calls[-1]==(1024,1024) # cross-block staging
     for block in (2,3,4): read(block*1024)
     before=len(calls); read(0); assert len(calls)==before+1 # eviction
-    lib.cp32_cache_invalidate(); fail[0]=1024
+    lib.cache_invalidate(); fail[0]=1024
     read(1000,error=-4) # first block copied privately, second fill fails
     fail[0]=None; before=len(calls); read(1000)
     assert len(calls)==before+1 # failed block was not published
-    lib.cp32_cache_invalidate(); read(6170,31)
+    lib.cache_invalidate(); read(6170,31)
     assert calls[-1]==(6144,57) # non-block-aligned capacity
     before=len(calls)
     read(6200,2,error=-3); read(0,65,error=-3); read(0,-1,error=-3)
     assert len(calls)==before
-    assert lib.cp32_cache_read(reader,len(data),0,None,0)==0
+    assert lib.cache_read(reader,len(data),0,None,0)==0
     read(0); data[0]=99
-    lib.cp32_cache_invalidate(); read(0) # new disk bytes visible after invalidation
+    lib.cache_invalidate(); read(0) # new disk bytes visible after invalidation
     other_calls=[]
     @Reader
     def other(offset,out,count):

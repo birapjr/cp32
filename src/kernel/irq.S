@@ -164,9 +164,9 @@ irq_kernel:
      * stack write. Classification runs on the reserved exception stack even
      * if the application's original SP is invalid. */
     rsr     a0, epc1
-    movi    a2, CP32_APP_TEXT
+    movi    a2, APP_TEXT
     bltu    a0, a2, .Lkernel_fatal
-    movi    a2, CP32_APP_TEXT_END
+    movi    a2, APP_TEXT_END
     bgeu    a0, a2, .Lkernel_fatal
     mov     a3, a0
     rsr     a2, exccause
@@ -174,7 +174,7 @@ irq_kernel:
     movi    a1, _exception_stack_top
     addi    a1, a1, -16
     mov     a15, a1
-    call0   cp32_application_fault
+    call0   application_fault
     beqz    a2, .Lkernel_fatal
     mov     a15, a2
     j       .Lrestore_process_frame
@@ -289,13 +289,13 @@ irq_level1:
 
     
     l32i    a3, a1, 64
-    s32i    a3, a2, CP32_REG_SAR_OFFSET
+    s32i    a3, a2, REG_SAR_OFFSET
     l32i    a3, a1, 68
-    s32i    a3, a2, CP32_REG_LBEG_OFFSET
+    s32i    a3, a2, REG_LBEG_OFFSET
     l32i    a3, a1, 72
-    s32i    a3, a2, CP32_REG_LEND_OFFSET
+    s32i    a3, a2, REG_LEND_OFFSET
     l32i    a3, a1, 76
-    s32i    a3, a2, CP32_REG_LCOUNT_OFFSET
+    s32i    a3, a2, REG_LCOUNT_OFFSET
 
     /* Track interrupt nesting */
     movi    a2, k_reenter
@@ -317,7 +317,7 @@ irq_level1:
     rsr     a3, interrupt
     rsr     a4, intenable
     and     a3, a3, a4
-    call0   cp32_irq_dispatch
+    call0   irq_dispatch
     
 1:
     movi    a2, k_reenter
@@ -393,13 +393,13 @@ irq_user:
     s32i    a1, a0, 72
 
     rsr     a1, sar
-    s32i    a1, a0, CP32_REG_SAR_OFFSET
+    s32i    a1, a0, REG_SAR_OFFSET
     rsr     a1, lbeg
-    s32i    a1, a0, CP32_REG_LBEG_OFFSET
+    s32i    a1, a0, REG_LBEG_OFFSET
     rsr     a1, lend
-    s32i    a1, a0, CP32_REG_LEND_OFFSET
+    s32i    a1, a0, REG_LEND_OFFSET
     rsr     a1, lcount
-    s32i    a1, a0, CP32_REG_LCOUNT_OFFSET
+    s32i    a1, a0, REG_LCOUNT_OFFSET
 
     movi    a2, proc_ptr
     l32i    a2, a2, 0
@@ -408,7 +408,7 @@ irq_user:
     mov     a1, a3
     mov     a15, a1
     beqi    a4, 1, .Ltask_ipc
-    call0   cp32_user_trap_dispatch
+    call0   user_trap_dispatch
     mov     a1, a15
 
     movi    a3, cp32_user_dispatch_blocked
@@ -428,7 +428,7 @@ irq_user:
     movi    a2, proc_ptr
     l32i    a2, a2, 0
     mov     a3, a1
-    call0   cp32_user_blocked_handoff
+    call0   user_blocked_handoff
     movi    a3, 0
     bne     a2, a3, 3f
     mov     a15, a1
@@ -460,7 +460,7 @@ irq_user:
     j       .Lrestore_process_frame
 
 .Ltask_ipc:
-    call0   cp32_task_ipc_dispatch
+    call0   task_ipc_dispatch
     bnez    a2, 4f
     j       2b
 
@@ -479,20 +479,20 @@ irq_user:
  * advances EPC1 past this three-byte instruction; a0 remains the caller's
  * return address, including after a blocked request resumes. */
 .align 4
-.global cp32_ipc_trap
-.type cp32_ipc_trap, @function
-cp32_ipc_trap:
+.global ipc_trap
+.type ipc_trap, @function
+ipc_trap:
     syscall
     ret
-.size cp32_ipc_trap, .-cp32_ipc_trap
+.size ipc_trap, .-ipc_trap
 
 .align 4
-.global cp32_enter_initial_user
-.type   cp32_enter_initial_user, @function
-cp32_enter_initial_user:
+.global enter_initial_user
+.type   enter_initial_user, @function
+enter_initial_user:
     mov     a15, a2
     j       .Lrestore_process_frame
-.size cp32_enter_initial_user, .-cp32_enter_initial_user
+.size enter_initial_user, .-enter_initial_user
 
 /* MINIX restart restores one complete selected process frame. Xtensa level-1
  * exceptions use live PS and EPC1, unlike higher levels' EPSn/RFI n pair.
@@ -519,23 +519,23 @@ cp32_enter_initial_user:
     movi    a1, _exception_stack_top
     addi    a1, a1, -16
     mov     a2, a15
-    call0   cp32_prepare_return
-    l32i    a2, a15, CP32_REG_PC_OFFSET
+    call0   prepare_return
+    l32i    a2, a15, REG_PC_OFFSET
     wsr     a2, epc1
-    l32i    a2, a15, CP32_REG_PSW_OFFSET
+    l32i    a2, a15, REG_PSW_OFFSET
     movi    a3, 0x10             /* PS.EXCM */
     or      a2, a2, a3
     wsr     a2, ps
-    l32i    a2, a15, CP32_REG_SAR_OFFSET
+    l32i    a2, a15, REG_SAR_OFFSET
     wsr     a2, sar
-    l32i    a2, a15, CP32_REG_LBEG_OFFSET
+    l32i    a2, a15, REG_LBEG_OFFSET
     wsr     a2, lbeg
-    l32i    a2, a15, CP32_REG_LEND_OFFSET
+    l32i    a2, a15, REG_LEND_OFFSET
     wsr     a2, lend
-    l32i    a2, a15, CP32_REG_LCOUNT_OFFSET
+    l32i    a2, a15, REG_LCOUNT_OFFSET
     wsr     a2, lcount
     l32i    a0, a15, 0
-    l32i    a1, a15, CP32_REG_SP_OFFSET
+    l32i    a1, a15, REG_SP_OFFSET
     l32i    a2, a15, 8
     l32i    a3, a15, 12
     l32i    a4, a15, 16

@@ -115,7 +115,7 @@ void start() {
 /*==========================================================================*
  *				k_atoi					    *
  *==========================================================================*/
-CP32_IRAM_EXT PRIVATE int k_atoi(s)
+IRAM_EXT PRIVATE int k_atoi(s)
 register char *s;
 {
 /* Convert string to integer. */
@@ -127,7 +127,7 @@ register char *s;
 /*==========================================================================*
  *				k_getenv				    *
  *==========================================================================*/
-CP32_IRAM_EXT PUBLIC char *k_getenv(name)
+IRAM_EXT PUBLIC char *k_getenv(name)
 char *name;
 {
 /* Get environment value - kernel version of getenv to avoid setting up the

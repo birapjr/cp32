@@ -71,7 +71,7 @@ bss_done:
     # ----------------------------------------------------------------
     # STEP 5- Prepare environmnet for the Kernel
     # ----------------------------------------------------------------
-    call0   cp32_hardware_init
+    call0   hardware_init
 
     # ----------------------------------------------------------------
     # STEP 5b — C startup environment

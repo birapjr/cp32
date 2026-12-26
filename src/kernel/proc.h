@@ -24,24 +24,24 @@ struct stackframe_s {           /* proc_ptr points here */
 
 /* Keep the assembly contract explicit: a[16], pc, psw, sp are contiguous. */
 typedef char cp32_stackframe_layout_must_be_92[
-  sizeof(struct stackframe_s) == CP32_PROC_FRAME_BYTES ? 1 : -1];
+  sizeof(struct stackframe_s) == PROC_FRAME_BYTES ? 1 : -1];
 typedef char cp32_stackframe_a0_offset_must_be_0[
-  __builtin_offsetof(struct stackframe_s, a[0]) == CP32_REG_A0_OFFSET ? 1 : -1];
+  __builtin_offsetof(struct stackframe_s, a[0]) == REG_A0_OFFSET ? 1 : -1];
 typedef char cp32_stackframe_a1_offset_must_be_4[
-  __builtin_offsetof(struct stackframe_s, a[1]) == CP32_REG_A1_OFFSET ? 1 : -1];
+  __builtin_offsetof(struct stackframe_s, a[1]) == REG_A1_OFFSET ? 1 : -1];
 typedef char cp32_stackframe_a15_offset_must_be_60[
-  __builtin_offsetof(struct stackframe_s, a[15]) == CP32_REG_A15_OFFSET ? 1 : -1];
+  __builtin_offsetof(struct stackframe_s, a[15]) == REG_A15_OFFSET ? 1 : -1];
 typedef char cp32_stackframe_pc_offset_must_be_64[
-  __builtin_offsetof(struct stackframe_s, pc) == CP32_REG_PC_OFFSET ? 1 : -1];
+  __builtin_offsetof(struct stackframe_s, pc) == REG_PC_OFFSET ? 1 : -1];
 typedef char cp32_stackframe_psw_offset_must_be_68[
-  __builtin_offsetof(struct stackframe_s, psw) == CP32_REG_PSW_OFFSET ? 1 : -1];
+  __builtin_offsetof(struct stackframe_s, psw) == REG_PSW_OFFSET ? 1 : -1];
 typedef char cp32_stackframe_sp_offset_must_be_72[
-  __builtin_offsetof(struct stackframe_s, sp) == CP32_REG_SP_OFFSET ? 1 : -1];
+  __builtin_offsetof(struct stackframe_s, sp) == REG_SP_OFFSET ? 1 : -1];
 typedef char cp32_stackframe_special_offsets[
-  __builtin_offsetof(struct stackframe_s, sar) == CP32_REG_SAR_OFFSET &&
-  __builtin_offsetof(struct stackframe_s, lbeg) == CP32_REG_LBEG_OFFSET &&
-  __builtin_offsetof(struct stackframe_s, lend) == CP32_REG_LEND_OFFSET &&
-  __builtin_offsetof(struct stackframe_s, lcount) == CP32_REG_LCOUNT_OFFSET ? 1 : -1];
+  __builtin_offsetof(struct stackframe_s, sar) == REG_SAR_OFFSET &&
+  __builtin_offsetof(struct stackframe_s, lbeg) == REG_LBEG_OFFSET &&
+  __builtin_offsetof(struct stackframe_s, lend) == REG_LEND_OFFSET &&
+  __builtin_offsetof(struct stackframe_s, lcount) == REG_LCOUNT_OFFSET ? 1 : -1];
 #endif
 
 struct proc {
@@ -160,37 +160,37 @@ EXTERN struct proc *bill_ptr;	/* ptr to process to bill for clock ticks */
 EXTERN struct proc *cp32_partial_slice;
 EXTERN struct proc *rdy_head[NQ];	/* pointers to ready list headers */
 EXTERN struct proc *rdy_tail[NQ];	/* pointers to ready list tails */
-EXTERN int cp32_ready_queue_check(void);
-EXTERN int cp32_held_queue_check(void);
-EXTERN int cp32_process_table_check(void);
-EXTERN int cp32_task_table_check(void);
-EXTERN int cp32_system_task_check(void);
-EXTERN int cp32_ipc_link_check(void);
-EXTERN int cp32_ipc_queue_check(void);
-EXTERN int cp32_ipc_state_check(void);
-EXTERN int cp32_scheduler_owner_check(void);
-EXTERN int cp32_saved_context_check(void);
-EXTERN int cp32_process_flags_check(void);
-EXTERN int cp32_map_state_check(void);
-EXTERN int cp32_runtime_owner_check(void);
-EXTERN int cp32_blocked_frame_check(void);
-EXTERN int cp32_blocked_owner_check(void);
-EXTERN int cp32_irq_return_frame_check(void);
+EXTERN int ready_queue_check(void);
+EXTERN int held_queue_check(void);
+EXTERN int process_table_check(void);
+EXTERN int task_table_check(void);
+EXTERN int system_task_check(void);
+EXTERN int ipc_link_check(void);
+EXTERN int ipc_queue_check(void);
+EXTERN int ipc_state_check(void);
+EXTERN int scheduler_owner_check(void);
+EXTERN int saved_context_check(void);
+EXTERN int process_flags_check(void);
+EXTERN int map_state_check(void);
+EXTERN int runtime_owner_check(void);
+EXTERN int blocked_frame_check(void);
+EXTERN int blocked_owner_check(void);
+EXTERN int irq_return_frame_check(void);
 
 /* Lifecycle operations require the scheduler lock; reserved slots are NO_MAP. */
-CP32_IRAM_EXT struct proc *cp32_proc_reserve(int pid);
-CP32_IRAM_EXT int cp32_proc_clone(int parent,int child,int pid,int broker);
-CP32_IRAM_EXT int cp32_proc_publish(struct proc *p);
-CP32_IRAM_EXT int cp32_proc_release(struct proc *p);
+IRAM_EXT struct proc *proc_reserve(int pid);
+IRAM_EXT int proc_clone(int parent,int child,int pid,int broker);
+IRAM_EXT int proc_publish(struct proc *p);
+IRAM_EXT int proc_release(struct proc *p);
 
 /* Kernel-only observation API: no saved registers or kernel pointers escape. */
-struct cp32_proc_info {
+struct proc_info {
   int endpoint,pid,flags,running;
   unsigned user_ticks,system_ticks,child_user_ticks,child_system_ticks;
   char name[16];
 };
 /* Returns 1 for an occupied row, 0 for free, EINVAL for invalid input.
  * Each row is coherent; separate rows need not describe the same instant. */
-CP32_IRAM_EXT int cp32_proc_info(int endpoint,struct cp32_proc_info *out);
+IRAM_EXT int proc_info(int endpoint,struct proc_info *out);
 
 #endif /* PROC_H */

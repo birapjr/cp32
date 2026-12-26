@@ -1,5 +1,5 @@
-#ifndef CP32_FS_FILE_H
-#define CP32_FS_FILE_H
+#ifndef FS_FILE_H
+#define FS_FILE_H
 #include "type.h"
 #include "super.h"
 /* Read-only open state; filedes.c shares these through reference counts. */

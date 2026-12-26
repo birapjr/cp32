@@ -1,5 +1,5 @@
-#ifndef CP32_FS_INODE_H
-#define CP32_FS_INODE_H
+#ifndef FS_INODE_H
+#define FS_INODE_H
 #include "type.h"
 #include "super.h"
 /* Validated directory inode and traversal state, not an inode cache. */

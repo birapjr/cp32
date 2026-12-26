@@ -22,7 +22,7 @@ clock_t tty_timeout;
 tty_t tty_table[NR_CONS + NR_RS_LINES + NR_PTYS];
 tty_t *tty_timelist;
 /* A blocking IPC operation returns only through its saved task frame. */
-extern int cp32_ipc_trap(int function, int endpoint, message *m);
-int _send(int dest, message *m) { return cp32_ipc_trap(SEND, dest, m); }
-int _receive(int src, message *m) { return cp32_ipc_trap(RECEIVE, src, m); }
-int _sendrec(int dest, message *m) { return cp32_ipc_trap(BOTH, dest, m); }
+extern int ipc_trap(int function, int endpoint, message *m);
+int _send(int dest, message *m) { return ipc_trap(SEND, dest, m); }
+int _receive(int src, message *m) { return ipc_trap(RECEIVE, src, m); }
+int _sendrec(int dest, message *m) { return ipc_trap(BOTH, dest, m); }

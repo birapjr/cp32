@@ -13,55 +13,55 @@ static __attribute__((noinline)) int option(unsigned argc,char **argv,const char
 static int owner_exec(const struct cp32_app_services *s)
 {
   unsigned pending,mask,zero=0;
-  if(cp32_getpgrp()!=s->getpid() || cp32_sigpending(&pending) || pending!=CP32_SIGTERM_MASK ||
-     cp32_sigprocmask(2,0,&mask) || mask!=CP32_SIGTERM_MASK ||
-     cp32_signal(CP32_SIGUSR1,CP32_SIG_IGN)!=CP32_SIG_IGN)return 231;
-  if(cp32_signal(CP32_SIGTERM,CP32_SIG_IGN)!=CP32_SIG_DFL ||
-     cp32_sigpending(&pending) || pending || cp32_sigprocmask(2,&zero,0))return 232;
+  if(getpgrp()!=s->getpid() || sigpending(&pending) || pending!=SIGTERM_MASK ||
+     sigprocmask(2,0,&mask) || mask!=SIGTERM_MASK ||
+     signal(SIGUSR1,SIG_IGN)!=SIG_IGN)return 231;
+  if(signal(SIGTERM,SIG_IGN)!=SIG_DFL ||
+     sigpending(&pending) || pending || sigprocmask(2,&zero,0))return 232;
   return 0;
 }
 static int owner_test(const struct cp32_app_services *s)
 {
-  unsigned mask=CP32_SIGTERM_MASK,zero=0,pending;
-  int round,pid,status,group=cp32_getpgrp();
-  if(cp32_signal(CP32_SIGUSR1,CP32_SIG_IGN)<0)return 233;
+  unsigned mask=SIGTERM_MASK,zero=0,pending;
+  int round,pid,status,group=getpgrp();
+  if(signal(SIGUSR1,SIG_IGN)<0)return 233;
   for(round=0;round<2;round++) {
-    if(cp32_sigprocmask(2,&mask,0) || cp32_signal(CP32_SIGTERM,CP32_SIG_DFL)<0 ||
-       cp32_kill(s->getpid(),CP32_SIGTERM))return 234;
-    pid=cp32_fork();if(pid<0)return 235;
+    if(sigprocmask(2,&mask,0) || signal(SIGTERM,SIG_DFL)<0 ||
+       kill(s->getpid(),SIGTERM))return 234;
+    pid=fork();if(pid<0)return 235;
     if(!pid) {
       const char *args[]={"hello","--owner-exec",0};unsigned inherited;
-      if(cp32_getpgrp()!=group || cp32_sigpending(&pending) || pending ||
-         cp32_sigprocmask(2,0,&inherited) || inherited!=mask ||
-         cp32_signal(CP32_SIGUSR1,CP32_SIG_IGN)!=CP32_SIG_IGN)s->exit(236);
-      if(cp32_setsid()!=s->getpid() || cp32_kill(s->getpid(),CP32_SIGTERM) || cp32_yield())s->exit(237);
-      if(cp32_getpgrp()!=s->getpid() || cp32_sigpending(&pending) || pending!=mask)s->exit(238);
-      cp32_execv("/boot/hello",args);s->exit(239);
+      if(getpgrp()!=group || sigpending(&pending) || pending ||
+         sigprocmask(2,0,&inherited) || inherited!=mask ||
+         signal(SIGUSR1,SIG_IGN)!=SIG_IGN)s->exit(236);
+      if(setsid()!=s->getpid() || kill(s->getpid(),SIGTERM) || yield())s->exit(237);
+      if(getpgrp()!=s->getpid() || sigpending(&pending) || pending!=mask)s->exit(238);
+      execv("/boot/hello",args);s->exit(239);
     }
-    if(cp32_getpgrp()!=group || cp32_sigpending(&pending) || pending!=mask ||
-       cp32_signal(CP32_SIGTERM,CP32_SIG_IGN)!=CP32_SIG_DFL || cp32_sigprocmask(2,&zero,0))return 240;
-    if(cp32_waitpid(pid,&status,0)!=pid || status || cp32_sigpending(&pending) || pending ||
-       cp32_getpgrp()!=group)return 241;
+    if(getpgrp()!=group || sigpending(&pending) || pending!=mask ||
+       signal(SIGTERM,SIG_IGN)!=SIG_DFL || sigprocmask(2,&zero,0))return 240;
+    if(waitpid(pid,&status,0)!=pid || status || sigpending(&pending) || pending ||
+       getpgrp()!=group)return 241;
   }
-  return cp32_write(1,"Signal ownership OK\n",20)==20 ? 0:242;
+  return write(1,"Signal ownership OK\n",20)==20 ? 0:242;
 }
 int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_services *s)
 {
   unsigned i,n;
   if(!s || s->version<1 || s->version>36 || !s->write || !s->exit || started)return 1;
   started=1;
-  if(option(argc,argv,"--t"))return CP32_HELLO_TEST_REQUEST;
+  if(option(argc,argv,"--t"))return HELLO_TEST_REQUEST;
   if(option(argc,argv,"--owner") || option(argc,argv,"--owner-exec")) {
-    if(s->version<36 || cp32_io_init(s))return 90;
+    if(s->version<36 || io_init(s))return 90;
     return option(argc,argv,"--owner") ? owner_test(s):owner_exec(s);
   }
   if(option(argc,argv,"--line")) {
     char line[16];int count;
-    if(cp32_io_init(s) || cp32_write(1,"Line: ",6)!=6) return 1;
+    if(io_init(s) || write(1,"Line: ",6)!=6) return 1;
     do {
-      count=cp32_readline(line,sizeof(line));
+      count=readline(line,sizeof(line));
       if(count<0) return 1;
-      if(cp32_write(1,line,(unsigned)count)!=count) return 1;
+      if(write(1,line,(unsigned)count)!=count) return 1;
     } while(count && line[count-1]!='\n');
     return 0;
   }

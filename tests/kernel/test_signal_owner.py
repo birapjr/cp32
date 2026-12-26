@@ -9,30 +9,30 @@ checks=r'''
 int main(void){
  for(int cycle=0;cycle<20;cycle++) {
   setup();struct proc *active=procs+3;
-  assert(!cp32_fork_sigmask(0,1U<<14));
-  assert(!cp32_fork_disposition(10,1));
-  assert(!cp32_fork_signal_target(active,100,15));
+  assert(!fork_sigmask(0,1U<<14));
+  assert(!fork_disposition(10,1));
+  assert(!fork_signal_target(active,100,15));
   assert(active->p_app_pending==(1U<<14));
-  assert(!cp32_fork_start(&active,200));
+  assert(!fork_start(&active,200));
   assert(active->p_app_group==1 && active->p_app_sigmask==(1U<<14) && !active->p_app_pending && active->p_app_ignore==(1U<<9));
   assert(procs[3].p_app_pending==(1U<<14));
-  assert(cp32_process_group(200,1)==200);
-  assert(!cp32_fork_signal_target(active,200,15));
+  assert(process_group(200,1)==200);
+  assert(!fork_signal_target(active,200,15));
   active->p_flags=RECEIVING;active->p_getfrom=FS_PROC_NR;
   message request={2007,0,45};
-  assert(cp32_fork_handoff(&active,&request)==200);
-  assert(active==procs+3 && cp32_process_group(100,0)==1);
-  assert(!cp32_fork_disposition(15,1));
+  assert(fork_handoff(&active,&request)==200);
+  assert(active==procs+3 && process_group(100,0)==1);
+  assert(!fork_disposition(15,1));
   assert(!active->p_app_pending && procs[4].p_app_pending==(1U<<14));
-  assert(cp32_fork_handoff(&active,&request)==0);
-  assert(active==procs+4 && cp32_process_group(200,0)==200 && cp32_fork_sigpending()==(1U<<14));
-  assert(cp32_fork_finish(&active,0,0)==200);
+  assert(fork_handoff(&active,&request)==0);
+  assert(active==procs+4 && process_group(200,0)==200 && fork_sigpending()==(1U<<14));
+  assert(fork_finish(&active,0,0)==200);
   assert(procs[4].p_app_group==200 && procs[4].p_flags==P_ZOMBIE && !procs[4].p_app_sigmask && !procs[4].p_app_pending && !procs[4].p_app_ignore);
-  assert(cp32_fork_wait(-200,0,0)==200); /* exit retains the child's group */
-  assert(!cp32_fork_start(&active,201));
+  assert(fork_wait(-200,0,0)==200); /* exit retains the child's group */
+  assert(!fork_start(&active,201));
   assert(active->p_app_group==1 && !active->p_app_pending && active->p_app_ignore==((1U<<9)|(1U<<14)));
-  assert(cp32_fork_finish(&active,0,0)==201 && cp32_fork_wait(201,0,0)==201);
-  cp32_fork_reset();assert(!active->p_app_sigmask && !active->p_app_pending && !active->p_app_ignore);
+  assert(fork_finish(&active,0,0)==201 && fork_wait(201,0,0)==201);
+  fork_reset();assert(!active->p_app_sigmask && !active->p_app_pending && !active->p_app_ignore);
   assert(!allocated && allocs==frees && refs==1);
  }
  puts("signal owner: inheritance, distinct pending/group, swap, retained exit group and reuse PASS");
@@ -54,16 +54,16 @@ static int pid(void){return 100;}
 static int input(char *p,unsigned n){(void)p;(void)n;return 0;}
 static int output(const char *p,unsigned n){assert(n==20 && !memcmp(p,"Signal ownership OK\n",20));writes++;return n;}
 static int file(unsigned op,int fd,void *p,unsigned n){
- if(op==CP32_APP_GETPGRP)return group;
- if(op==CP32_APP_SETSID)return group=100;
- if(op==CP32_APP_SIGMASK){unsigned old=mask;if(fd==4)return old;if(fd==2)mask=n;else assert(0);return old;}
- if(op==CP32_APP_SIGPENDING)return pending;
- if(op==CP32_APP_SIGNAL){unsigned bit=1U<<(fd-1),old=!!(ignore&bit);if(n){ignore|=bit;pending&=~bit;}else ignore&=~bit;return old;}
- if(op==CP32_APP_KILL){pending|=1U<<(n-1);return 0;}
- if(op==CP32_APP_FORK){forks++;if(mode==1 || mode==2){pending=0;return 0;}return 100+forks;}
- if(op==CP32_APP_YIELD){if(mode==2)pending=0;return 0;}
- if(op==CP32_APP_EXEC){struct cp32_app_exec_request *q=p;assert(!strcmp(q->path,"/boot/hello") && q->argc==2 && group==100 && mask==(1U<<14) && pending==mask);longjmp(done,300);}
- assert(op==CP32_APP_WAITPID);waits++;*(int *)p=0;return fd;
+ if(op==APP_GETPGRP)return group;
+ if(op==APP_SETSID)return group=100;
+ if(op==APP_SIGMASK){unsigned old=mask;if(fd==4)return old;if(fd==2)mask=n;else assert(0);return old;}
+ if(op==APP_SIGPENDING)return pending;
+ if(op==APP_SIGNAL){unsigned bit=1U<<(fd-1),old=!!(ignore&bit);if(n){ignore|=bit;pending&=~bit;}else ignore&=~bit;return old;}
+ if(op==APP_KILL){pending|=1U<<(n-1);return 0;}
+ if(op==APP_FORK){forks++;if(mode==1 || mode==2){pending=0;return 0;}return 100+forks;}
+ if(op==APP_YIELD){if(mode==2)pending=0;return 0;}
+ if(op==APP_EXEC){struct cp32_app_exec_request *q=p;assert(!strcmp(q->path,"/boot/hello") && q->argc==2 && group==100 && mask==(1U<<14) && pending==mask);longjmp(done,300);}
+ assert(op==APP_WAITPID);waits++;*(int *)p=0;return fd;
 }
 int main(int argc,char **argv){
  mode=argc>1 ? argv[1][0]-'0':0;

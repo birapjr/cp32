@@ -7,11 +7,11 @@
  * POSITION and COUNT are bytes, not sectors; EOF returns a short count.
  * CP32 uses mapped internal SRAM buffers instead of x86 segmented memory.
  * Only FS brokers device requests; no /dev/mem or /dev/kmem is exposed. */
-CP32_IRAM_EXT PRIVATE int cp32_mem_request(const message *request)
+IRAM_EXT PRIVATE int mem_request(const message *request)
 {
   char buffer[64];
   phys_bytes user;
-  unsigned offset, count, transferred = 0, capacity = cp32_root_capacity();
+  unsigned offset, count, transferred = 0, capacity = root_capacity();
   if (request->m_source != FS_PROC_NR) return EPERM;
   if (request->DEVICE != RAM_DEV) return ENXIO;
   switch (request->m_type) {
@@ -19,8 +19,8 @@ CP32_IRAM_EXT PRIVATE int cp32_mem_request(const message *request)
       return capacity ? OK : ENXIO;
     case DEV_CLOSE:
       return OK;
-    case CP32_DEV_SYNC:
-      return !capacity ? ENXIO : cp32_root_sync() ? EIO : OK;
+    case DEV_SYNC:
+      return !capacity ? ENXIO : root_sync() ? EIO : OK;
     case DEV_READ:
     case DEV_WRITE:
       break;
@@ -28,7 +28,7 @@ CP32_IRAM_EXT PRIVATE int cp32_mem_request(const message *request)
       return EINVAL;
   }
   if (!capacity) return ENXIO;
-  if (request->m_type == DEV_WRITE && !cp32_root_writable()) return EROFS;
+  if (request->m_type == DEV_WRITE && !root_writable()) return EROFS;
   if (request->COUNT <= 0 || request->POSITION < 0) return EINVAL;
   /* Validate the whole caller buffer before changing either disk or memory,
    * even for a short transfer at EOF, as in MINIX m_schedule. */
@@ -43,12 +43,12 @@ CP32_IRAM_EXT PRIVATE int cp32_mem_request(const message *request)
     if (chunk > sizeof(buffer)) chunk = sizeof(buffer);
     if (chunk > 512-(offset+transferred)%512) chunk=512-(offset+transferred)%512;
     if (request->m_type == DEV_READ) {
-      if (cp32_root_read(offset + transferred, buffer, chunk) != 0)
+      if (root_read(offset + transferred, buffer, chunk) != 0)
         return EIO;
       phys_copy(vir2phys(buffer), user + transferred, chunk);
     } else {
       phys_copy(user + transferred, vir2phys(buffer), chunk);
-      if (cp32_root_write(offset + transferred, buffer, chunk) != 0)
+      if (root_write(offset + transferred, buffer, chunk) != 0)
         return EIO;
     }
     transferred += chunk;
@@ -57,7 +57,7 @@ CP32_IRAM_EXT PRIVATE int cp32_mem_request(const message *request)
 }
 
 /* Removable, rate-limited trace from the normal device service path. */
-CP32_IRAM_EXT PRIVATE void cp32_trace_mem_request(const message *request, int result)
+IRAM_EXT PRIVATE void trace_mem_request(const message *request, int result)
 {
   static unsigned requests;
   if (++requests <= 8 || requests % 5000 == 0) {
@@ -69,7 +69,7 @@ CP32_IRAM_EXT PRIVATE void cp32_trace_mem_request(const message *request, int re
   }
 }
 
-CP32_IRAM_EXT PUBLIC void mem_task(void)
+IRAM_EXT PUBLIC void mem_task(void)
 {
   message request;
   for (;;) {
@@ -79,8 +79,8 @@ CP32_IRAM_EXT PUBLIC void mem_task(void)
     if (request.m_source != FS_PROC_NR) continue;
     caller = request.m_source;
     owner = request.PROC_NR;
-    result = cp32_mem_request(&request);
-    cp32_trace_mem_request(&request, result);
+    result = mem_request(&request);
+    trace_mem_request(&request, result);
     request.m_type = TASK_REPLY;
     request.REP_PROC_NR = owner;
     request.REP_STATUS = result;

@@ -9,7 +9,7 @@ static struct {
 static unsigned victim, device_capacity;
 static cp32_disk_reader device_reader;
 
-CP32_FS_TEXT void cp32_cache_invalidate(void)
+FS_TEXT void cache_invalidate(void)
 {
   unsigned i;
   for(i=0;i<4;i++) blocks[i].valid=0;
@@ -19,16 +19,16 @@ CP32_FS_TEXT void cp32_cache_invalidate(void)
 /* Parser transfers are at most 64 bytes. Stage even cross-block reads so
  * an I/O failure never publishes partial output or a partially filled block.
  * The backing reader must be uncached and must not reenter this cache. */
-CP32_FS_TEXT int cp32_cache_read(cp32_disk_reader read, unsigned capacity,
+FS_TEXT int cache_read(cp32_disk_reader read, unsigned capacity,
                                  unsigned offset, char *out, int count)
 {
   char staged[64];
   unsigned done=0, i, slot, block, within, chunk, available;
   if(!read || count<0 || count>64 || (count && !out) || offset>capacity ||
-      (unsigned)count>capacity-offset) return -CP32_SUPER_INVALID;
+      (unsigned)count>capacity-offset) return -SUPER_INVALID;
   if(!count) return 0;
   if(read!=device_reader || capacity!=device_capacity) {
-    cp32_cache_invalidate(); device_reader=read; device_capacity=capacity;
+    cache_invalidate(); device_reader=read; device_capacity=capacity;
   }
   while(done<(unsigned)count) {
     block=(offset+done)/1024; within=(offset+done)%1024;
@@ -40,7 +40,7 @@ CP32_FS_TEXT int cp32_cache_read(cp32_disk_reader read, unsigned capacity,
       available=capacity-block*1024;
       if(available>1024) available=1024;
       if(read(block*1024,blocks[slot].bytes,available)!=(int)available)
-        return -CP32_SUPER_IO;
+        return -SUPER_IO;
       blocks[slot].block=block; blocks[slot].valid=1;
     }
     chunk=(unsigned)count-done;

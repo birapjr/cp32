@@ -14,14 +14,14 @@ static __attribute__((noinline)) int option(unsigned argc,char **argv,const char
 static volatile unsigned received,acknowledged;
 static void receive_signal(int sig)
 {
-  if(sig==CP32_SIGUSR1)received++;
-  if(sig==CP32_SIGUSR2)acknowledged++;
+  if(sig==SIGUSR1)received++;
+  if(sig==SIGUSR2)acknowledged++;
 }
 static int handlers(void)
 {
   received=acknowledged=0;
-  return cp32_signal_handler(CP32_SIGUSR1,receive_signal)<0 ||
-         cp32_signal_handler(CP32_SIGUSR2,receive_signal)<0;
+  return signal_handler(SIGUSR1,receive_signal)<0 ||
+         signal_handler(SIGUSR2,receive_signal)<0;
 }
 static void burn(unsigned count)
 {
@@ -31,7 +31,7 @@ static void burn(unsigned count)
 static int collect(int pid,int expected)
 {
   int status,r;
-  do {r=cp32_waitpid(pid,&status,0);} while(r<0 && cp32_errno==CP32_EINTR);
+  do {r=waitpid(pid,&status,0);} while(r<0 && cp32_errno==EINTR);
   return r==pid && status==expected ? 0:-1;
 }
 static int wait_signal(volatile unsigned *value)
@@ -46,92 +46,92 @@ static int process_test(const struct cp32_app_services *s)
   int children[8],n,pid,i,round,error,capacity=-1,parent=s->getpid();
   struct cp32_app_times begin,end;
   volatile unsigned canary=0x13579bdfU;
-  if(handlers() || cp32_times(&begin))return 210;
-  pid=cp32_fork();if(pid<0)return 211;
+  if(handlers() || times(&begin))return 210;
+  pid=fork();if(pid<0)return 211;
   if(!pid) {
     canary=0x2468ace0U;
     if(wait_signal(&acknowledged))s->exit(1);
-    if(cp32_times(&begin))s->exit(4);
+    if(times(&begin))s->exit(4);
     burn(2000000);
-    if(cp32_times(&end) || end.user==begin.user)s->exit(5);
-    if(cp32_kill(parent,CP32_SIGUSR1))s->exit(2);
+    if(times(&end) || end.user==begin.user)s->exit(5);
+    if(kill(parent,SIGUSR1))s->exit(2);
     s->exit(canary==0x2468ace0U ? 7:3);
   }
-  if(cp32_kill(pid,CP32_SIGUSR2) || wait_signal(&received) ||
-     canary!=0x13579bdfU || cp32_times(&end) || end.user==begin.user ||
+  if(kill(pid,SIGUSR2) || wait_signal(&received) ||
+     canary!=0x13579bdfU || times(&end) || end.user==begin.user ||
      collect(pid,7<<8))return 212;
   /* Two independently live siblings, then repeated memory/slot exhaustion.
    * Children spin in application code until SIGKILL; parent never yields. */
   for(round=0;round<2;round++) {
     for(n=0;n<8;n++) {
-      pid=cp32_fork();
+      pid=fork();
       if(pid<0)break;
       if(!pid){for(;;)burn(10000);}
       children[n]=pid;
     }
-    error=n<2 || (n<8 && cp32_errno!=CP32_ENOMEM && cp32_errno!=CP32_EAGAIN) ? 213:0;
+    error=n<2 || (n<8 && cp32_errno!=ENOMEM && cp32_errno!=EAGAIN) ? 213:0;
     if(capacity>=0 && capacity!=n)error=214;
     capacity=n;
-    for(i=0;i<n;i++)if(cp32_waitpid(children[i],0,CP32_WNOHANG)!=0)error=215;
-    for(i=0;i<n;i++)if(cp32_kill(children[i],CP32_SIGKILL))error=216;
-    for(i=n-1;i>=0;i--)if(collect(children[i],CP32_SIGKILL))error=217;
+    for(i=0;i<n;i++)if(waitpid(children[i],0,WNOHANG)!=0)error=215;
+    for(i=0;i<n;i++)if(kill(children[i],SIGKILL))error=216;
+    for(i=n-1;i>=0;i--)if(collect(children[i],SIGKILL))error=217;
     if(error)return error;
-    if(cp32_waitpid(-1,0,CP32_WNOHANG)!=-1 || cp32_errno!=CP32_ECHILD)return 218;
+    if(waitpid(-1,0,WNOHANG)!=-1 || cp32_errno!=ECHILD)return 218;
   }
-  pid=cp32_fork();if(pid<0)return 219;if(!pid)s->exit(8);
+  pid=fork();if(pid<0)return 219;if(!pid)s->exit(8);
   if(collect(pid,8<<8))return 220;
-  return cp32_write(1,"Concurrent process OK\n",22)==22 ? 0:221;
+  return write(1,"Concurrent process OK\n",22)==22 ? 0:221;
 }
 static int signal_sender(const struct cp32_app_services *s,int parent)
 {
   struct cp32_app_times begin,now;
   acknowledged=0;
-  if(cp32_times(&begin))s->exit(1);
+  if(times(&begin))s->exit(1);
   do {
     burn(100000);
-    if(cp32_kill(parent,CP32_SIGUSR1))s->exit(2);
-    if(cp32_times(&now))s->exit(3);
+    if(kill(parent,SIGUSR1))s->exit(2);
+    if(times(&now))s->exit(3);
     if(now.uptime-begin.uptime>300)s->exit(4);
   } while(!acknowledged);
   s->exit(0);return 0;
 }
 static int signal_test(const struct cp32_app_services *s)
 {
-  unsigned mask=CP32_SIGSET(CP32_SIGUSR1),pending,previous;
+  unsigned mask=SIGSET(SIGUSR1),pending,previous;
   int pid,status,parent=s->getpid();char byte;
   volatile unsigned canary=0x12345678U;
-  if(handlers() || cp32_sigprocmask(CP32_SIG_BLOCK,&mask,&previous))return 222;
-  if(cp32_kill(parent,CP32_SIGUSR1) || cp32_kill(parent,CP32_SIGUSR1) ||
-     received || cp32_sigpending(&pending) || !(pending&mask))return 223;
-  if(cp32_sigprocmask(CP32_SIG_UNBLOCK,&mask,0) || received!=1 || canary!=0x12345678U)return 224;
-  if(cp32_signal(CP32_SIGUSR1,CP32_SIG_IGN)<0 || cp32_kill(parent,CP32_SIGUSR1) ||
-     cp32_sigpending(&pending) || (pending&mask) || received!=1 ||
-     cp32_signal_handler(CP32_SIGUSR1,receive_signal)<0)return 225;
-  if(cp32_signal(CP32_SIGKILL,CP32_SIG_IGN)!=-1 || cp32_errno!=CP32_EINVAL)return 226;
+  if(handlers() || sigprocmask(SIG_BLOCK,&mask,&previous))return 222;
+  if(kill(parent,SIGUSR1) || kill(parent,SIGUSR1) ||
+     received || sigpending(&pending) || !(pending&mask))return 223;
+  if(sigprocmask(SIG_UNBLOCK,&mask,0) || received!=1 || canary!=0x12345678U)return 224;
+  if(signal(SIGUSR1,SIG_IGN)<0 || kill(parent,SIGUSR1) ||
+     sigpending(&pending) || (pending&mask) || received!=1 ||
+     signal_handler(SIGUSR1,receive_signal)<0)return 225;
+  if(signal(SIGKILL,SIG_IGN)!=-1 || cp32_errno!=EINVAL)return 226;
   /* Child keeps signaling until acknowledgement, avoiding a read/kill race. */
-  pid=cp32_fork();if(pid<0)return 227;if(!pid)return signal_sender(s,parent);
-  if(cp32_read(0,&byte,1)!=-1 || cp32_errno!=CP32_EINTR)return 228;
-  if(cp32_kill(pid,CP32_SIGUSR2) || collect(pid,0))return 229;
-  pid=cp32_fork();if(pid<0)return 230;if(!pid)return signal_sender(s,parent);
-  if(cp32_waitpid(pid,&status,0)!=-1 || cp32_errno!=CP32_EINTR)return 231;
-  if(cp32_kill(pid,CP32_SIGUSR2) || collect(pid,0) || canary!=0x12345678U)return 232;
-  return cp32_write(1,"Async signals OK\n",17)==17 ? 0:233;
+  pid=fork();if(pid<0)return 227;if(!pid)return signal_sender(s,parent);
+  if(read(0,&byte,1)!=-1 || cp32_errno!=EINTR)return 228;
+  if(kill(pid,SIGUSR2) || collect(pid,0))return 229;
+  pid=fork();if(pid<0)return 230;if(!pid)return signal_sender(s,parent);
+  if(waitpid(pid,&status,0)!=-1 || cp32_errno!=EINTR)return 231;
+  if(kill(pid,SIGUSR2) || collect(pid,0) || canary!=0x12345678U)return 232;
+  return write(1,"Async signals OK\n",17)==17 ? 0:233;
 }
 static int orphan_test(const struct cp32_app_services *s)
 {
   int root=s->getpid(),pid,grandchild,ppid;unsigned spins=0;
   if(handlers())return 234;
-  pid=cp32_fork();if(pid<0)return 235;
+  pid=fork();if(pid<0)return 235;
   if(!pid) {
-    grandchild=cp32_fork();if(grandchild<0)s->exit(1);
+    grandchild=fork();if(grandchild<0)s->exit(1);
     if(grandchild)s->exit(3);
     do {ppid=s->getppid();if(++spins>10000)s->exit(2);} while(ppid!=1);
-    if(cp32_kill(root,CP32_SIGUSR1))s->exit(4);
+    if(kill(root,SIGUSR1))s->exit(4);
     s->exit(9);
   }
   if(collect(pid,3<<8) || wait_signal(&received))return 236;
-  if(cp32_waitpid(-1,0,CP32_WNOHANG)!=-1 || cp32_errno!=CP32_ECHILD)return 237;
-  return cp32_write(1,"INIT adoption OK\n",17)==17 ? 0:238;
+  if(waitpid(-1,0,WNOHANG)!=-1 || cp32_errno!=ECHILD)return 237;
+  return write(1,"INIT adoption OK\n",17)==17 ? 0:238;
 }
 static void decimal(char *text,unsigned value)
 {
@@ -155,11 +155,11 @@ static int exec_child(const struct cp32_app_services *s,char **argv)
 {
   int fd=number(argv[2]),pid=number(argv[3]),parent=number(argv[4]);char a,b;
   if(fd<3 || fd>6 || pid!=s->getpid() || parent!=s->getppid() ||
-     cp32_kill(parent,0) || cp32_lseek(fd,0,1)!=2 ||
-     cp32_pread(fd,&a,1,2)!=1 || cp32_read(fd,&b,1)!=1 || a!=b ||
-     cp32_signal(CP32_SIGUSR1,CP32_SIG_DFL)!=CP32_SIG_DFL ||
-     cp32_signal(CP32_SIGUSR2,CP32_SIG_IGN)!=CP32_SIG_IGN ||
-     cp32_close(fd) || cp32_kill(parent,CP32_SIGUSR1))return 249;
+     kill(parent,0) || lseek(fd,0,1)!=2 ||
+     pread(fd,&a,1,2)!=1 || read(fd,&b,1)!=1 || a!=b ||
+     signal(SIGUSR1,SIG_DFL)!=SIG_DFL ||
+     signal(SIGUSR2,SIG_IGN)!=SIG_IGN ||
+     close(fd) || kill(parent,SIGUSR1))return 249;
   return 0;
 }
 static int io_exec_test(const struct cp32_app_services *s)
@@ -168,66 +168,66 @@ static int io_exec_test(const struct cp32_app_services *s)
   const char *args[]={"hello","--exec-child",fdtext,pidtext,parenttext,0};
   volatile unsigned canary=0x1a2b3c4dU;
   int fd,pid,parent=s->getpid();unsigned round,i;
-  if(handlers() || cp32_chdir("/") || (fd=cp32_open("/boot/hello"))<3 ||
-     cp32_pread(fd,original,64,0)!=64 || cp32_read(fd,buffer,1)!=1)return 239;
-  pid=cp32_fork();if(pid<0)return 240;
+  if(handlers() || chdir("/") || (fd=open("/boot/hello"))<3 ||
+     pread(fd,original,64,0)!=64 || read(fd,buffer,1)!=1)return 239;
+  pid=fork();if(pid<0)return 240;
   if(!pid) {
     canary=0x5e6f7081U;
-    if(cp32_chdir("/boot") || cp32_read(fd,buffer,1)!=1 ||
-       cp32_lseek(fd,0,1)!=2)s->exit(241);
+    if(chdir("/boot") || read(fd,buffer,1)!=1 ||
+       lseek(fd,0,1)!=2)s->exit(241);
   }
   /* Both processes issue transfers through the same open file description.
    * Their fixed-address request/output buffers contain different canaries. */
   for(round=0;round<16;round++) {
     for(i=0;i<64;i++)buffer[i]=(char)(pid ? 0x55:0xaa);
-    if(cp32_pread(fd,buffer,64,0)!=64)return 242;
+    if(pread(fd,buffer,64,0)!=64)return 242;
     for(i=0;i<64;i++)if(buffer[i]!=original[i])return 243;
     burn(50000);
   }
   if(!pid) {
     decimal(fdtext,(unsigned)fd);decimal(pidtext,(unsigned)s->getpid());
     decimal(parenttext,(unsigned)parent);
-    if(canary!=0x5e6f7081U || !cp32_getcwd(cwd,sizeof(cwd)) || cwd[1]!='b' ||
-       cp32_execv("/boot/.cp32-noexec",args)!=-1 || cp32_errno!=CP32_ENOENT)return 244;
-    if(cp32_signal(CP32_SIGUSR2,CP32_SIG_IGN)<0)return 245;
-    cp32_execv("/boot/hello",args);return 246;
+    if(canary!=0x5e6f7081U || !getcwd(cwd,sizeof(cwd)) || cwd[1]!='b' ||
+       execv("/boot/.cp32-noexec",args)!=-1 || cp32_errno!=ENOENT)return 244;
+    if(signal(SIGUSR2,SIG_IGN)<0)return 245;
+    execv("/boot/hello",args);return 246;
   }
   if(collect(pid,0) || !received || canary!=0x1a2b3c4dU ||
-     !cp32_getcwd(cwd,sizeof(cwd)) || cwd[0]!='/' || cwd[1] ||
-     cp32_lseek(fd,0,1)!=3 || cp32_close(fd))return 247;
-  return cp32_write(1,"Concurrent I/O exec OK\n",23)==23 ? 0:248;
+     !getcwd(cwd,sizeof(cwd)) || cwd[0]!='/' || cwd[1] ||
+     lseek(fd,0,1)!=3 || close(fd))return 247;
+  return write(1,"Concurrent I/O exec OK\n",23)==23 ? 0:248;
 }
 static int pipe_test(void)
 {
   int fds[2],n;char out[16];
-  if(cp32_pipe(fds) || fds[0]<3 || fds[1]<3 || fds[0]==fds[1])return 250;
-  if(cp32_write(fds[1],"pipe-ok",7)!=7 || cp32_close(fds[1]))return 251;
-  n=cp32_read(fds[0],out,7);out[n>0?n:0]=0;
+  if(pipe(fds) || fds[0]<3 || fds[1]<3 || fds[0]==fds[1])return 250;
+  if(write(fds[1],"pipe-ok",7)!=7 || close(fds[1]))return 251;
+  n=read(fds[0],out,7);out[n>0?n:0]=0;
   if(n!=7 || out[0]!='p' || out[1]!='i' || out[2]!='p' || out[3]!='e' ||
-     out[4]!='-' || out[5]!='o' || out[6]!='k' || cp32_read(fds[0],out,1)!=0 ||
-     cp32_close(fds[0]))return 252;
-  return cp32_write(1,"Pipe OK\n",8)==8 ? 0:253;
+     out[4]!='-' || out[5]!='o' || out[6]!='k' || read(fds[0],out,1)!=0 ||
+     close(fds[0]))return 252;
+  return write(1,"Pipe OK\n",8)==8 ? 0:253;
 }
 int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_services *s)
 {
   unsigned i,n;
   if(!s || s->version<1 || s->version>38 || !s->write || !s->exit || started)return 1;
   started=1;
-  if(option(argc,argv,"--t"))return CP32_HELLO_TEST_REQUEST;
+  if(option(argc,argv,"--t"))return HELLO_TEST_REQUEST;
   if(option(argc,argv,"--pipe")) {
-    if(cp32_io_init(s))return 90;
+    if(io_init(s))return 90;
     return pipe_test();
   }
   if(option(argc,argv,"--ids")) {
-    if(cp32_io_init(s) || s->version<38)return 90;
-    if(cp32_getuid()!=0 || cp32_geteuid()!=0 || cp32_getgid()!=0 || cp32_getegid()!=0 ||
-       cp32_setgid(2) || cp32_setuid(1) || cp32_getuid()!=1 || cp32_geteuid()!=1 ||
-       cp32_getgid()!=2 || cp32_getegid()!=2 || cp32_setuid(3)!=-1 || cp32_errno!=CP32_EPERM)return 254;
-    return cp32_write(1,"IDs OK\n",7)==7 ? 0:255;
+    if(io_init(s) || s->version<38)return 90;
+    if(getuid()!=0 || geteuid()!=0 || getgid()!=0 || getegid()!=0 ||
+       setgid(2) || setuid(1) || getuid()!=1 || geteuid()!=1 ||
+       getgid()!=2 || getegid()!=2 || setuid(3)!=-1 || cp32_errno!=EPERM)return 254;
+    return write(1,"IDs OK\n",7)==7 ? 0:255;
   }
   if(option(argc,argv,"--process") || option(argc,argv,"--signals") || option(argc,argv,"--orphan") ||
      option(argc,argv,"--io-exec") || (argc==5 && option(2,argv,"--exec-child"))) {
-    if(s->version<37 || !s->getpid || !s->getppid || cp32_io_init(s))return 90;
+    if(s->version<37 || !s->getpid || !s->getppid || io_init(s))return 90;
     if(option(argc,argv,"--process"))return process_test(s);
     if(option(argc,argv,"--signals"))return signal_test(s);
     if(option(argc,argv,"--io-exec"))return io_exec_test(s);
@@ -236,11 +236,11 @@ int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_service
   }
   if(option(argc,argv,"--line")) {
     char line[16];int count;
-    if(cp32_io_init(s) || cp32_write(1,"Line: ",6)!=6) return 1;
+    if(io_init(s) || write(1,"Line: ",6)!=6) return 1;
     do {
-      count=cp32_readline(line,sizeof(line));
+      count=readline(line,sizeof(line));
       if(count<0) return 1;
-      if(cp32_write(1,line,(unsigned)count)!=count) return 1;
+      if(write(1,line,(unsigned)count)!=count) return 1;
     } while(count && line[count-1]!='\n');
     return 0;
   }

@@ -13,11 +13,11 @@
 
 /* High-volume bring-up traces are kept in source for later debugging, but
  * must not occupy the 32 KiB ROM-loader IRAM window in normal images. */
-#define CP32_VERBOSE_DIAGNOSTICS 1
+#define VERBOSE_DIAGNOSTICS 1
 #if defined(__XTENSA__)
-#define CP32_IRAM_EXT __attribute__((section(".iram_ext.text")))
+#define IRAM_EXT __attribute__((section(".iram_ext.text")))
 #else
-#define CP32_IRAM_EXT
+#define IRAM_EXT
 #endif
 
 #include <minix/config.h> /* must be first */

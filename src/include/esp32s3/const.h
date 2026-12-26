@@ -38,15 +38,15 @@
  * gpio_reg.h / io_mux_reg.h: output-disable +0x28, input +0x3c,
  * GPIO0 mux +0x04; pull-down bit 7, pull-up bit 8, input-enable bit 9,
  * function bits 14:12 (GPIO function = 1). Only GPIO0 is changed. */
-#define CP32_GPIO_ENABLE_W1TC (*(volatile uint32_t*)0x60004028)
-#define CP32_GPIO_IN          (*(volatile uint32_t*)0x6000403C)
-#define CP32_GO_IO_MUX        (*(volatile uint32_t*)0x60009004)
-#define CP32_GO_MASK          (1u << 0)
-#define CP32_IO_MUX_PD        (1u << 7)
-#define CP32_IO_MUX_PU        (1u << 8)
-#define CP32_IO_MUX_IE        (1u << 9)
-#define CP32_IO_MUX_FUNC_MASK (7u << 12)
-#define CP32_IO_MUX_GPIO      (1u << 12)
+#define GPIO_ENABLE_W1TC (*(volatile uint32_t*)0x60004028)
+#define GPIO_IN          (*(volatile uint32_t*)0x6000403C)
+#define GO_IO_MUX        (*(volatile uint32_t*)0x60009004)
+#define GO_MASK          (1u << 0)
+#define IO_MUX_PD        (1u << 7)
+#define IO_MUX_PU        (1u << 8)
+#define IO_MUX_IE        (1u << 9)
+#define IO_MUX_FUNC_MASK (7u << 12)
+#define IO_MUX_GPIO      (1u << 12)
 
 
 /* ── System clock ─────────────────────────────────────────────────────────────

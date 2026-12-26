@@ -23,8 +23,8 @@ static int input(char *p,unsigned n){(void)p;(void)n;return 0;}
 static int output(const char *p,unsigned n){assert(n==19 && !memcmp(p,"Fault ownership OK\n",19));writes++;return n;}
 static int file(unsigned op,int fd,void *p,unsigned n){
  (void)n;
- if(op==CP32_APP_FORK){forks++;return (mode==1 && forks==1) || (mode==2 && forks==2) || (mode==6 && forks==3) ? 0:100+forks;}
- assert(op==CP32_APP_WAITPID);waits++;
+ if(op==APP_FORK){forks++;return (mode==1 && forks==1) || (mode==2 && forks==2) || (mode==6 && forks==3) ? 0:100+forks;}
+ assert(op==APP_WAITPID);waits++;
  *(int *)p=mode==4 ? 0:forks%2 ? (forks==1 ? 4:11):(7<<8);return fd;
 }
 int main(int argc,char **argv){

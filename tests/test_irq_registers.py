@@ -145,7 +145,7 @@ class Machine:
                 assert self.reg[1] % 16 == 0, "unaligned C stack"
                 if args[0] != "exception_dump":
                     assert self.value("_exception_stack_top")-0x4000 <= self.reg[1] < self.value("_exception_stack_top"), "C handler on application stack"
-                if args[0] == "cp32_prepare_return":
+                if args[0] == "prepare_return":
                     assert self.reg[2] == self.reg[15], "restore owner changed"
                     assert self.sr["ps"] & 0x10, "image activation without EXCM"
                     if self.return_prepare is not None:
@@ -181,21 +181,21 @@ class IRQRegisters(unittest.TestCase):
         m=self.prepare()
         m.global_set("cp32_context_handoff_gate",0)
         owner=m.global_get("proc_ptr")
-        m.dispatch=lambda cpu,name: self.assertEqual(name,"cp32_irq_dispatch")
+        m.dispatch=lambda cpu,name: self.assertEqual(name,"irq_dispatch")
         def prepare_return(cpu):
             self.assertEqual(cpu.reg[2],owner)
             self.assertEqual(cpu.reg[1],cpu.value("_exception_stack_top")-16)
             # Model image activation and signal-frame preparation: overwrite
             # application SRAM and change the authoritative saved frame.
             for addr in range(0x3fcec000,0x3fcf0000,4):cpu.mem[addr]=0xBAD00BAD
-            cpu.mem[owner+CONSTANTS["CP32_REG_PC_OFFSET"]]=0x403d8100
+            cpu.mem[owner+CONSTANTS["REG_PC_OFFSET"]]=0x403d8100
             cpu.mem[owner+8]=15
         m.return_prepare=prepare_return
         m.run("irq_kernel")
         self.assertEqual(m.return_pc,0x403d8100)
         self.assertEqual(m.reg[2],15)
         self.assertEqual(m.reg[1],m.original[1])
-        self.assertIn("cp32_prepare_return",m.calls)
+        self.assertIn("prepare_return",m.calls)
 
     def test_pending_mask_preserves_enabled_unregistered_sources(self):
         for entry in ("irq_kernel", "irq_user"):
@@ -207,7 +207,7 @@ class IRQRegisters(unittest.TestCase):
                     m.sr["intenable"]=enabled
                     m.global_set("cp32_context_handoff_gate",0)
                     def dispatch(cpu,name):
-                        self.assertEqual(name,"cp32_irq_dispatch")
+                        self.assertEqual(name,"irq_dispatch")
                         self.assertEqual(cpu.reg[3],pending & enabled)
                     m.dispatch=dispatch
                     m.run(entry)
@@ -235,7 +235,7 @@ class IRQRegisters(unittest.TestCase):
                     m.frame_write(selected, regs, selected_pc, selected_ps, SELECTED_SPECIAL)
 
                     def dispatch(cpu, name):
-                        self.assertEqual(name, "cp32_irq_dispatch")
+                        self.assertEqual(name, "irq_dispatch")
                         self.assertEqual(cpu.reg[3], 4)
                         self.assertEqual(cpu.global_get("k_reenter"), 1)
                         self.assertEqual(cpu.frame_read(owner),
@@ -277,7 +277,7 @@ class IRQRegisters(unittest.TestCase):
                 original_pc, original_ps = m.sr["epc1"], m.sr["ps"]
 
                 def dispatch(cpu, name):
-                    self.assertEqual(name, "cp32_user_trap_dispatch")
+                    self.assertEqual(name, "user_trap_dispatch")
                     self.assertEqual(cpu.reg[2], owner)
                     self.assertEqual(cpu.reg[4], 0)
                     self.assertEqual(cpu.frame_read(cpu.reg[3]),
@@ -352,7 +352,7 @@ class IRQRegisters(unittest.TestCase):
             for cause in (0, 1, 4):
                 with self.subTest(entry=entry, cause=cause):
                     m = self.prepare()
-                    m.reg[1] = CONSTANTS["CP32_APP_TOP"]-32
+                    m.reg[1] = CONSTANTS["APP_TOP"]-32
                     m.original = m.reg.copy()
                     m.sr["exccause"] = cause
                     m.global_set("cp32_context_handoff_gate", 1)
@@ -363,7 +363,7 @@ class IRQRegisters(unittest.TestCase):
                         frame = cpu.reg[2] if cause == 4 else cpu.reg[3]
                         self.assertGreaterEqual(frame, cpu.value("_exception_stack_top")-0x4000)
                         self.assertLess(frame, cpu.value("_exception_stack_top"))
-                        for address in range(CONSTANTS["CP32_APP_DATA"], CONSTANTS["CP32_APP_TOP"], 4):
+                        for address in range(CONSTANTS["APP_DATA"], CONSTANTS["APP_TOP"], 4):
                             cpu.mem[address] = 0xEEEEEEEE
                         cpu.frame_write(selected, expected, 0x403D8120, 0x100)
                         cpu.global_set("cp32_irq_return_proc", selected)
@@ -372,7 +372,7 @@ class IRQRegisters(unittest.TestCase):
                     m.run(entry)
                     self.assertEqual(m.reg, expected)
                     self.assertEqual(m.return_pc, 0x403D8120)
-                    self.assertFalse(any(CONSTANTS["CP32_APP_DATA"] <= a < CONSTANTS["CP32_APP_TOP"] for a in m.stores))
+                    self.assertFalse(any(CONSTANTS["APP_DATA"] <= a < CONSTANTS["APP_TOP"] for a in m.stores))
 
     def test_invalid_application_sp_does_not_receive_entry_stores(self):
         class Halt(Exception):

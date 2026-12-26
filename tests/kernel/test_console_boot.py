@@ -7,7 +7,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 registers = [
     'USBJ_EP1', 'USBJ_INT_RAW', 'USBJ_INT_CLR',
-    'CP32_GPIO_ENABLE_W1TC', 'CP32_GPIO_IN', 'CP32_GO_IO_MUX',
+    'GPIO_ENABLE_W1TC', 'GPIO_IN', 'GO_IO_MUX',
     'TIMG0_WDTCONFIG0', 'TIMG1_WDTCONFIG0', 'RTC_WDTCONFIG0',
     'RTC_WDTWPROTECT', 'RTC_WDTFEED', 'RTC_SWD_CONF', 'RTC_SWD_WPROTECT',
     'TIMG0_WDTWPROTECT', 'TIMG0_WDTFEED', 'TIMG1_WDTWPROTECT', 'TIMG1_WDTFEED',
@@ -36,7 +36,7 @@ test = r'''
 static unsigned steps, scenario, resets;
 static jmp_buf reset_target;
 
-void cp32_hardware_reset(void) {
+void hardware_reset(void) {
     ++resets;
     longjmp(reset_target, 1);
 }
@@ -61,9 +61,9 @@ static void delay(unsigned count) {
         if (steps == 12) USBJ_INT_RAW |= USBJ_IN_TOKEN_REC;
     } else if (scenario == 2) {
         /* Two short bounces, followed by three consecutive low samples. */
-        CP32_GPIO_IN = (steps == 1 || steps == 3 || steps >= 6) ? 0 : CP32_GO_MASK;
+        GPIO_IN = (steps == 1 || steps == 3 || steps >= 6) ? 0 : GO_MASK;
     } else if (scenario == 3) {
-        CP32_GPIO_IN = 0;
+        GPIO_IN = 0;
         if (steps == 3) USBJ_INT_RAW |= USBJ_IN_TOKEN_REC;
     }
 }
@@ -77,21 +77,21 @@ static void setup(unsigned which) {
     /* A stale loader IN token must not choose development mode. */
     USBJ_INT_RAW = USBJ_IN_TOKEN_REC;
     USBJ_INT_CLR = 0;
-    CP32_GPIO_IN = CP32_GO_MASK;
-    CP32_GO_IO_MUX = 0xa5a5;
-    CP32_GPIO_ENABLE_W1TC = 0;
+    GPIO_IN = GO_MASK;
+    GO_IO_MUX = 0xa5a5;
+    GPIO_ENABLE_W1TC = 0;
 }
 
 int main(void) {
     setup(1);
     startup_usb_conn();
     assert(steps == 12 && !console_standalone);
-    assert(CP32_GPIO_ENABLE_W1TC == CP32_GO_MASK);
-    assert(CP32_GO_IO_MUX == ((0xa5a5 & ~(CP32_IO_MUX_PD | CP32_IO_MUX_FUNC_MASK)) |
-        CP32_IO_MUX_PU | CP32_IO_MUX_IE | CP32_IO_MUX_GPIO));
+    assert(GPIO_ENABLE_W1TC == GO_MASK);
+    assert(GO_IO_MUX == ((0xa5a5 & ~(IO_MUX_PD | IO_MUX_FUNC_MASK)) |
+        IO_MUX_PU | IO_MUX_IE | IO_MUX_GPIO));
     usbj_print("A");
     assert(USBJ_EP1 == 'A' && (fifo_conf & USBJ_WR_DONE));
-    cp32_console_poll();
+    console_poll();
     assert(!resets); /* No reset loop in development mode. */
 
     /* Host disappears: pay one bounded wait, then drop subsequent bytes. */
@@ -115,21 +115,21 @@ int main(void) {
         usbj_print("IRQ and shell diagnostics\r\n");
         usbj_print_u32(i);
         usbj_print_hex32(i);
-        cp32_console_poll();
+        console_poll();
     }
     assert(!fifo_reads && USBJ_EP1 == 0xdead && !resets);
     /* A charge cable/no reader does not restart a running shell. */
     USBJ_INT_RAW = 1u << 1;
-    CP32_GPIO_IN = CP32_GO_MASK;
-    cp32_console_poll();
+    GPIO_IN = GO_MASK;
+    console_poll();
     assert(!resets);
     USBJ_INT_RAW |= USBJ_IN_TOKEN_REC;
-    CP32_GPIO_IN = 0;
-    cp32_console_poll();
+    GPIO_IN = 0;
+    console_poll();
     assert(!resets); /* G0 must be released before a system reset. */
-    CP32_GPIO_IN = CP32_GO_MASK;
+    GPIO_IN = GO_MASK;
     if (setjmp(reset_target) == 0) {
-        cp32_console_poll();
+        console_poll();
         assert(0 && "new USB reader must request a full reset");
     }
     assert(resets == 1);
@@ -137,7 +137,7 @@ int main(void) {
     setup(3);
     startup_usb_conn();
     assert(steps == 3 && !console_standalone); /* USB wins a simultaneous press. */
-    cp32_console_poll();
+    console_poll();
     assert(!resets);
     puts("console boot, debounce, disconnected output and USB restart: PASS");
     return 0;

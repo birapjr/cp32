@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     '-I'+str(ROOT/'src/kernel'),
                     str(ROOT/'src/fs/super.c'), str(ROOT/'src/fs/utility.c'), str(ROOT/'src/fs/cache.c'), '-o', libpath], check=True)
     lib = C.CDLL(libpath)
-    lib.cp32_minix_super_read.argtypes = [Reader, C.c_uint, C.POINTER(Super)]
+    lib.minix_super_read.argtypes = [Reader, C.c_uint, C.POINTER(Super)]
 
     def check(expected=0, endian='<', capacity=65536, returned=24, **changes):
         fields = dict(ninodes=32, old_zones=0, imap=1, zmap=1, first=6,
@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory() as tmp:
             return returned
         out = Super(*([0xa5a5a5a5]*8))
         before = bytes(out)
-        result = lib.cp32_minix_super_read(read, capacity, C.byref(out))
+        result = lib.minix_super_read(read, capacity, C.byref(out))
         assert result == expected, (result, expected, fields)
         assert len(requests) == (0 if capacity < 2048 else 1)
         if result:

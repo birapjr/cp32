@@ -9,7 +9,7 @@ pre=r'''
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
-#define CP32_IRAM_EXT
+#define IRAM_EXT
 static unsigned kbd_ready,cardputer_keyboard_stale_events;
 static unsigned count,popped,reads,writes,cleared,enabled,sticky,upper;
 static unsigned fail_read,fail_write;

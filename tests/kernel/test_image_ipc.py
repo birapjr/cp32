@@ -13,7 +13,7 @@ pre=r'''
 #include <string.h>
 #define CHIP 4
 #define ESP32_S3 4
-#define CP32_IRAM_EXT
+#define IRAM_EXT
 #define PUBLIC
 #define PRIVATE static
 #define NR_SEGS 3
@@ -25,8 +25,8 @@ pre=r'''
 #define P_ZOMBIE 0200
 #define FS_PROC_NR 1
 #define MM_PROC_NR 0
-#define CP32_APP_DATA 0x3fcec000U
-#define CP32_APP_TOP 0x3fcf0000U
+#define APP_DATA 0x3fcec000U
+#define APP_TOP 0x3fcf0000U
 #define OK 0
 #define EFAULT -14
 #define NIL_PROC ((struct proc *)0)
@@ -45,7 +45,7 @@ static struct proc procs[NR_PROCS+NR_TASKS];
 static unsigned char live[32768],first[32768],second[32768],server[512];
 static unsigned backing_a=0x3fc900,backing_b=0x3fca00;
 static int a_owner=FS_PROC_NR,b_owner=MM_PROC_NR;
-static int cp32_mem_owned(unsigned base,unsigned clicks,int owner){
+static int mem_owned(unsigned base,unsigned clicks,int owner){
  assert(clicks==128);
  return (base==backing_a && owner==a_owner) || (base==backing_b && owner==b_owner);
 }
@@ -68,7 +68,7 @@ int main(void){
  for(int n=-1;n<NR_PROCS;n++){proc_addr(n)->p_nr=n;proc_addr(n)->p_flags=P_SLOT_FREE;}
  struct proc *a=proc_addr(3),*b=proc_addr(4),*c=proc_addr(5),*fs=proc_addr(1);
  a->p_flags=b->p_flags=c->p_flags=fs->p_flags=0;
- for(int n=3;n<=5;n++)proc_addr(n)->p_map[1]=(struct map){CP32_APP_DATA,CP32_APP_DATA>>8,64};
+ for(int n=3;n<=5;n++)proc_addr(n)->p_map[1]=(struct map){APP_DATA,APP_DATA>>8,64};
  fs->p_map[1]=(struct map){0x3fcb0000,0x3fcb00,2};
  a->p_shadow=backing_a;b->p_shadow=backing_b;
  const uintptr_t v=0x3fcefe00;unsigned at=v-0x3fce8000;
@@ -92,7 +92,7 @@ int main(void){
  /* Ownership transitions select the new backing; resident sibling unchanged. */
  a->p_shadow=0;b->p_shadow=backing_a;
  assert(numap(3,v,MESS_SIZE)==v && numap(4,v,MESS_SIZE)==0x3fc90000+at);
- assert(!numap(4,CP32_APP_TOP-4,8));assert(!numap(4,CP32_APP_DATA-1,1));
+ assert(!numap(4,APP_TOP-4,8));assert(!numap(4,APP_DATA-1,1));
  assert(!numap(4,UINTPTR_MAX-3,8));assert(!numap(4,v,0));
  b->p_flags=P_ZOMBIE;assert(!numap(4,v,1));b->p_flags=0;
  b->p_map[1].mem_phys++;assert(!numap(4,v,1));b->p_map[1].mem_phys--;

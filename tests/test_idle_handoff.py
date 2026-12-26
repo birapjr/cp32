@@ -34,7 +34,7 @@ HARNESS = r'''
 #include <setjmp.h>
 #include <stdio.h>
 #include <string.h>
-#define CP32_IRAM_EXT
+#define IRAM_EXT
 #define PRIVATE static
 #define NIL_PROC ((struct proc *)0)
 enum { IDLE = -7, FS_PROC_NR = 1, LOW_USER = 2 };
@@ -55,7 +55,7 @@ static struct proc *restore_owner, *restore_frame;
 void unlock(void) {}
 void status_line(const char *s, int state) { (void)s; (void)state; }
 void wdt_feed_all(void) {}
-void cp32_console_poll(void) { ++console_polls; }
+void console_poll(void) { ++console_polls; }
 void usbj_print(const char *s) { (void)s; }
 void usbj_print_u32(uint32_t value) { (void)value; }
 void delay(unsigned count)
@@ -64,7 +64,7 @@ void delay(unsigned count)
     /* Let one complete iteration run, including the former restore bypass. */
     if (++delays == 2) longjmp(exit_idle, 1);
 }
-void cp32_enter_initial_user(struct proc *frame)
+void enter_initial_user(struct proc *frame)
 {
     ++restores;
     restore_owner = proc_ptr;

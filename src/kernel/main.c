@@ -20,11 +20,11 @@ extern char _task_stack_start[];
 /* Unlike MINIX's separate shell process, CP32 keeps launch and FS work on
  * one call chain. Allocate a dedicated stack; never borrow MM's adjacent one.
  * The block remains owned by FS for the lifetime of this boot. */
-CP32_IRAM_EXT static reg_t cp32_fs_stack_allocate(void)
+IRAM_EXT static reg_t fs_stack_allocate(void)
 {
-  phys_clicks base = cp32_mem_alloc(CP32_FS_STACK_BYTES >> CLICK_SHIFT, FS_PROC_NR);
+  phys_clicks base = mem_alloc(FS_STACK_BYTES >> CLICK_SHIFT, FS_PROC_NR);
   if (!base) { panic("FS stack allocation", NO_NUM); return 0; }
-  return (reg_t)(base << CLICK_SHIFT) + CP32_FS_STACK_BYTES;
+  return (reg_t)(base << CLICK_SHIFT) + FS_STACK_BYTES;
 }
 
 extern void systimer_irq_start(void);
@@ -42,14 +42,14 @@ extern volatile int cp32_blocked_handoff_gate;
 extern volatile int cp32_user_handoff_gate;
 extern volatile uint32_t cp32_timer_irq_ticks;
 extern int _sendrec(int dest, message *m);
-extern void cp32_init_task(void);
+extern void init_task(void);
 extern unsigned cardputer_keyboard_stale_events;
 extern tty_t tty_table[];
 
 /* Only implemented services are runnable at boot. Keep reserved descriptors
  * and their frames available, but do not schedule copies of the idle loop.
  * MINIX runs IDLE only when the ready queues have no work. */
-CP32_IRAM_EXT static int cp32_boot_process_flags(int endpoint)
+IRAM_EXT static int boot_process_flags(int endpoint)
 {
   if (endpoint == TTY_PROC_NR || endpoint == CLOCK || endpoint == SYSTASK ||
       endpoint == MM_PROC_NR || endpoint == FS_PROC_NR || endpoint == MEM ||
@@ -60,7 +60,7 @@ CP32_IRAM_EXT static int cp32_boot_process_flags(int endpoint)
 /* Validate the first task-owned descriptor before the IRQ return path is
  * enabled.  CLOCK is the first production task and its private stack window
  * is the smallest useful proof that the saved call0 frame is self-owned. */
-static int cp32_boot_clock_descriptor_check(void)
+static int boot_clock_descriptor_check(void)
 {
   struct proc *rp = proc_addr(CLOCK);
   reg_t stack_lo = (reg_t)_stack_bottom;
@@ -80,7 +80,7 @@ static int cp32_boot_clock_descriptor_check(void)
   return TRUE;
 }
 
-CP32_IRAM_EXT void kernel_idle_loop(void)
+IRAM_EXT void kernel_idle_loop(void)
 {
   static uint32_t heartbeat;
   static uint32_t executions;
@@ -96,7 +96,7 @@ CP32_IRAM_EXT void kernel_idle_loop(void)
 
   for (;;) {
     wdt_feed_all();
-    cp32_console_poll();
+    console_poll();
     delay(100000);
     /* Only the IRQ/syscall return boundary may restore another task. IDLE
      * must retain its own frame until that boundary selects a ready process;
@@ -150,8 +150,8 @@ void main(void)
         (t == SYSTASK) ? (reg_t)sys_task :
         (t == TTY_PROC_NR) ? (reg_t)tty_task :
         (t == MM_PROC_NR) ? (reg_t)mm_task :
-        (t == FS_PROC_NR) ? (reg_t)cp32_tty_read_client :
-        (t == LOW_USER) ? (reg_t)cp32_init_task :
+        (t == FS_PROC_NR) ? (reg_t)tty_read_client :
+        (t == LOW_USER) ? (reg_t)init_task :
         (reg_t)kernel_idle_loop;
     /* The level-1 epilogue writes PS and uses RFE to clear EXCM.  Keep
      * INTLEVEL zero in the initial call0 task/server status. */
@@ -163,7 +163,7 @@ void main(void)
       rp->p_reg.sp = (kernel_stack + 4096) & ~0x0F;
       kernel_stack += 4096;
     } else if (t == FS_PROC_NR) {
-      rp->p_reg.sp = cp32_fs_stack_allocate();
+      rp->p_reg.sp = fs_stack_allocate();
     } else {
       rp->p_reg.sp = ((reg_t)_stack_bottom + 0x10000 +
                       (t * 4096) + 4096) & ~0x0F;
@@ -197,10 +197,10 @@ void main(void)
     rp->p_map[S].mem_phys = rp->p_reg.sp >> CLICK_SHIFT;
     rp->p_map[S].mem_len = 4;
     if (t == FS_PROC_NR) {
-      rp->p_map[S].mem_phys = (rp->p_reg.sp - CP32_FS_STACK_BYTES) >> CLICK_SHIFT;
-      rp->p_map[S].mem_len = CP32_FS_STACK_BYTES >> CLICK_SHIFT;
+      rp->p_map[S].mem_phys = (rp->p_reg.sp - FS_STACK_BYTES) >> CLICK_SHIFT;
+      rp->p_map[S].mem_len = FS_STACK_BYTES >> CLICK_SHIFT;
     }
-    rp->p_flags = cp32_boot_process_flags(t);
+    rp->p_flags = boot_process_flags(t);
 
     /* Implemented services, including MEM, suspend on their receive frames. */
     if (!isidlehardware(t) && rp->p_flags == 0) lock_ready(rp);
@@ -217,26 +217,26 @@ void main(void)
 
   status_line("systemer irq start", 0);
   usbj_print("[FEATURE IDS 226]");
-  usbj_print_u32((uint32_t)cp32_boot_clock_descriptor_check());
+  usbj_print_u32((uint32_t)boot_clock_descriptor_check());
   usbj_print("\r\n");
 
   usbj_print("[KBD probe=");
   usbj_print_u32((uint32_t)cardputer_keyboard_probe());
   usbj_print("]\r\n");
   {
-    phys_clicks probe = cp32_mem_alloc(1, FS_PROC_NR);
-    int denied = probe != 0 && cp32_mem_free(probe, MM_PROC_NR) == EACCES;
-    int released = probe != 0 && cp32_mem_free(probe, FS_PROC_NR) == OK;
-    int zero_rejected = cp32_mem_alloc(0, FS_PROC_NR) == 0;
-    int huge_rejected = cp32_mem_alloc((phys_clicks)0xFFFFFFFFu, FS_PROC_NR) == 0;
-    phys_clicks block_a = cp32_mem_alloc(2, FS_PROC_NR);
-    phys_clicks block_b = cp32_mem_alloc(3, FS_PROC_NR);
+    phys_clicks probe = mem_alloc(1, FS_PROC_NR);
+    int denied = probe != 0 && mem_free(probe, MM_PROC_NR) == EACCES;
+    int released = probe != 0 && mem_free(probe, FS_PROC_NR) == OK;
+    int zero_rejected = mem_alloc(0, FS_PROC_NR) == 0;
+    int huge_rejected = mem_alloc((phys_clicks)0xFFFFFFFFu, FS_PROC_NR) == 0;
+    phys_clicks block_a = mem_alloc(2, FS_PROC_NR);
+    phys_clicks block_b = mem_alloc(3, FS_PROC_NR);
     int fragmented = block_a != 0 && block_b == block_a + 2;
-    int owned = block_a != 0 && cp32_mem_owned(block_a, 2, FS_PROC_NR);
-    int merged = block_b != 0 && cp32_mem_free(block_b, FS_PROC_NR) == OK &&
-                 block_a != 0 && cp32_mem_free(block_a, FS_PROC_NR) == OK;
+    int owned = block_a != 0 && mem_owned(block_a, 2, FS_PROC_NR);
+    int merged = block_b != 0 && mem_free(block_b, FS_PROC_NR) == OK &&
+                 block_a != 0 && mem_free(block_a, FS_PROC_NR) == OK;
     int released_not_owned = block_a != 0 &&
-                             !cp32_mem_owned(block_a, 2, FS_PROC_NR);
+                             !mem_owned(block_a, 2, FS_PROC_NR);
   usbj_print("[MM probe alloc=");
     usbj_print_u32((uint32_t)(probe != 0));
     usbj_print(" release=");
@@ -270,20 +270,20 @@ void main(void)
   usbj_print_u32((uint32_t)kbd_count);
   usbj_print("]\r\n");
   {
-    int storage_result=cp32_root_init();
-#if !CP32_ROOT_RAM
-#ifdef CP32_SD_SOFT
+    int storage_result=root_init();
+#if !ROOT_RAM
+#ifdef SD_SOFT
     usbj_print("[SD V226 transport=gpio]\r\n");
 #else
     usbj_print("[SD V226 transport=spi2 init-hz=400000 read-hz=4000000]\r\n");
 #endif
 #endif
-  usbj_print("[ROOT V226 backend=" CP32_ROOT_NAME " result=");
+  usbj_print("[ROOT V226 backend=" ROOT_NAME " result=");
     if(storage_result<0)usbj_print("-");
     usbj_print_u32((uint32_t)(storage_result<0 ? -storage_result:storage_result));
   }
   usbj_print(" capacity=");
-  usbj_print_u32((uint32_t)cp32_root_capacity());
+  usbj_print_u32((uint32_t)root_capacity());
   usbj_print("]\r\n");
   cardputer_display_clear();
   usbj_print("[LCD clear-done]\r\n");
@@ -303,52 +303,52 @@ void main(void)
     usbj_print("[TEST SCHEDULER 2]\r\n");
 
     usbj_print("[CORE readyq=");
-    usbj_print_u32((uint32_t)cp32_ready_queue_check());
+    usbj_print_u32((uint32_t)ready_queue_check());
     usbj_print("]\r\n");
     usbj_print("[CORE heldq=");
-    usbj_print_u32((uint32_t)cp32_held_queue_check());
+    usbj_print_u32((uint32_t)held_queue_check());
     usbj_print("]\r\n");
     usbj_print("[CORE blockedowner=");
-    usbj_print_u32((uint32_t)cp32_blocked_owner_check());
+    usbj_print_u32((uint32_t)blocked_owner_check());
     usbj_print("]\r\n");
     usbj_print("[CORE blockedframe=");
-    usbj_print_u32((uint32_t)cp32_blocked_frame_check());
+    usbj_print_u32((uint32_t)blocked_frame_check());
     usbj_print("]\r\n");
     usbj_print("[CORE runtime=");
-    usbj_print_u32((uint32_t)cp32_runtime_owner_check());
+    usbj_print_u32((uint32_t)runtime_owner_check());
     usbj_print("]\r\n");
     usbj_print("[CORE maps=");
-    usbj_print_u32((uint32_t)cp32_map_state_check());
+    usbj_print_u32((uint32_t)map_state_check());
     usbj_print("]\r\n");
     usbj_print("[CORE flags=");
-    usbj_print_u32((uint32_t)cp32_process_flags_check());
+    usbj_print_u32((uint32_t)process_flags_check());
     usbj_print("]\r\n");
     usbj_print("[CORE contexts=");
-    usbj_print_u32((uint32_t)cp32_saved_context_check());
+    usbj_print_u32((uint32_t)saved_context_check());
     usbj_print("]\r\n");
     usbj_print("[CORE owners=");
-    usbj_print_u32((uint32_t)cp32_scheduler_owner_check());
+    usbj_print_u32((uint32_t)scheduler_owner_check());
     usbj_print("]\r\n");
     usbj_print("[CORE ipcstate=");
-    usbj_print_u32((uint32_t)cp32_ipc_state_check());
+    usbj_print_u32((uint32_t)ipc_state_check());
     usbj_print("]\r\n");
     usbj_print("[CORE ipcqueue=");
-    usbj_print_u32((uint32_t)cp32_ipc_queue_check());
+    usbj_print_u32((uint32_t)ipc_queue_check());
     usbj_print("]\r\n");
     usbj_print("[CORE ipclinks=");
-    usbj_print_u32((uint32_t)cp32_ipc_link_check());
+    usbj_print_u32((uint32_t)ipc_link_check());
     usbj_print("]\r\n");
     usbj_print("[CORE proctab=");
-    usbj_print_u32((uint32_t)cp32_process_table_check());
+    usbj_print_u32((uint32_t)process_table_check());
     usbj_print("]\r\n");
     usbj_print("[CORE tasks=");
-    usbj_print_u32((uint32_t)cp32_task_table_check());
+    usbj_print_u32((uint32_t)task_table_check());
     usbj_print("]\r\n");
     usbj_print("[CORE systask=");
-    usbj_print_u32((uint32_t)cp32_system_task_check());
+    usbj_print_u32((uint32_t)system_task_check());
     usbj_print("]\r\n");
   /* Keep image identity adjacent to the handoff into the idle workload. */
-#if CP32_UPDATE_APPS
+#if UPDATE_APPS
   usbj_print("[UPDATER 226 enabled]\r\n");
 #endif
   usbj_print("[TEST IDS 226]\r\n");

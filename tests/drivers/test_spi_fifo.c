@@ -43,7 +43,7 @@ static void reset(void)
 {
   memset(regs,0,sizeof(regs));starts=updates=pending=position=0;
   now=0xffffffe0U;hang=0;configured=0;echo=0;
-  cp32_spi_fifo_init(&spi);
+  spi_fifo_init(&spi);
   assert(regs[SD_SPI2_GATE/4]==3 && regs[SD_SPI2_CLOCK/4]==SD_SPI2_SLOW);
   assert(regs[SD_SPI2_USER/4]==((1U<<28)|(1U<<27)|1));
   assert(regs[SD_SPI2_MISC/4]==63 && !regs[SD_SPI2_INT_ENA/4]);
@@ -53,22 +53,22 @@ int main(void)
   unsigned sizes[]={1,3,4,63,64,65,512};uint8_t tx[514],rx[514];
   for(unsigned k=0;k<sizeof(sizes)/sizeof(*sizes);k++) {
     unsigned n=sizes[k];reset();memset(rx,0xcc,sizeof(rx));
-    assert(!cp32_spi_fifo_transfer(&spi,0,rx+1,n));
+    assert(!spi_fifo_transfer(&spi,0,rx+1,n));
     assert(starts==(n+63)/64 && updates==starts);
     for(unsigned i=0;i<n;i++)assert(rx[i+1]==(uint8_t)(i*17));
     assert(rx[0]==0xcc && rx[n+1]==0xcc);
     reset();echo=1;for(unsigned i=0;i<n;i++)tx[i+1]=(uint8_t)(i*3);
-    assert(!cp32_spi_fifo_transfer(&spi,tx+1,rx+1,n));
+    assert(!spi_fifo_transfer(&spi,tx+1,rx+1,n));
     for(unsigned i=0;i<n;i++)assert(rx[i+1]==(uint8_t)(tx[i+1]^0xa5));
   }
   for(unsigned mode=0;mode<2;mode++) {
     reset();hang=mode ? SD_SPI2_USR:SD_SPI2_UPDATE;
     memset(rx,0xcc,sizeof(rx));
-    assert(cp32_spi_fifo_transfer(&spi,0,rx,64)==CP32_SD_TIMEOUT && spi.failed);
+    assert(spi_fifo_transfer(&spi,0,rx,64)==SD_TIMEOUT && spi.failed);
     assert(rx[0]==0xcc);unsigned before=starts;
-    assert(cp32_spi_fifo_transfer(&spi,0,rx,1)==CP32_SD_IO && starts==before);
+    assert(spi_fifo_transfer(&spi,0,rx,1)==SD_IO && starts==before);
   }
-  reset();assert(!cp32_spi_fifo_transfer(&spi,0,0,1));
-  assert(!cp32_spi_fifo_transfer(&spi,0,0,0) && starts==1);
+  reset();assert(!spi_fifo_transfer(&spi,0,0,1));
+  assert(!spi_fifo_transfer(&spi,0,0,0) && starts==1);
   puts("SPI2 FIFO: byte order, unaligned/tail/512-byte bursts, UPDATE ordering, wrap and stuck-controller timeouts pass");
 }

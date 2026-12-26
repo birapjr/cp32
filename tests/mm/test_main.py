@@ -9,8 +9,8 @@ sys.dont_write_bytecode = True
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/'tests'))
 from test_idle_handoff import extract_function
-NAMES=['cp32_mem_allocator_init','cp32_mem_alloc','cp32_mem_free',
-       'cp32_mem_owned','numap','cp32_mm_source_valid','cp32_mm_handle_request','mm_task']
+NAMES=['mem_allocator_init','mem_alloc','mem_free',
+       'mem_owned','numap','mm_source_valid','mm_handle_request','mm_task']
 def source(name):
     if name == 'numap': return ROOT/'src/kernel/system.c'
     if name.startswith('cp32_mem_'): return ROOT/'src/mm/alloc.c'
@@ -23,7 +23,7 @@ PRELUDE=r'''
 #include <string.h>
 #include <setjmp.h>
 #include <minix/cp32_mm.h>
-#define CP32_IRAM_EXT
+#define IRAM_EXT
 #define PRIVATE static
 #define PUBLIC
 #define TRUE 1
@@ -34,10 +34,10 @@ PRELUDE=r'''
 #define NR_SEGS 3
 #define LOW_USER 2
 #define P_ZOMBIE 0200
-#define CP32_APP_DATA 0x3fcec000U
-#define CP32_APP_TOP 0x3fcf0000U
+#define APP_DATA 0x3fcec000U
+#define APP_TOP 0x3fcf0000U
 #define CLICK_SHIFT 8
-#define CP32_MAX_MEM_BLOCKS 64
+#define MAX_MEM_BLOCKS 64
 #define NIL_PROC ((struct proc*)0)
 enum { OK=0, EINVAL=-1, EACCES=-2, ENOMEM=-3, E_BAD_FCN=-4,
        P_SLOT_FREE=1, MM_PROC_NR=0, FS_PROC_NR=1, ANY=132, D=1 };
@@ -55,7 +55,7 @@ static struct proc proc[NR_TASKS+NR_PROCS];
 #define istaskp(p) ((p)->p_nr<0)
 static struct { phys_clicks base,size; } mem[3];
 struct cp32_mem_block { phys_clicks base,size; int owner,used; };
-static struct cp32_mem_block cp32_mem_blocks[CP32_MAX_MEM_BLOCKS];
+static struct cp32_mem_block cp32_mem_blocks[MAX_MEM_BLOCKS];
 static int cp32_mem_allocator_ready;
 static int receives,sends,traces,base,runtime_dispatches;
 static int lock_depth;
@@ -64,18 +64,18 @@ static void restore_lock(int n) { assert(lock_depth==n+1);lock_depth=n; }
 static jmp_buf stopped;
 static void usbj_print(const char *s) { (void)s; }
 static void panic(const char *s,int n) { (void)s; (void)n; assert(!"unexpected panic"); }
-static void cp32_trace_mm_receive(const message *m) { (void)m; traces++; }
+static void trace_mm_receive(const message *m) { (void)m; traces++; }
 /* Lifecycle dispatch has its own production-policy suite. Allocator requests
  * must pass through that dispatcher before reaching MM's original service. */
-static int cp32_runtime_dispatch(message *m) {
-  assert(m->m_type==CP32_MM_ALLOCATE || m->m_type==CP32_MM_RELEASE);
+static int runtime_dispatch(message *m) {
+  assert(m->m_type==MM_ALLOCATE || m->m_type==MM_RELEASE);
   runtime_dispatches++;return 0;
 }
 static int receive(int source,message *m) {
   assert(source==ANY);
   if (receives==400) longjmp(stopped,1);
   memset(m,0,sizeof(*m)); m->m_source=FS_PROC_NR;
-  m->m_type=(receives%2) ? CP32_MM_RELEASE : CP32_MM_ALLOCATE;
+  m->m_type=(receives%2) ? MM_RELEASE : MM_ALLOCATE;
   m->m1_i1=(receives%2) ? base : 1;
   receives++; return OK;
 }
@@ -98,28 +98,28 @@ int main(void) {
   mem[1].base=0x3FCA00; mem[1].size=512;
   if (!setjmp(stopped)) mm_task();
   assert(receives==400 && sends==400 && traces==400 && runtime_dispatches==400 && !lock_depth);
-  assert(!cp32_mem_owned(mem[1].base,1,FS_PROC_NR));
+  assert(!mem_owned(mem[1].base,1,FS_PROC_NR));
   /* Repeated service requests coalesce back into the full free region. */
-  assert(cp32_mem_alloc(512,FS_PROC_NR)==mem[1].base);
-  assert(cp32_mem_free(mem[1].base,FS_PROC_NR)==OK);
-  message m={FS_PROC_NR,CP32_MM_ALLOCATE,2};
-  assert(cp32_mm_handle_request(&m)==OK); int allocated=m.m1_i1;
-  m=(message){MM_PROC_NR,CP32_MM_RELEASE,allocated};
-  assert(cp32_mm_handle_request(&m)==EACCES);
-  assert(cp32_mem_owned(allocated,2,FS_PROC_NR));
-  m=(message){FS_PROC_NR,CP32_MM_RELEASE,allocated};
-  assert(cp32_mm_handle_request(&m)==OK);
-  m=(message){FS_PROC_NR,CP32_MM_RELEASE,allocated};
-  assert(cp32_mm_handle_request(&m)==EINVAL);
-  m=(message){FS_PROC_NR,CP32_MM_ALLOCATE,0};
-  assert(cp32_mm_handle_request(&m)==ENOMEM);
-  m=(message){FS_PROC_NR,CP32_MM_ALLOCATE,-1};
-  assert(cp32_mm_handle_request(&m)==ENOMEM);
+  assert(mem_alloc(512,FS_PROC_NR)==mem[1].base);
+  assert(mem_free(mem[1].base,FS_PROC_NR)==OK);
+  message m={FS_PROC_NR,MM_ALLOCATE,2};
+  assert(mm_handle_request(&m)==OK); int allocated=m.m1_i1;
+  m=(message){MM_PROC_NR,MM_RELEASE,allocated};
+  assert(mm_handle_request(&m)==EACCES);
+  assert(mem_owned(allocated,2,FS_PROC_NR));
+  m=(message){FS_PROC_NR,MM_RELEASE,allocated};
+  assert(mm_handle_request(&m)==OK);
+  m=(message){FS_PROC_NR,MM_RELEASE,allocated};
+  assert(mm_handle_request(&m)==EINVAL);
+  m=(message){FS_PROC_NR,MM_ALLOCATE,0};
+  assert(mm_handle_request(&m)==ENOMEM);
+  m=(message){FS_PROC_NR,MM_ALLOCATE,-1};
+  assert(mm_handle_request(&m)==ENOMEM);
   m=(message){FS_PROC_NR,999,1};
-  assert(cp32_mm_handle_request(&m)==E_BAD_FCN);
-  m=(message){2,CP32_MM_ALLOCATE,1};
-  assert(cp32_mm_handle_request(&m)==EINVAL);
-  assert(cp32_mem_alloc(512,FS_PROC_NR)==mem[1].base);
+  assert(mm_handle_request(&m)==E_BAD_FCN);
+  m=(message){2,MM_ALLOCATE,1};
+  assert(mm_handle_request(&m)==EINVAL);
+  assert(mem_alloc(512,FS_PROC_NR)==mem[1].base);
   puts("MM: 200 receive/allocate/release cycles, ownership, errors, coalescing and stack mapping passed");
   return 0;
 }

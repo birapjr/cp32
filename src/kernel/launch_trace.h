@@ -1,5 +1,5 @@
-#ifndef CP32_LAUNCH_TRACE_H
-#define CP32_LAUNCH_TRACE_H
+#ifndef LAUNCH_TRACE_H
+#define LAUNCH_TRACE_H
 
 enum cp32_launch_step {
   LAUNCH_LOAD, LAUNCH_ACCEPT, LAUNCH_ALLOC, LAUNCH_SLOT, LAUNCH_FILES,
@@ -8,9 +8,9 @@ enum cp32_launch_step {
   LAUNCH_EXIT, LAUNCH_FS_DROP, LAUNCH_DONE
 };
 
-void cp32_trace_launch(enum cp32_launch_step step, unsigned value);
-void cp32_trace_launch_tick(void);
-void cp32_trace_swap_begin(void);
-void cp32_trace_swap_end(void);
+void trace_launch(enum cp32_launch_step step, unsigned value);
+void trace_launch_tick(void);
+void trace_swap_begin(void);
+void trace_swap_end(void);
 
 #endif

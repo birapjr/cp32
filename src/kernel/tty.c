@@ -65,11 +65,11 @@
 
 /* MM owns blocked application reads; nonblocking TTY polls must keep the
  * visible cursor active between polls until completion or interruption. */
-extern int cp32_runtime_read_pending(void);
+extern int runtime_read_pending(void);
 static unsigned cp32_tty_read_reports;
 static volatile int cp32_console_ready;
 FORWARD _PROTOTYPE( void in_transfer, (tty_t *tp) );
-CP32_IRAM_EXT static int cp32_read_keyboard_event(unsigned char *event)
+IRAM_EXT static int read_keyboard_event(unsigned char *event)
 {
 	int result;
 	lock();
@@ -77,7 +77,7 @@ CP32_IRAM_EXT static int cp32_read_keyboard_event(unsigned char *event)
 	unlock();
 	return result;
 }
-CP32_IRAM_EXT static int cp32_cardputer_key(unsigned char event, char *ch)
+IRAM_EXT static int cardputer_key(unsigned char event, char *ch)
 {
 	static const char keys[4][15] = {
 		"`1234567890-=\b", "\tqwertyuiop[]\\",
@@ -113,7 +113,7 @@ CP32_IRAM_EXT static int cp32_cardputer_key(unsigned char event, char *ch)
 }
 /* SYSTIMER only posts a coalesced notification. TTY owns I2C, line
  * processing and replies; no device transaction runs on an interrupt stack. */
-CP32_IRAM_EXT PUBLIC void cp32_tty_poll_tick(void)
+IRAM_EXT PUBLIC void tty_poll_tick(void)
 {
   if (!cp32_console_ready) return;
   tty_table[0].tty_events = 1;
@@ -162,7 +162,7 @@ FORWARD _PROTOTYPE( int in_process, (tty_t *tp, char *buf, int count)	);
 #pragma GCC push_options
 #pragma GCC optimize ("Os")
 #endif
-CP32_IRAM_EXT static void cp32_trace_tty_read(unsigned count)
+IRAM_EXT static void trace_tty_read(unsigned count)
 {
 	if (++cp32_tty_read_reports == 1 ||
 	    (cp32_tty_read_reports % 500) == 0) {
@@ -219,7 +219,7 @@ PRIVATE struct winsize winsize_defaults;	/* = all zeroes */
 /*===========================================================================*
  *				tty_task				     *
  *===========================================================================*/
-CP32_IRAM_EXT PUBLIC void tty_task()
+IRAM_EXT PUBLIC void tty_task()
 {
 /* Main routine of the terminal task. */
 
@@ -294,7 +294,7 @@ CP32_IRAM_EXT PUBLIC void tty_task()
 #pragma GCC push_options
 #pragma GCC optimize ("Os")
 #endif
-CP32_IRAM_EXT PRIVATE void do_read(tp, m_ptr)
+IRAM_EXT PRIVATE void do_read(tp, m_ptr)
 register tty_t *tp;		/* pointer to tty struct */
 message *m_ptr;			/* pointer to message sent to the task */
 {
@@ -375,7 +375,7 @@ message *m_ptr;			/* pointer to message sent to the task */
 #pragma GCC push_options
 #pragma GCC optimize ("Os")
 #endif
-CP32_IRAM_EXT PRIVATE void do_write(tty_t *tp, message *m_ptr)
+IRAM_EXT PRIVATE void do_write(tty_t *tp, message *m_ptr)
 {
 /* A process wants to write on a terminal. */
   int r;
@@ -429,7 +429,7 @@ CP32_IRAM_EXT PRIVATE void do_write(tty_t *tp, message *m_ptr)
 #pragma GCC push_options
 #pragma GCC optimize ("Os")
 #endif
-CP32_IRAM_EXT PRIVATE void do_ioctl(tp, m_ptr)
+IRAM_EXT PRIVATE void do_ioctl(tp, m_ptr)
 register tty_t *tp;
 message *m_ptr;			/* pointer to message sent to task */
 {
@@ -643,7 +643,7 @@ message *m_ptr;			/* pointer to message sent to task */
 #pragma GCC push_options
 #pragma GCC optimize ("Os")
 #endif
-CP32_IRAM_EXT PRIVATE void do_open(tp, m_ptr)
+IRAM_EXT PRIVATE void do_open(tp, m_ptr)
 register tty_t *tp;
 message *m_ptr;			/* pointer to message sent to task */
 {
@@ -678,7 +678,7 @@ message *m_ptr;			/* pointer to message sent to task */
 #pragma GCC push_options
 #pragma GCC optimize ("Os")
 #endif
-CP32_IRAM_EXT PRIVATE void do_close(tp, m_ptr)
+IRAM_EXT PRIVATE void do_close(tp, m_ptr)
 register tty_t *tp;
 message *m_ptr;			/* pointer to message sent to task */
 {
@@ -708,7 +708,7 @@ message *m_ptr;			/* pointer to message sent to task */
 #pragma GCC push_options
 #pragma GCC optimize ("Os")
 #endif
-CP32_IRAM_EXT PRIVATE void do_cancel(tp, m_ptr)
+IRAM_EXT PRIVATE void do_cancel(tp, m_ptr)
 register tty_t *tp;
 message *m_ptr;			/* pointer to message sent to task */
 {
@@ -752,7 +752,7 @@ message *m_ptr;			/* pointer to message sent to task */
 #pragma GCC push_options
 #pragma GCC optimize ("Os")
 #endif
-CP32_IRAM_EXT PUBLIC void handle_events(tp)
+IRAM_EXT PUBLIC void handle_events(tp)
 tty_t *tp;			/* TTY to check for events. */
 {
 /* Handle any events pending on a TTY.  These events are usually device
@@ -791,11 +791,11 @@ tty_t *tp;			/* TTY to check for events. */
   if (tp->tty_incum >= tp->tty_min && tp->tty_inleft > 0) {
 		tty_reply(tp->tty_inrepcode, tp->tty_incaller, tp->tty_inproc,
 								tp->tty_incum);
-	cp32_trace_tty_read((unsigned)tp->tty_incum);
+	trace_tty_read((unsigned)tp->tty_incum);
 	tp->tty_inleft = tp->tty_incum = 0;
   }
   if(tp==tty_addr(0))
-    cardputer_display_cursor((tp->tty_inleft>0 || cp32_runtime_read_pending()) &&
+    cardputer_display_cursor((tp->tty_inleft>0 || runtime_read_pending()) &&
       (tp->tty_termios.c_lflag & ECHO), (unsigned)get_uptime());
 }
 
@@ -811,7 +811,7 @@ tty_t *tp;			/* TTY to check for events. */
 #pragma GCC push_options
 #pragma GCC optimize ("Os")
 #endif
-CP32_IRAM_EXT PRIVATE void in_transfer(tty_t *tp)
+IRAM_EXT PRIVATE void in_transfer(tty_t *tp)
 {
 /* Transfer bytes from the input queue to a process reading from a terminal. */
 
@@ -893,7 +893,7 @@ CP32_IRAM_EXT PRIVATE void in_transfer(tty_t *tp)
 #pragma GCC push_options
 #pragma GCC optimize ("Os")
 #endif
-CP32_IRAM_EXT PUBLIC int in_process(tp, buf, count)
+IRAM_EXT PUBLIC int in_process(tp, buf, count)
 register tty_t *tp;		/* terminal on which character has arrived */
 char *buf;			/* buffer with input characters */
 int count;			/* number of input characters */
@@ -1057,7 +1057,7 @@ int count;			/* number of input characters */
 /*===========================================================================*
  *				echo					     *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE int echo(tp, ch)
+IRAM_EXT PRIVATE int echo(tp, ch)
 register tty_t *tp;		/* terminal on which to echo */
 register int ch;		/* pointer to character to echo */
 {
@@ -1119,7 +1119,7 @@ register int ch;		/* pointer to character to echo */
 /*==========================================================================*
  *				rawecho					    *
  *==========================================================================*/
-CP32_IRAM_EXT PRIVATE void rawecho(tp, ch)
+IRAM_EXT PRIVATE void rawecho(tp, ch)
 register tty_t *tp;
 int ch;
 {
@@ -1133,7 +1133,7 @@ int ch;
 /*==========================================================================*
  *				back_over				    *
  *==========================================================================*/
-CP32_IRAM_EXT PRIVATE int back_over(tp)
+IRAM_EXT PRIVATE int back_over(tp)
 register tty_t *tp;
 {
 /* Backspace to previous character on screen and erase it. */
@@ -1163,7 +1163,7 @@ register tty_t *tp;
 /*==========================================================================*
  *				reprint					    *
  *==========================================================================*/
-CP32_IRAM_EXT PRIVATE void reprint(tp)
+IRAM_EXT PRIVATE void reprint(tp)
 register tty_t *tp;		/* pointer to tty struct */
 {
 /* Restore what has been echoed to screen before if the user input has been
@@ -1203,7 +1203,7 @@ register tty_t *tp;		/* pointer to tty struct */
 /*==========================================================================*
  *				out_process				    *
  *==========================================================================*/
-CP32_IRAM_EXT PUBLIC void out_process(tty_t *tp, char *bstart, char *bpos,
+IRAM_EXT PUBLIC void out_process(tty_t *tp, char *bstart, char *bpos,
                                        char *bend, int *icount, int *ocount)
 {
 /* Perform output processing on a circular buffer.  *icount is the number of
@@ -1293,7 +1293,7 @@ out_done:
 #pragma GCC push_options
 #pragma GCC optimize ("Os")
 #endif
-CP32_IRAM_EXT PRIVATE void dev_ioctl(tp)
+IRAM_EXT PRIVATE void dev_ioctl(tp)
 tty_t *tp;
 {
 /* The ioctl's TCSETSW, TCSETSF and TCDRAIN wait for output to finish to make
@@ -1327,7 +1327,7 @@ tty_t *tp;
 #pragma GCC push_options
 #pragma GCC optimize ("Os")
 #endif
-CP32_IRAM_EXT PRIVATE void setattr(tp)
+IRAM_EXT PRIVATE void setattr(tp)
 tty_t *tp;
 {
 /* Apply the new line attributes (raw/canonical, line speed, etc.) */
@@ -1387,7 +1387,7 @@ tty_t *tp;
 /*===========================================================================*
  *				tty_reply				     *
  *===========================================================================*/
-CP32_IRAM_EXT PUBLIC void tty_reply(code, replyee, proc_nr, status)
+IRAM_EXT PUBLIC void tty_reply(code, replyee, proc_nr, status)
 int code;			/* TASK_REPLY or REVIVE */
 int replyee;			/* destination address for the reply */
 int proc_nr;			/* to whom should the reply go? */
@@ -1408,7 +1408,7 @@ int status;			/* reply code */
 /*===========================================================================*
  *				sigchar					     *
  *===========================================================================*/
-CP32_IRAM_EXT PUBLIC void sigchar(tp, sig)
+IRAM_EXT PUBLIC void sigchar(tp, sig)
 register tty_t *tp;
 int sig;			/* SIGINT, SIGQUIT, SIGKILL or SIGHUP */
 {
@@ -1433,7 +1433,7 @@ int sig;			/* SIGINT, SIGQUIT, SIGKILL or SIGHUP */
 /*==========================================================================*
  *				tty_icancel				    *
  *==========================================================================*/
-CP32_IRAM_EXT PRIVATE void tty_icancel(tp)
+IRAM_EXT PRIVATE void tty_icancel(tp)
 register tty_t *tp;
 {
 /* Discard all pending input, tty buffer or device. */
@@ -1451,7 +1451,7 @@ register tty_t *tp;
 #pragma GCC push_options
 #pragma GCC optimize ("Os")
 #endif
-CP32_IRAM_EXT PRIVATE void tty_init(tp)
+IRAM_EXT PRIVATE void tty_init(tp)
 tty_t *tp;			/* TTY line to initialize. */
 {
 /* Initialize tty structure and call device initialization routines. */
@@ -1479,7 +1479,7 @@ tty_t *tp;			/* TTY line to initialize. */
 /*==========================================================================*
  *				tty_wakeup				    *
  *==========================================================================*/
-CP32_IRAM_EXT PUBLIC void tty_wakeup(now)
+IRAM_EXT PUBLIC void tty_wakeup(now)
 clock_t now;				/* current time */
 {
 /* Wake up TTY when something interesting is happening on one of the terminal
@@ -1508,7 +1508,7 @@ clock_t now;				/* current time */
 /*===========================================================================*
  *				settimer				     *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE void settimer(tp, on)
+IRAM_EXT PRIVATE void settimer(tp, on)
 tty_t *tp;			/* line to set or unset a timer on */
 int on;				/* set timer if true, otherwise unset */
 {
@@ -1542,7 +1542,7 @@ int on;				/* set timer if true, otherwise unset */
 /*==========================================================================*
  *				tty_devnop				    *
  *==========================================================================*/
-CP32_IRAM_EXT PUBLIC void tty_devnop(tp)
+IRAM_EXT PUBLIC void tty_devnop(tp)
 tty_t *tp;
 {
   /* Some functions need not be implemented at the device level. */
@@ -1554,7 +1554,7 @@ tty_t *tp;
 #pragma GCC push_options
 #pragma GCC optimize ("Os")
 #endif
-CP32_IRAM_EXT static void cp32_trace_tty_write(unsigned bytes, uint32_t ticks)
+IRAM_EXT static void trace_tty_write(unsigned bytes, uint32_t ticks)
 {
   static unsigned reports;
   if (++reports <= 8 || reports % 500 == 0) {
@@ -1572,7 +1572,7 @@ CP32_IRAM_EXT static void cp32_trace_tty_write(unsigned bytes, uint32_t ticks)
 
 /* MINIX cons_write's bounded copy/complete contract, with ST7789 output.
  * The caller remains blocked in IPC while TTY owns its copied output bytes. */
-CP32_IRAM_EXT PRIVATE void cp32_console_write(tty_t *tp)
+IRAM_EXT PRIVATE void console_write(tty_t *tp)
 {
   char buffer[64], expanded[8];
   int result = OK;
@@ -1602,7 +1602,7 @@ CP32_IRAM_EXT PRIVATE void cp32_console_write(tty_t *tp)
   cardputer_display_end_batch();
   if (cardputer_display_faulted()) result = EIO;
   if (result == OK) result = tp->tty_outcum;
-  cp32_trace_tty_write((unsigned)tp->tty_outcum,
+  trace_tty_write((unsigned)tp->tty_outcum,
                        (uint32_t)get_uptime() - started);
   tp->tty_outleft = tp->tty_outcum = 0;
   tty_reply(tp->tty_outrepcode, tp->tty_outcaller, tp->tty_outproc, result);
@@ -1610,7 +1610,7 @@ CP32_IRAM_EXT PRIVATE void cp32_console_write(tty_t *tp)
 
 /* Poll a bounded controller FIFO batch in TTY task context. The existing
  * decoder supplies characters; MINIX in_process supplies editing and EOT/EOF. */
-CP32_IRAM_EXT PRIVATE void cp32_console_read(tty_t *tp)
+IRAM_EXT PRIVATE void console_read(tty_t *tp)
 {
   unsigned drained;
   unsigned char event;
@@ -1624,8 +1624,8 @@ CP32_IRAM_EXT PRIVATE void cp32_console_read(tty_t *tp)
       continue;
     }
     if (!cardputer_keyboard_interrupt_asserted()) break;
-    if (cp32_read_keyboard_event(&event) <= 0) break;
-    if (!cp32_cardputer_key(event, &ch)) continue;
+    if (read_keyboard_event(&event) <= 0) break;
+    if (!cardputer_key(event, &ch)) continue;
     /* The physical Backspace key produces BS; the default MINIX erase is DEL.
      * In raw mode preserve the original byte. */
     if (ch == '\b' && (tp->tty_termios.c_lflag & ICANON))
@@ -1634,7 +1634,7 @@ CP32_IRAM_EXT PRIVATE void cp32_console_read(tty_t *tp)
   }
 }
 
-CP32_IRAM_EXT PRIVATE void cp32_console_echo(tty_t *tp, int ch)
+IRAM_EXT PRIVATE void console_echo(tty_t *tp, int ch)
 {
   char expanded[8];
   int consumed = 1, produced = sizeof(expanded), i;
@@ -1651,15 +1651,15 @@ CP32_IRAM_EXT PRIVATE void cp32_console_echo(tty_t *tp, int ch)
 }
 
 /* The console owns both keyboard input and LCD output. */
-CP32_IRAM_EXT PUBLIC void scr_init(tp)
+IRAM_EXT PUBLIC void scr_init(tp)
 tty_t *tp;
 {
-  tp->tty_devread = cp32_console_read;
-  tp->tty_devwrite = cp32_console_write;
-  tp->tty_echo = cp32_console_echo;
+  tp->tty_devread = console_read;
+  tp->tty_devwrite = console_write;
+  tp->tty_echo = console_echo;
 }
 
-CP32_IRAM_EXT PUBLIC void rs_init(tp)
+IRAM_EXT PUBLIC void rs_init(tp)
 tty_t *tp;
 {
   tp->tty_devread = tty_devnop;
@@ -1671,7 +1671,7 @@ tty_t *tp;
 /*===========================================================================*
  *				compat_getp				     *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE int compat_getp(tp, sg)
+IRAM_EXT PRIVATE int compat_getp(tp, sg)
 tty_t *tp;
 struct sgttyb *sg;
 {
@@ -1724,7 +1724,7 @@ struct sgttyb *sg;
 /*===========================================================================*
  *				compat_getc				     *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE int compat_getc(tp, tc)
+IRAM_EXT PRIVATE int compat_getc(tp, tc)
 tty_t *tp;
 struct tchars *tc;
 {
@@ -1743,7 +1743,7 @@ struct tchars *tc;
 /*===========================================================================*
  *				compat_setp				     *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE int compat_setp(tp, sg)
+IRAM_EXT PRIVATE int compat_setp(tp, sg)
 tty_t *tp;
 struct sgttyb *sg;
 {
@@ -1855,7 +1855,7 @@ struct sgttyb *sg;
 /*===========================================================================*
  *				compat_setc				     *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE int compat_setc(tp, tc)
+IRAM_EXT PRIVATE int compat_setc(tp, tc)
 tty_t *tp;
 struct tchars *tc;
 {
@@ -1906,7 +1906,7 @@ PRIVATE struct s2s {
 /*===========================================================================*
  *				tspd2sgspd				     *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE int tspd2sgspd(tspd)
+IRAM_EXT PRIVATE int tspd2sgspd(tspd)
 speed_t tspd;
 {
 /* Translate a termios speed to sgtty speed. */
@@ -1922,7 +1922,7 @@ speed_t tspd;
 /*===========================================================================*
  *				sgspd2tspd				     *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE speed_t sgspd2tspd(sgspd)
+IRAM_EXT PRIVATE speed_t sgspd2tspd(sgspd)
 int sgspd;
 {
 /* Translate a sgtty speed to termios speed. */
@@ -1939,7 +1939,7 @@ int sgspd;
 /*===========================================================================*
  *				do_ioctl_compat				     *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE void do_ioctl_compat(tp, m_ptr)
+IRAM_EXT PRIVATE void do_ioctl_compat(tp, m_ptr)
 tty_t *tp;
 message *m_ptr;
 {

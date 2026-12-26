@@ -127,9 +127,9 @@ FORWARD _PROTOTYPE( void do_setalarm,     (message *m_ptr) );
 FORWARD _PROTOTYPE( void cause_alarm,     (void) );
 FORWARD _PROTOTYPE( void do_setsyn_alrm,  (message *m_ptr) );
 FORWARD _PROTOTYPE( int  clock_handler,   (int irq) );
-PUBLIC int cp32_clock_task_dispatch(int opcode);
+PUBLIC int clock_task_dispatch(int opcode);
 
-CP32_IRAM_EXT PUBLIC int cp32_irq_register(unsigned line, cp32_irq_handler_t handler)
+IRAM_EXT PUBLIC int irq_register(unsigned line, cp32_irq_handler_t handler)
 {
   if (line >= 32 || handler == (cp32_irq_handler_t)0)
     return -1;
@@ -139,7 +139,7 @@ CP32_IRAM_EXT PUBLIC int cp32_irq_register(unsigned line, cp32_irq_handler_t han
 
 /* Removable production trace: one report per exception entry kind. Read the
  * actual C stack, not the saved application's SP. EXCM keeps updates atomic. */
-CP32_IRAM_EXT PUBLIC void cp32_trace_exception_stack(unsigned kind)
+IRAM_EXT PUBLIC void trace_exception_stack(unsigned kind)
 {
 #if defined(__XTENSA__)
   static unsigned seen;
@@ -159,10 +159,10 @@ CP32_IRAM_EXT PUBLIC void cp32_trace_exception_stack(unsigned kind)
 
 /* IRQ entry supplies INTERRUPT & INTENABLE. Dispatch each enabled pending
  * CPU line; keep enabled unregistered sources visible in unknown_count. */
-CP32_IRAM_EXT PUBLIC void cp32_irq_dispatch(cp32_irq_frame_t *frame, uint32_t pending)
+IRAM_EXT PUBLIC void irq_dispatch(cp32_irq_frame_t *frame, uint32_t pending)
 {
   unsigned line;
-  cp32_trace_exception_stack(cp32_irq_saved_owner != NIL_PROC &&
+  trace_exception_stack(cp32_irq_saved_owner != NIL_PROC &&
       cp32_irq_saved_owner->p_nr > LOW_USER ? 4:1);
   for (line = 0; line < 32; line++) {
     uint32_t bit = 1u << line;
@@ -175,11 +175,11 @@ CP32_IRAM_EXT PUBLIC void cp32_irq_dispatch(cp32_irq_frame_t *frame, uint32_t pe
 }
 
 /* Recurring timer diagnostics: retain startup samples, then report sparsely. */
-#define CP32_TIMER_TRACE_INTERVAL 5000u
+#define TIMER_TRACE_INTERVAL 5000u
 
-CP32_IRAM_EXT PRIVATE void cp32_print_irq_status(void)
+IRAM_EXT PRIVATE void print_irq_status(void)
 {
-#if CP32_VERBOSE_DIAGNOSTICS
+#if VERBOSE_DIAGNOSTICS
   int owner = cp32_irq_saved_owner != NIL_PROC ? cp32_irq_saved_owner->p_nr : 9999;
   int selected = proc_ptr != NIL_PROC ? proc_ptr->p_nr : 9999;
   int handed_off = cp32_irq_saved_owner != NIL_PROC &&
@@ -199,9 +199,9 @@ CP32_IRAM_EXT PRIVATE void cp32_print_irq_status(void)
 
 /* Removable bring-up diagnostics.  Capture before/after rearm without USB
  * output between the counter read and comparator load.  The first two
- * samples prove a second delivery; later samples are limited to CP32_TIMER_TRACE_INTERVAL ticks.
+ * samples prove a second delivery; later samples are limited to TIMER_TRACE_INTERVAL ticks.
  */
-#if CP32_VERBOSE_DIAGNOSTICS
+#if VERBOSE_DIAGNOSTICS
 struct cp32_systimer_sample {
   uint64_t counter;
   uint64_t target;
@@ -212,12 +212,12 @@ PRIVATE struct cp32_systimer_sample cp32_systimer_after;
 PRIVATE uint64_t cp32_systimer_deadline;
 PRIVATE int cp32_systimer_sample_ready;
 
-CP32_IRAM_EXT PRIVATE int cp32_systimer_trace_due(void)
+IRAM_EXT PRIVATE int systimer_trace_due(void)
 {
-  return cp32_timer_irq_ticks <= 2 || (cp32_timer_irq_ticks % CP32_TIMER_TRACE_INTERVAL) == 0;
+  return cp32_timer_irq_ticks <= 2 || (cp32_timer_irq_ticks % TIMER_TRACE_INTERVAL) == 0;
 }
 
-CP32_IRAM_EXT PRIVATE void cp32_systimer_capture(struct cp32_systimer_sample *s)
+IRAM_EXT PRIVATE void systimer_capture(struct cp32_systimer_sample *s)
 {
   s->counter = systimer_unit0_read();
   s->target = systimer_target0_read();
@@ -226,20 +226,20 @@ CP32_IRAM_EXT PRIVATE void cp32_systimer_capture(struct cp32_systimer_sample *s)
   s->status = REG_READ(SYSTIMER_INT_ST_REG);
 }
 
-CP32_IRAM_EXT PRIVATE void cp32_systimer_print_ticks(uint64_t ticks)
+IRAM_EXT PRIVATE void systimer_print_ticks(uint64_t ticks)
 {
   usbj_print_hex32((uint32_t)(ticks >> 32));
   usbj_print(":");
   usbj_print_hex32((uint32_t)ticks);
 }
 
-CP32_IRAM_EXT PRIVATE void cp32_systimer_print_sample(
+IRAM_EXT PRIVATE void systimer_print_sample(
     const char *phase, const struct cp32_systimer_sample *s)
 {
   usbj_print("[SYSTIMER V44 n="); usbj_print_u32(cp32_timer_irq_ticks);
   usbj_print(phase);
-  usbj_print(" now="); cp32_systimer_print_ticks(s->counter);
-  usbj_print(" target="); cp32_systimer_print_ticks(s->target);
+  usbj_print(" now="); systimer_print_ticks(s->counter);
+  usbj_print(" target="); systimer_print_ticks(s->target);
   usbj_print(" conf="); usbj_print_hex32(s->conf);
   usbj_print(" raw="); usbj_print_hex32(s->raw);
   usbj_print(" st="); usbj_print_hex32(s->status);
@@ -247,9 +247,9 @@ CP32_IRAM_EXT PRIVATE void cp32_systimer_print_sample(
 }
 #endif
 
-CP32_IRAM_EXT PRIVATE void cp32_systimer_report_return(void)
+IRAM_EXT PRIVATE void systimer_report_return(void)
 {
-#if CP32_VERBOSE_DIAGNOSTICS
+#if VERBOSE_DIAGNOSTICS
   uint32_t intenable, pending, ps;
   struct proc *rp;
   if (!cp32_systimer_sample_ready) return;
@@ -260,10 +260,10 @@ CP32_IRAM_EXT PRIVATE void cp32_systimer_report_return(void)
   rp = (struct proc *)(cp32_context_handoff_gate ?
       cp32_irq_return_proc : cp32_irq_saved_owner);
 
-  cp32_systimer_print_sample(" before", &cp32_systimer_before);
-  cp32_systimer_print_sample(" after", &cp32_systimer_after);
+  systimer_print_sample(" before", &cp32_systimer_before);
+  systimer_print_sample(" after", &cp32_systimer_after);
   usbj_print("[SYSTIMER V44 return deadline=");
-  cp32_systimer_print_ticks(cp32_systimer_deadline);
+  systimer_print_ticks(cp32_systimer_deadline);
   usbj_print(" ena="); usbj_print_hex32(REG_READ(SYSTIMER_INT_ENA_REG));
   usbj_print(" ien="); usbj_print_hex32(intenable);
   usbj_print(" pending="); usbj_print_hex32(pending);
@@ -273,15 +273,15 @@ CP32_IRAM_EXT PRIVATE void cp32_systimer_report_return(void)
   /* RFE clears EXCM; show the status the selected context will run with. */
   usbj_print(" psout=");
   usbj_print_hex32(rp == NIL_PROC ? 0 : (rp->p_reg.psw & ~0x10u));
-  usbj_print(" frame="); usbj_print_u32(cp32_irq_return_frame_check());
+  usbj_print(" frame="); usbj_print_u32(irq_return_frame_check());
   usbj_print("]\r\n");
 #endif
 }
 
 /* Removable trace of initial FS entry and its first scheduled resumption. */
-CP32_IRAM_EXT PRIVATE void cp32_trace_fs_return(void)
+IRAM_EXT PRIVATE void trace_fs_return(void)
 {
-#if CP32_VERBOSE_DIAGNOSTICS
+#if VERBOSE_DIAGNOSTICS
   static unsigned reports;
   struct proc *rp = (struct proc *)cp32_irq_return_proc;
   if (!cp32_context_handoff_gate || rp == NIL_PROC ||
@@ -295,13 +295,13 @@ CP32_IRAM_EXT PRIVATE void cp32_trace_fs_return(void)
   usbj_print(" a15="); usbj_print_hex32(rp->p_reg.a[15]);
   usbj_print(" sar="); usbj_print_hex32(rp->p_reg.sar);
   usbj_print(" lcount="); usbj_print_hex32(rp->p_reg.lcount);
-  usbj_print(" frame="); usbj_print_u32(cp32_irq_return_frame_check());
+  usbj_print(" frame="); usbj_print_u32(irq_return_frame_check());
   usbj_print("]\r\n");
 #endif
 }
 
 /* Removable trace after a real receive returns to CLOCK's task stack. */
-CP32_IRAM_EXT PRIVATE void cp32_trace_clock_receive(void)
+IRAM_EXT PRIVATE void trace_clock_receive(void)
 {
   static unsigned received;
   int saved_ps;
@@ -323,7 +323,7 @@ CP32_IRAM_EXT PRIVATE void cp32_trace_clock_receive(void)
 /*===========================================================================*
  *                              clock_task                                    *
  *===========================================================================*/
-CP32_IRAM_EXT PUBLIC void clock_task()
+IRAM_EXT PUBLIC void clock_task()
 {
   static unsigned clock_task_reports;
 /* Main program of clock task.  It corrects realtime by adding pending
@@ -332,7 +332,7 @@ CP32_IRAM_EXT PUBLIC void clock_task()
  */
   int opcode;
 
-  #if CP32_VERBOSE_DIAGNOSTICS
+  #if VERBOSE_DIAGNOSTICS
   if (++clock_task_reports == 1 || (clock_task_reports % 50) == 0)
     usbj_print("[CLOCK_TASK]\r\n");
   #endif
@@ -345,15 +345,15 @@ CP32_IRAM_EXT PUBLIC void clock_task()
     opcode = mc.m_type;
     if (opcode == HARD_INT && mc.m_source != HARDWARE)
       panic("CLOCK interrupt source", mc.m_source);
-    cp32_trace_clock_receive();
-    if (cp32_clock_task_dispatch(opcode) && send(mc.m_source, &mc) != OK)
+    trace_clock_receive();
+    if (clock_task_dispatch(opcode) && send(mc.m_source, &mc) != OK)
       panic("CLOCK reply failed", NO_NUM);
   }
 }
 
 /* Dispatch one already-received CLOCK message.  Keeping this separate makes
  * the task-context behavior testable before its blocking loop is enabled. */
-CP32_IRAM_EXT PUBLIC int cp32_clock_task_dispatch(int opcode)
+IRAM_EXT PUBLIC int clock_task_dispatch(int opcode)
 {
   int saved_ps = lock_save();
   cp32_clock_dispatch_count++;
@@ -378,7 +378,7 @@ CP32_IRAM_EXT PUBLIC int cp32_clock_task_dispatch(int opcode)
 /*===========================================================================*
  *                              do_clocktick                                  *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE void do_clocktick()
+IRAM_EXT PRIVATE void do_clocktick()
 {
 /* Called on clock ticks when significant work is needed (alarm expired,
  * or quantum used up).  Not called on every tick.
@@ -434,7 +434,7 @@ CP32_IRAM_EXT PRIVATE void do_clocktick()
 /*===========================================================================*
  *                              do_getuptime                                  *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE void do_getuptime()
+IRAM_EXT PRIVATE void do_getuptime()
 {
 /* Return the current clock uptime in ticks. */
   mc.NEW_TIME = realtime;
@@ -444,7 +444,7 @@ CP32_IRAM_EXT PRIVATE void do_getuptime()
 /*===========================================================================*
  *                              get_uptime                                    *
  *===========================================================================*/
-CP32_IRAM_EXT PUBLIC clock_t get_uptime()
+IRAM_EXT PUBLIC clock_t get_uptime()
 {
 /* Return uptime in ticks for callers outside the clock task.
  * Guards pending_ticks with lock/unlock to get a consistent snapshot.
@@ -460,7 +460,7 @@ CP32_IRAM_EXT PUBLIC clock_t get_uptime()
 /*===========================================================================*
  *                              do_get_time                                   *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE void do_get_time()
+IRAM_EXT PRIVATE void do_get_time()
 {
 /* Return the current wall-clock time in seconds. */
   mc.NEW_TIME = boot_time + realtime / HZ;
@@ -470,7 +470,7 @@ CP32_IRAM_EXT PRIVATE void do_get_time()
 /*===========================================================================*
  *                              do_set_time                                   *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE void do_set_time(m_ptr)
+IRAM_EXT PRIVATE void do_set_time(m_ptr)
 message *m_ptr;
 {
 /* Set the real time clock.  Only the superuser can use this call. */
@@ -481,7 +481,7 @@ message *m_ptr;
 /*===========================================================================*
  *                              do_setalarm                                   *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE void do_setalarm(m_ptr)
+IRAM_EXT PRIVATE void do_setalarm(m_ptr)
 message *m_ptr;
 {
 /* A process wants an alarm signal or a task wants a watchdog function
@@ -506,7 +506,7 @@ message *m_ptr;
 /*===========================================================================*
  *                              do_setsyn_alrm                                *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE void do_setsyn_alrm(m_ptr)
+IRAM_EXT PRIVATE void do_setsyn_alrm(m_ptr)
 message *m_ptr;
 {
 /* A process wants a synchronous alarm. */
@@ -526,7 +526,7 @@ message *m_ptr;
 /*===========================================================================*
  *                              common_setalarm                               *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE void common_setalarm(proc_nr, delta_ticks, function)
+IRAM_EXT PRIVATE void common_setalarm(proc_nr, delta_ticks, function)
 int        proc_nr;
 long       delta_ticks;
 watchdog_t function;
@@ -547,7 +547,7 @@ watchdog_t function;
 
 /* Bounded bring-up hook: arm a task watchdog without entering the clock task
  * service loop.  The normal clock ISR/do_clocktick path performs the expiry. */
-CP32_IRAM_EXT PRIVATE void cause_alarm()
+IRAM_EXT PRIVATE void cause_alarm()
 {
 /* Called when a synchronous alarm fires.  Notify the syn_alrm_task.
  * watchdog_proc holds the proc_nr of the target (set just before call).
@@ -562,7 +562,7 @@ CP32_IRAM_EXT PRIVATE void cause_alarm()
 /*===========================================================================*
  *                              syn_alrm_task                                 *
  *===========================================================================*/
-CP32_IRAM_EXT PUBLIC void syn_alrm_task()
+IRAM_EXT PUBLIC void syn_alrm_task()
 {
 /* Main program of the synchronous alarm task.
  * Receives wake-ups from cause_alarm() (clock task ISR context) and
@@ -605,7 +605,7 @@ CP32_IRAM_EXT PUBLIC void syn_alrm_task()
 /* MINIX clock.c charges the interrupted process and bills task time to the
  * current user. CP32 irq.S increments from zero to one on first entry, unlike
  * MINIX's outer-entry zero convention. Capture ownership before any wakeup. */
-CP32_IRAM_EXT static void cp32_clock_charge(unsigned ticks)
+IRAM_EXT static void clock_charge(unsigned ticks)
 {
   struct proc *owner=k_reenter>1 ? proc_addr(HARDWARE):
     k_reenter==1 ? (struct proc *)cp32_irq_saved_owner:proc_ptr;
@@ -645,15 +645,15 @@ int irq;
 
   /* The registered device handler owns acknowledgement: clearing the level
    * source before assembly reads INTERRUPT can hide it from dispatch. */
-#if CP32_VERBOSE_DIAGNOSTICS
-  if (cp32_systimer_trace_due()) cp32_systimer_capture(&cp32_systimer_before);
+#if VERBOSE_DIAGNOSTICS
+  if (systimer_trace_due()) systimer_capture(&cp32_systimer_before);
 #endif
   {
     uint64_t deadline = systimer_target0_rearm();
-#if CP32_VERBOSE_DIAGNOSTICS
-    if (cp32_systimer_trace_due()) {
+#if VERBOSE_DIAGNOSTICS
+    if (systimer_trace_due()) {
       cp32_systimer_deadline = deadline;
-      cp32_systimer_capture(&cp32_systimer_after);
+      systimer_capture(&cp32_systimer_after);
       cp32_systimer_sample_ready = 1;
     }
 #endif
@@ -661,13 +661,13 @@ int irq;
 
   ticks=lost_ticks+1;
   lost_ticks=0;
-  cp32_clock_charge(ticks);
+  clock_charge(ticks);
 
   /* Wakeups can select another process; account the interrupted owner first. */
-  cp32_tty_poll_tick();
+  tty_poll_tick();
   /* MM polls FS when a terminal read is parked. Accounting and scheduler
    * handoff remain active on every tick, including CPU-only workloads. */
-  if(cp32_runtime_needs_tick())interrupt(MM_PROC_NR);
+  if(runtime_needs_tick())interrupt(MM_PROC_NR);
 
   /* Step 4: Accumulate ticks; compute virtual 'now' for alarm/TTY checks. */
   pending_ticks += ticks;
@@ -701,14 +701,14 @@ int irq;
 }
 
 /* Called from the level-1 handler; disabled until scheduler handoff is safe. */
-CP32_IRAM_EXT PUBLIC void cp32_timer_irq_dispatch(cp32_irq_frame_t *frame)
+IRAM_EXT PUBLIC void timer_irq_dispatch(cp32_irq_frame_t *frame)
 {
   static unsigned rfe_trace_count;
   cp32_clock_irq_bridge_calls++;
   if (frame == 0)
     return;
   cp32_timer_irq_ticks++;
-  cp32_trace_launch_tick();
+  trace_launch_tick();
   if ((((uintptr_t) frame) & 0x0Fu) == 0)
     cp32_clock_irq_frame_aligned_calls++;
   if ((uintptr_t) frame >= (uintptr_t) _stack_bottom &&
@@ -813,7 +813,7 @@ CP32_IRAM_EXT PUBLIC void cp32_timer_irq_dispatch(cp32_irq_frame_t *frame)
   }
   if (cp32_irq_return_proc == NIL_PROC ||
       cp32_irq_return_proc->p_flags != 0) {
-    #if CP32_VERBOSE_DIAGNOSTICS
+    #if VERBOSE_DIAGNOSTICS
     static unsigned rfe_overwrite_reports;
     if (cp32_irq_return_proc != NIL_PROC &&
         cp32_irq_return_proc->p_nr == FS_PROC_NR &&
@@ -830,7 +830,7 @@ CP32_IRAM_EXT PUBLIC void cp32_timer_irq_dispatch(cp32_irq_frame_t *frame)
   }
   if (cp32_irq_return_proc != NIL_PROC &&
       cp32_irq_return_proc->p_nr == FS_PROC_NR &&
-      cp32_irq_return_frame_check()) {
+      irq_return_frame_check()) {
     static unsigned frame_check_reported;
     if (!frame_check_reported) {
       frame_check_reported = 1;
@@ -839,7 +839,7 @@ CP32_IRAM_EXT PUBLIC void cp32_timer_irq_dispatch(cp32_irq_frame_t *frame)
       usbj_print("]\r\n");
     }
   }
-  #if CP32_VERBOSE_DIAGNOSTICS
+  #if VERBOSE_DIAGNOSTICS
   if (rfe_trace_count == 0) {
     usbj_print("[RFE publish target=");
     usbj_print_u32((uint32_t)cp32_irq_return_proc->p_nr);
@@ -852,7 +852,7 @@ CP32_IRAM_EXT PUBLIC void cp32_timer_irq_dispatch(cp32_irq_frame_t *frame)
   /* This is intentionally adjacent to the scheduler call: it records the
    * frame selected for the assembly rfi path, without tracing every IRQ. */
   if (cp32_irq_return_proc != NIL_PROC &&
-      (rfe_trace_count++ == 0 || (rfe_trace_count % CP32_TIMER_TRACE_INTERVAL) == 0)) {
+      (rfe_trace_count++ == 0 || (rfe_trace_count % TIMER_TRACE_INTERVAL) == 0)) {
     usbj_print("[RFE target=");
     usbj_print_u32((uint32_t)cp32_irq_return_proc->p_nr);
     usbj_print(" current=");
@@ -868,11 +868,11 @@ CP32_IRAM_EXT PUBLIC void cp32_timer_irq_dispatch(cp32_irq_frame_t *frame)
   }
   #endif
 
-  cp32_trace_fs_return();
-  cp32_systimer_report_return();
-  /* Stable bring-up status: first IRQ, then every CP32_TIMER_TRACE_INTERVAL IRQs. */
-  if (cp32_irq_status_reports == 0 || (cp32_timer_irq_ticks % CP32_TIMER_TRACE_INTERVAL) == 0)
-    cp32_print_irq_status();
+  trace_fs_return();
+  systimer_report_return();
+  /* Stable bring-up status: first IRQ, then every TIMER_TRACE_INTERVAL IRQs. */
+  if (cp32_irq_status_reports == 0 || (cp32_timer_irq_ticks % TIMER_TRACE_INTERVAL) == 0)
+    print_irq_status();
 }
 
 /* Start the bare-metal clock source and its registered level-1 IRQ route. */
@@ -892,8 +892,8 @@ PUBLIC void systimer_irq_start()
   /* The map register is source-specific; its value is the destination CPU
    * interrupt number, not the SYSTIMER source ID. */
   REG_WRITE(INTERRUPT_CORE0_SYSTIMER_TARGET0_INT_MAP_REG,
-            CP32_SYSTIMER_CPU_INT);
-  cp32_irq_register(CP32_SYSTIMER_CPU_INT, cp32_timer_irq_dispatch);
+            SYSTIMER_CPU_INT);
+  irq_register(SYSTIMER_CPU_INT, timer_irq_dispatch);
   /* The early probe previously programmed TARGET0 without starting the
    * SYSTIMER clock or UNIT0, so its counter never advanced and no alarm could
    * become pending. */
@@ -913,7 +913,7 @@ PUBLIC void systimer_irq_start()
   usbj_print(" raw=");
   usbj_print_hex32(REG_READ(SYSTIMER_INT_RAW_REG));
   usbj_print("]\r\n");
-  enable_irq(CP32_SYSTIMER_CPU_INT);
+  enable_irq(SYSTIMER_CPU_INT);
   /* Startup may leave PS.INTLEVEL raised while boot diagnostics run.
    * enable_irq() preserves that state; explicitly open the CPU gate before
    * entering the idle loop so the mapped level-1 IRQ can be taken. */
@@ -923,7 +923,7 @@ PUBLIC void systimer_irq_start()
 /*===========================================================================*
  *                              clock_stop                                    *
  *===========================================================================*/
-CP32_IRAM_EXT PUBLIC void clock_stop()
+IRAM_EXT PUBLIC void clock_stop()
 {
 /* Shut down the clock interrupt.  Called during system reboot to prevent
  * spurious ticks while the kernel is tearing down.
@@ -939,13 +939,13 @@ CP32_IRAM_EXT PUBLIC void clock_stop()
   REG_CLR_BIT(SYSTIMER_CONF_REG, SYSTIMER_TIMER_UNIT0_WORK_EN);
 
   /* Disable the CPU-side interrupt line. */
-  disable_irq(CP32_SYSTIMER_CPU_INT);
+  disable_irq(SYSTIMER_CPU_INT);
 }
 
 /*===========================================================================*
  *                              milli_start                                   *
  *===========================================================================*/
-CP32_IRAM_EXT PUBLIC void milli_start(msp)
+IRAM_EXT PUBLIC void milli_start(msp)
 struct milli_state *msp;
 {
 /* Snapshot the SYSTIMER UNIT0 counter as the start reference for
@@ -957,7 +957,7 @@ struct milli_state *msp;
 /*===========================================================================*
  *                              milli_elapsed                                 *
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE uint64_t cp32_u64_div_u32(uint64_t value, uint32_t divisor)
+IRAM_EXT PRIVATE uint64_t u64_div_u32(uint64_t value, uint32_t divisor)
 {
   uint64_t quotient = 0;
   uint64_t remainder = 0;
@@ -974,7 +974,7 @@ CP32_IRAM_EXT PRIVATE uint64_t cp32_u64_div_u32(uint64_t value, uint32_t divisor
   return quotient;
 }
 
-CP32_IRAM_EXT PUBLIC unsigned milli_elapsed(msp)
+IRAM_EXT PUBLIC unsigned milli_elapsed(msp)
 struct milli_state *msp;
 {
 /* Return milliseconds elapsed since milli_start().
@@ -990,13 +990,13 @@ struct milli_state *msp;
  */
   uint64_t now   = systimer_unit0_read();
   uint64_t delta = now - msp->start_count;
-  return (unsigned)cp32_u64_div_u32(delta, SYSTIMER_CLK_HZ / 1000);
+  return (unsigned)u64_div_u32(delta, SYSTIMER_CLK_HZ / 1000);
 }
 
 /*===========================================================================*
  *                              milli_delay                                   *
  *===========================================================================*/
-CP32_IRAM_EXT PUBLIC void milli_delay(millisec)
+IRAM_EXT PUBLIC void milli_delay(millisec)
 unsigned millisec;
 {
 /* Busy-wait for at least 'millisec' milliseconds.

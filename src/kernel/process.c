@@ -8,7 +8,7 @@ extern struct proc *current_proc, *held_head;
 extern volatile struct proc *cp32_irq_return_proc,*cp32_blocked_return_proc;
 extern volatile struct proc *cp32_irq_saved_owner;
 
-CP32_IRAM_EXT static int process_detached(struct proc *p)
+IRAM_EXT static int process_detached(struct proc *p)
 {
   struct proc *q;int i,hops;
   if(p==current_proc || p==proc_ptr || p->p_nextready || p->p_nextheld ||
@@ -24,7 +24,7 @@ CP32_IRAM_EXT static int process_detached(struct proc *p)
   return 1;
 }
 
-CP32_IRAM_EXT static int process_pid_free(int pid)
+IRAM_EXT static int process_pid_free(int pid)
 {
   int n;
   if(pid<=0 || pid>30000)return 0;
@@ -33,7 +33,7 @@ CP32_IRAM_EXT static int process_pid_free(int pid)
   return 1;
 }
 
-CP32_IRAM_EXT struct proc *cp32_proc_reserve(int pid)
+IRAM_EXT struct proc *proc_reserve(int pid)
 {
   int n;struct proc *p;
   if(!process_pid_free(pid))return NIL_PROC;
@@ -49,7 +49,7 @@ CP32_IRAM_EXT struct proc *cp32_proc_reserve(int pid)
 
 /* Kernel half of MINIX SYS_FORK. MM must still install a distinct image/map
  * and complete the inherited receive before the child can execute. */
-CP32_IRAM_EXT int cp32_proc_clone(int parent,int child,int pid,int broker)
+IRAM_EXT int proc_clone(int parent,int child,int pid,int broker)
 {
   struct proc *p,*c;
   if(broker!=MM_PROC_NR && broker!=FS_PROC_NR)return EINVAL;
@@ -74,7 +74,7 @@ CP32_IRAM_EXT int cp32_proc_clone(int parent,int child,int pid,int broker)
   return OK;
 }
 
-CP32_IRAM_EXT int cp32_proc_publish(struct proc *p)
+IRAM_EXT int proc_publish(struct proc *p)
 {
   unsigned base,bytes,sp;int segment;
   if(!p || p->p_nr<=LOW_USER || p->p_nr>=NR_PROCS || proc_addr(p->p_nr)!=p ||
@@ -94,7 +94,7 @@ CP32_IRAM_EXT int cp32_proc_publish(struct proc *p)
   p->p_flags=0;lock_ready(p);return OK;
 }
 
-CP32_IRAM_EXT int cp32_proc_release(struct proc *p)
+IRAM_EXT int proc_release(struct proc *p)
 {
   int nr;
   if(!p || p->p_nr<=LOW_USER || p->p_nr>=NR_PROCS || proc_addr(p->p_nr)!=p ||
@@ -121,7 +121,7 @@ CP32_IRAM_EXT int cp32_proc_release(struct proc *p)
 /* MINIX exposes process-table state to diagnostic tools. CP32 has no /dev/kmem
  * interface: copy only public summary fields with local interrupts masked.
  * Never hold that lock while formatting or sending TTY output. */
-CP32_IRAM_EXT int cp32_proc_info(int endpoint,struct cp32_proc_info *out)
+IRAM_EXT int proc_info(int endpoint,struct proc_info *out)
 {
   struct proc *p;int saved;unsigned i;
   if(!out || endpoint < -NR_TASKS || endpoint >= NR_PROCS)return EINVAL;

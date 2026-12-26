@@ -15,20 +15,20 @@ static int input(char *p,unsigned n){(void)p;(void)n;assert(0);return -1;}
 static int output(const char *p,unsigned n){assert(n==13 && !memcmp(p,"Kill wait OK\n",13));writes++;return n;}
 static int file(unsigned op,int fd,void *p,unsigned n){
  switch(op){
- case CP32_APP_OPEN:return 3;
- case CP32_APP_CLOSE:assert(fd==3);closed++;return 0;
- case CP32_APP_READ:assert(child && fd==3 && n==1);*(char *)p='a';return 1;
- case CP32_APP_SEEK_CUR:assert(fd==3);return forks;
- case CP32_APP_FORK:forks++;exists=1;dead=forks==3;sig=15;
+ case APP_OPEN:return 3;
+ case APP_CLOSE:assert(fd==3);closed++;return 0;
+ case APP_READ:assert(child && fd==3 && n==1);*(char *)p='a';return 1;
+ case APP_SEEK_CUR:assert(fd==3);return forks;
+ case APP_FORK:forks++;exists=1;dead=forks==3;sig=15;
   if(mode==1 || (mode==2 && forks==3)){child=1;return 0;}return 200+forks;
- case CP32_APP_YIELD:assert(mode==1 && child);longjmp(done,9);
- case CP32_APP_KILL:
+ case APP_YIELD:assert(mode==1 && child);longjmp(done,9);
+ case APP_KILL:
   assert(!p);
   if(fd==(-2147483647-1))return -22;
   if(fd==pid()) {if(!n)return 0;assert(mode==2 && child && n==15);longjmp(done,15);}
   assert(fd==200+forks);if(!exists)return -3;
   if(!n)return 0;assert(!dead && (n==9 || n==15));dead=1;sig=n;return 0;
- case CP32_APP_WAITPID:
+ case APP_WAITPID:
   assert(!child && fd==200+forks && exists);
   if(n){assert(!dead);return 0;}
   assert(dead);*(int *)p=sig;exists=0;return fd;

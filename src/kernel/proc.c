@@ -29,17 +29,17 @@ extern struct proc *held_tail;
 /* TODO(clean-production): these three guarded print blocks still share the
  * blocked-frame path. Remove the blocks first, then delete this compatibility
  * constant without changing scheduler or IPC state transitions. */
-#define CP32_VERBOSE_HANDOFF_DIAGNOSTICS 0
+#define VERBOSE_HANDOFF_DIAGNOSTICS 0
 
 extern volatile int cp32_context_restore_gate;
 extern volatile int cp32_context_handoff_gate;
 extern struct proc *current_proc;
-CP32_IRAM_EXT PRIVATE int copy_message(struct proc *sender, message *src,
+IRAM_EXT PRIVATE int copy_message(struct proc *sender, message *src,
                          struct proc *receiver, message *dst);
-CP32_IRAM_EXT PRIVATE int deliver_blocked_message(struct proc *sender, message *src,
+IRAM_EXT PRIVATE int deliver_blocked_message(struct proc *sender, message *src,
                                     struct proc *receiver, message *dst);
 
-CP32_IRAM_EXT PRIVATE void cp32_save_blocked_frame(struct proc *rp)
+IRAM_EXT PRIVATE void save_blocked_frame(struct proc *rp)
 {
   if (rp == NIL_PROC) return;
   rp->p_blocked_frame_valid = TRUE;
@@ -51,7 +51,7 @@ CP32_IRAM_EXT PRIVATE void cp32_save_blocked_frame(struct proc *rp)
 
 void sched(void);
 PRIVATE void ready(struct proc *rp);
-PRIVATE void cp32_complete_blocked_frame(struct proc *rp, int result);
+PRIVATE void complete_blocked_frame(struct proc *rp, int result);
 PRIVATE int proc_is_ready_queued(struct proc *target);
 PUBLIC int mini_rec(struct proc *caller_ptr, int src, message *m_ptr);
 
@@ -136,11 +136,11 @@ PRIVATE unsigned char cp32_blocked_wake_result_reported;
 /* ESP32-S3 has no dedicated software syscall instruction in this port. The
  * guarded user ABI enters through the illegal-instruction exception instead.
  * Reject every other exception cause before touching the process frame. */
-#define CP32_USER_SYSCALL_CAUSE 0
+#define USER_SYSCALL_CAUSE 0
 
 FORWARD _PROTOTYPE( void unready, (struct proc *rp) );
 
-PUBLIC int cp32_user_trap_dispatch(struct proc *owner,
+PUBLIC int user_trap_dispatch(struct proc *owner,
                                    cp32_user_frame_t *frame, int cause)
 {
   int result;
@@ -149,10 +149,10 @@ PUBLIC int cp32_user_trap_dispatch(struct proc *owner,
   message *m_ptr;
 
   if (owner == NIL_PROC || frame == (cp32_user_frame_t *)0 || cause < 0 ||
-      !cp32_user_frame_contract_valid(frame)) {
+      !user_frame_contract_valid(frame)) {
     return EINVAL;
   }
-  if (cause != CP32_USER_SYSCALL_CAUSE) return EBADCALL;
+  if (cause != USER_SYSCALL_CAUSE) return EBADCALL;
   if (cp32_user_probe_mode && !cp32_user_cause_marker_reported) {
     cp32_user_cause_marker_reported = 1;
     usbj_print("[CTX V84 trap-cause-validated]\r\n");
@@ -192,7 +192,7 @@ PUBLIC int cp32_user_trap_dispatch(struct proc *owner,
   function = (int)frame->a[2];
   src_dest = (int)frame->a[3];
   m_ptr = (message *)(uintptr_t)frame->a[4];
-#ifdef CP32_ENABLE_BOTH_REPLY_PROBE
+#ifdef ENABLE_BOTH_REPLY_PROBE
   if (function == BOTH &&
       (owner == NIL_PROC || owner == proc_addr(IDLE) || owner->p_nr < 0)) {
     return EBADCALL;
@@ -301,7 +301,7 @@ PUBLIC int cp32_user_trap_dispatch(struct proc *owner,
  * blocked owner to be returned through its stale exception frame.  The
  * assembly entry calls this only after dispatch has recorded the blocked
  * frame; the gate stays disabled until hardware proves the selected frame. */
-CP32_IRAM_EXT PUBLIC int cp32_user_blocked_handoff(struct proc *owner,
+IRAM_EXT PUBLIC int user_blocked_handoff(struct proc *owner,
                                      cp32_user_frame_t *frame)
 {
   struct proc *next;
@@ -314,7 +314,7 @@ CP32_IRAM_EXT PUBLIC int cp32_user_blocked_handoff(struct proc *owner,
   /* Remove any legacy duplicate before selecting the replacement frame. */
   unready(owner);
   current_proc = owner;
-#if defined(CP32_ENABLE_BLOCKED_PROBE) || defined(CP32_ENABLE_BLOCKED_SEND_PROBE)
+#if defined(ENABLE_BLOCKED_PROBE) || defined(ENABLE_BLOCKED_SEND_PROBE)
   /* Probe the blocked return path with the runnable FS/TTY client.  The
    * previous fixed proc_addr(2) target selected MM and starved keyboard
    * service, which made the probe observe the wrong subsystem. */
@@ -332,7 +332,7 @@ CP32_IRAM_EXT PUBLIC int cp32_user_blocked_handoff(struct proc *owner,
     next = proc_ptr;
   }
   if (cp32_user_probe_mode && cp32_context_handoff_gate &&
-      CP32_VERBOSE_HANDOFF_DIAGNOSTICS) {
+      VERBOSE_HANDOFF_DIAGNOSTICS) {
     usbj_print("[CTX V102 handoff-state nextptr=");
     usbj_print_u32((uint32_t)(uintptr_t)next);
     usbj_print(" ownerptr=");
@@ -359,7 +359,7 @@ CP32_IRAM_EXT PUBLIC int cp32_user_blocked_handoff(struct proc *owner,
   frame->lbeg = (uint32_t)next->p_reg.lbeg;
   frame->lend = (uint32_t)next->p_reg.lend;
   frame->lcount = (uint32_t)next->p_reg.lcount;
-  if (cp32_user_probe_mode && CP32_VERBOSE_HANDOFF_DIAGNOSTICS) {
+  if (cp32_user_probe_mode && VERBOSE_HANDOFF_DIAGNOSTICS) {
     int frame_copy_ok = frame->pc == (uint32_t)next->p_reg.pc &&
         frame->psw == (uint32_t)next->p_reg.psw &&
         frame->sp == (uint32_t)next->p_reg.sp &&
@@ -372,12 +372,12 @@ CP32_IRAM_EXT PUBLIC int cp32_user_blocked_handoff(struct proc *owner,
       return EBADCALL;
     }
   }
-#if defined(CP32_ENABLE_BLOCKED_PROBE) || defined(CP32_ENABLE_BLOCKED_SEND_PROBE)
+#if defined(ENABLE_BLOCKED_PROBE) || defined(ENABLE_BLOCKED_SEND_PROBE)
   /* Keep diagnostics aligned with the frame that the probe is about to rfe. */
   proc_ptr = next;
   current_proc = next;
   cp32_irq_saved_owner = next;
-  if (cp32_user_probe_mode && CP32_VERBOSE_HANDOFF_DIAGNOSTICS) {
+  if (cp32_user_probe_mode && VERBOSE_HANDOFF_DIAGNOSTICS) {
     int owner_switch_ok = proc_ptr == next && current_proc == next &&
         cp32_irq_saved_owner == next;
     usbj_print("[CTX V130 handoff-owner-selected pass=");
@@ -538,7 +538,7 @@ CP32_IRAM_EXT PUBLIC int cp32_user_blocked_handoff(struct proc *owner,
   return OK;
 }
 
-CP32_IRAM_EXT PRIVATE void cp32_complete_blocked_frame(struct proc *rp, int result)
+IRAM_EXT PRIVATE void complete_blocked_frame(struct proc *rp, int result)
 {
   static unsigned blocked_resume_reported;
   if (rp == NIL_PROC) return;
@@ -575,7 +575,7 @@ CP32_IRAM_EXT PRIVATE void cp32_complete_blocked_frame(struct proc *rp, int resu
     cp32_blocked_return_proc = NIL_PROC;
   if (rp->p_flags == 0) ready(rp);
   if (cp32_user_probe_mode && cp32_context_handoff_gate &&
-      CP32_VERBOSE_HANDOFF_DIAGNOSTICS) {
+      VERBOSE_HANDOFF_DIAGNOSTICS) {
     usbj_print("[CTX V156 wake-result-slot-equal pass=");
     usbj_print_u32((uint32_t)(rp->p_reg.a[2] == (reg_t)result));
     usbj_print("]\r\n");
@@ -609,7 +609,7 @@ CP32_IRAM_EXT PRIVATE void cp32_complete_blocked_frame(struct proc *rp, int resu
   }
   if (cp32_user_probe_mode && result == OK &&
       rp->p_reg.a[2] == (reg_t)rp->p_blocked_frame_result &&
-      !cp32_blocked_wake_result_reported && CP32_VERBOSE_HANDOFF_DIAGNOSTICS) {
+      !cp32_blocked_wake_result_reported && VERBOSE_HANDOFF_DIAGNOSTICS) {
     cp32_blocked_wake_result_reported = 1;
     usbj_print("[CTX V104 blocked-wake-result-slot pass=1]\r\n");
   }
@@ -619,14 +619,14 @@ FORWARD _PROTOTYPE( void ready, (struct proc *rp) );
 FORWARD _PROTOTYPE( void unready, (struct proc *rp) );
 FORWARD _PROTOTYPE( void pick_proc, (void) );
 
-CP32_IRAM_EXT PRIVATE int proc_queue(struct proc *rp)
+IRAM_EXT PRIVATE int proc_queue(struct proc *rp)
 {
   if (rp->p_nr < 0) return TASK_Q;
   if (rp->p_nr < LOW_USER) return SERVER_Q;
   return USER_Q;
 }
 
-CP32_IRAM_EXT PRIVATE int blocked_handoff_eligible(struct proc *rp)
+IRAM_EXT PRIVATE int blocked_handoff_eligible(struct proc *rp)
 {
   uint32_t reasons = 0;
   if (cp32_blocked_handoff_gate) reasons |= 1u << 0;
@@ -674,7 +674,7 @@ CP32_IRAM_EXT PRIVATE int blocked_handoff_eligible(struct proc *rp)
   return eligible;
 }
 
-CP32_IRAM_EXT PRIVATE int proc_is_ready_queued(struct proc *target)
+IRAM_EXT PRIVATE int proc_is_ready_queued(struct proc *target)
 {
   int q;
   struct proc *rp;
@@ -695,7 +695,7 @@ CP32_IRAM_EXT PRIVATE int proc_is_ready_queued(struct proc *target)
 #pragma GCC push_options
 #pragma GCC optimize ("Os")
 #endif
-CP32_IRAM_EXT PUBLIC int cp32_ready_queue_check(void)
+IRAM_EXT PUBLIC int ready_queue_check(void)
 {
   int q;
   for (q = 0; q < NQ; q++) {
@@ -715,7 +715,7 @@ CP32_IRAM_EXT PUBLIC int cp32_ready_queue_check(void)
   return TRUE;
 }
 
-CP32_IRAM_EXT PUBLIC int cp32_held_queue_check(void)
+IRAM_EXT PUBLIC int held_queue_check(void)
 {
   struct proc *rp = held_head, *last = NIL_PROC;
   int hops = 0;
@@ -734,7 +734,7 @@ CP32_IRAM_EXT PUBLIC int cp32_held_queue_check(void)
   return TRUE;
 }
 
-CP32_IRAM_EXT PUBLIC int cp32_process_table_check(void)
+IRAM_EXT PUBLIC int process_table_check(void)
 {
   int i, j;
   for (i = 0; i < NR_TASKS + NR_PROCS; i++) {
@@ -749,7 +749,7 @@ CP32_IRAM_EXT PUBLIC int cp32_process_table_check(void)
   return TRUE;
 }
 
-CP32_IRAM_EXT PUBLIC int cp32_task_table_check(void)
+IRAM_EXT PUBLIC int task_table_check(void)
 {
   int n;
   for (n = -NR_TASKS; n < 0; n++) {
@@ -763,7 +763,7 @@ CP32_IRAM_EXT PUBLIC int cp32_task_table_check(void)
   return TRUE;
 }
 
-CP32_IRAM_EXT PUBLIC int cp32_system_task_check(void)
+IRAM_EXT PUBLIC int system_task_check(void)
 {
   struct proc *rp = proc_addr(SYSTASK);
   extern void sys_task(void);
@@ -774,7 +774,7 @@ CP32_IRAM_EXT PUBLIC int cp32_system_task_check(void)
   return TRUE;
 }
 
-CP32_IRAM_EXT PUBLIC int cp32_ipc_link_check(void)
+IRAM_EXT PUBLIC int ipc_link_check(void)
 {
   int i;
   for (i = 0; i < NR_TASKS + NR_PROCS; i++) {
@@ -798,7 +798,7 @@ CP32_IRAM_EXT PUBLIC int cp32_ipc_link_check(void)
   return TRUE;
 }
 
-CP32_IRAM_EXT PUBLIC int cp32_ipc_queue_check(void)
+IRAM_EXT PUBLIC int ipc_queue_check(void)
 {
   int i;
   for (i = 0; i < NR_TASKS + NR_PROCS; i++) {
@@ -815,7 +815,7 @@ CP32_IRAM_EXT PUBLIC int cp32_ipc_queue_check(void)
   return TRUE;
 }
 
-CP32_IRAM_EXT PUBLIC int cp32_ipc_state_check(void)
+IRAM_EXT PUBLIC int ipc_state_check(void)
 {
   int i;
   for (i = 0; i < NR_TASKS + NR_PROCS; i++) {
@@ -848,7 +848,7 @@ CP32_IRAM_EXT PUBLIC int cp32_ipc_state_check(void)
   return TRUE;
 }
 
-CP32_IRAM_EXT PUBLIC int cp32_scheduler_owner_check(void)
+IRAM_EXT PUBLIC int scheduler_owner_check(void)
 {
   struct proc *owners[3];
   int i;
@@ -867,7 +867,7 @@ CP32_IRAM_EXT PUBLIC int cp32_scheduler_owner_check(void)
  * the frame that was interrupted.  Keep this check small enough for the
  * timer path: ownership, runnable state, and the call0 frame invariants are
  * the properties that make the handoff safe. */
-CP32_IRAM_EXT PUBLIC int cp32_irq_return_frame_check(void)
+IRAM_EXT PUBLIC int irq_return_frame_check(void)
 {
   struct proc *rp = (struct proc *)cp32_irq_return_proc;
 
@@ -880,7 +880,7 @@ CP32_IRAM_EXT PUBLIC int cp32_irq_return_frame_check(void)
   return TRUE;
 }
 
-CP32_IRAM_EXT PUBLIC int cp32_saved_context_check(void)
+IRAM_EXT PUBLIC int saved_context_check(void)
 {
   int i;
   for (i = 0; i < NR_TASKS + NR_PROCS; i++) {
@@ -901,7 +901,7 @@ CP32_IRAM_EXT PUBLIC int cp32_saved_context_check(void)
   return TRUE;
 }
 
-CP32_IRAM_EXT PUBLIC int cp32_process_flags_check(void)
+IRAM_EXT PUBLIC int process_flags_check(void)
 {
   int i;
   for (i = 0; i < NR_TASKS + NR_PROCS; i++) {
@@ -913,7 +913,7 @@ CP32_IRAM_EXT PUBLIC int cp32_process_flags_check(void)
   return TRUE;
 }
 
-CP32_IRAM_EXT PUBLIC int cp32_map_state_check(void)
+IRAM_EXT PUBLIC int map_state_check(void)
 {
   int i, s;
   for (i = 0; i < NR_TASKS + NR_PROCS; i++) {
@@ -934,7 +934,7 @@ CP32_IRAM_EXT PUBLIC int cp32_map_state_check(void)
   return TRUE;
 }
 
-CP32_IRAM_EXT PUBLIC int cp32_runtime_owner_check(void)
+IRAM_EXT PUBLIC int runtime_owner_check(void)
 {
   struct proc *owners[3] = { proc_ptr, current_proc, bill_ptr };
   int i;
@@ -950,7 +950,7 @@ CP32_IRAM_EXT PUBLIC int cp32_runtime_owner_check(void)
   return TRUE;
 }
 
-CP32_IRAM_EXT PUBLIC int cp32_blocked_frame_check(void)
+IRAM_EXT PUBLIC int blocked_frame_check(void)
 {
   int i;
   for (i = 0; i < NR_TASKS + NR_PROCS; i++) {
@@ -967,7 +967,7 @@ CP32_IRAM_EXT PUBLIC int cp32_blocked_frame_check(void)
   return TRUE;
 }
 
-CP32_IRAM_EXT PUBLIC int cp32_blocked_owner_check(void)
+IRAM_EXT PUBLIC int blocked_owner_check(void)
 {
   struct proc *rp = (struct proc *)cp32_blocked_return_proc;
   if (rp == NIL_PROC) return TRUE;
@@ -997,7 +997,7 @@ struct proc *held_tail = NIL_PROC;
 /*===========================================================================*
  *				interrupt				     * 
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE int interrupt_message(struct proc *rp, message *buffer)
+IRAM_EXT PRIVATE int interrupt_message(struct proc *rp, message *buffer)
 {
   int header[2] = { HARDWARE, HARD_INT };
   phys_bytes dst = numap(rp->p_nr, (vir_bytes)buffer, MESS_SIZE);
@@ -1006,7 +1006,7 @@ CP32_IRAM_EXT PRIVATE int interrupt_message(struct proc *rp, message *buffer)
   return OK;
 }
 
-CP32_IRAM_EXT PUBLIC void interrupt(int task)
+IRAM_EXT PUBLIC void interrupt(int task)
 {
   struct proc *rp;
   int saved_ps;
@@ -1044,7 +1044,7 @@ CP32_IRAM_EXT PUBLIC void interrupt(int task)
   rp->p_int_blocked = FALSE;
   /* HARD_INT completes the same saved RECEIVE as a normal message.
    * Clear its snapshot and result slot before publishing runnable state. */
-  cp32_complete_blocked_frame(rp, OK);
+  complete_blocked_frame(rp, OK);
   /* IRQ return selects a frame after this notification; do not change the
    * owner of the interrupted frame here. */
 }
@@ -1054,7 +1054,7 @@ CP32_IRAM_EXT PUBLIC void interrupt(int task)
 #pragma GCC push_options
 #pragma GCC optimize ("Os")
 #endif
-CP32_IRAM_EXT PRIVATE void cp32_trace_ipc(int operation, int endpoint)
+IRAM_EXT PRIVATE void trace_ipc(int operation, int endpoint)
 {
   cp32_ipc_trace_calls++;
   /* CLOCK performs a receive on every tick; keep the first-use proof while
@@ -1077,7 +1077,7 @@ CP32_IRAM_EXT PRIVATE void cp32_trace_ipc(int operation, int endpoint)
 /*===========================================================================*
  *				sys_call				     * 
  *===========================================================================*/
-CP32_IRAM_EXT PUBLIC int sys_call(int function, int src_dest, message *m_ptr)
+IRAM_EXT PUBLIC int sys_call(int function, int src_dest, message *m_ptr)
 {
   struct proc *rp = proc_ptr;
   int result;
@@ -1086,7 +1086,7 @@ CP32_IRAM_EXT PUBLIC int sys_call(int function, int src_dest, message *m_ptr)
   if (function != SEND && function != RECEIVE && function != BOTH)
     return EBADCALL;
 
-  cp32_trace_ipc(function, src_dest);
+  trace_ipc(function, src_dest);
 
   if (function & SEND) {
     result = mini_send(rp, src_dest, m_ptr);
@@ -1101,7 +1101,7 @@ CP32_IRAM_EXT PUBLIC int sys_call(int function, int src_dest, message *m_ptr)
 
 report:
   if (result == OK && (rp->p_flags & (SENDING | RECEIVING)) != 0) {
-    cp32_save_blocked_frame(rp);
+    save_blocked_frame(rp);
     cp32_blocked_frame_save_count++;
     cp32_blocked_syscall_count++;
     if (cp32_user_probe_mode && rp->p_blocked_frame_pc == rp->p_reg.pc) {
@@ -1125,7 +1125,7 @@ report:
 #pragma GCC push_options
 #pragma GCC optimize ("Os")
 #endif
-CP32_IRAM_EXT PRIVATE void cp32_trace_task_ipc(struct proc *owner, int operation)
+IRAM_EXT PRIVATE void trace_task_ipc(struct proc *owner, int operation)
 {
   static unsigned counts[4];
   unsigned n;
@@ -1137,7 +1137,7 @@ CP32_IRAM_EXT PRIVATE void cp32_trace_task_ipc(struct proc *owner, int operation
   usbj_print(" owner="); usbj_print_u32((uint32_t)owner->p_nr);
   usbj_print(" blocked="); usbj_print_u32((uint32_t)!!(owner->p_flags & (SENDING | RECEIVING)));
   usbj_print(" next="); usbj_print_u32((uint32_t)proc_ptr->p_nr);
-  usbj_print(" frame="); usbj_print_u32((uint32_t)cp32_irq_return_frame_check());
+  usbj_print(" frame="); usbj_print_u32((uint32_t)irq_return_frame_check());
   usbj_print("]\r\n");
 }
 #if defined(__XTENSA__)
@@ -1148,15 +1148,15 @@ CP32_IRAM_EXT PRIVATE void cp32_trace_task_ipc(struct proc *owner, int operation
 /* Production SYSCALL entry: EXCM excludes level-1 IRQs until assembly RFE.
  * MINIX mpx saves the caller before sys_call and restarts the selected process.
  * Here the complete call0 frame supplies that same suspension contract. */
-CP32_IRAM_EXT PUBLIC int cp32_task_ipc_dispatch(struct proc *owner,
+IRAM_EXT PUBLIC int task_ipc_dispatch(struct proc *owner,
                                                cp32_user_frame_t *frame,
                                                unsigned cause)
 {
   int result;
   if (cause != 1 || owner == NIL_PROC || owner != proc_ptr ||
       owner != current_proc || owner->p_flags != 0 || k_reenter != 0 ||
-      !cp32_user_frame_contract_valid(frame)) return EINVAL;
-  cp32_trace_exception_stack(owner->p_nr > LOW_USER ? 8:2);
+      !user_frame_contract_valid(frame)) return EINVAL;
+  trace_exception_stack(owner->p_nr > LOW_USER ? 8:2);
   memcpy(&owner->p_reg, frame, sizeof(*frame));
   owner->p_reg.pc += 3; /* SYSCALL is a three-byte instruction. */
   result = sys_call((int)frame->a[2], (int)frame->a[3],
@@ -1165,8 +1165,8 @@ CP32_IRAM_EXT PUBLIC int cp32_task_ipc_dispatch(struct proc *owner,
   if (owner->p_flags & (SENDING | RECEIVING)) sched();
   else proc_ptr = current_proc = owner;
   cp32_irq_return_proc = proc_ptr;
-  cp32_trace_task_ipc(owner, (int)frame->a[2]);
-  return cp32_irq_return_frame_check() ? OK : EINVAL;
+  trace_task_ipc(owner, (int)frame->a[2]);
+  return irq_return_frame_check() ? OK : EINVAL;
 }
 
 /*===========================================================================*
@@ -1196,11 +1196,11 @@ PRIVATE int deliver_blocked_message(struct proc *sender, message *src,
 {
   int result = copy_message(sender, src, receiver, dst);
   if (result != OK) return result;
-  cp32_complete_blocked_frame(receiver, OK);
+  complete_blocked_frame(receiver, OK);
   return OK;
 }
 
-CP32_IRAM_EXT PUBLIC int mini_send(struct proc *caller_ptr, int dest, message *m_ptr)
+IRAM_EXT PUBLIC int mini_send(struct proc *caller_ptr, int dest, message *m_ptr)
 {
   struct proc *dest_ptr, *next_ptr;
   int result;
@@ -1279,7 +1279,7 @@ CP32_IRAM_EXT PUBLIC int mini_send(struct proc *caller_ptr, int dest, message *m
 /*===========================================================================*
  *				mini_rec				     * 
  *===========================================================================*/
-CP32_IRAM_EXT PUBLIC int mini_rec(struct proc *caller_ptr, int src, message *m_ptr)
+IRAM_EXT PUBLIC int mini_rec(struct proc *caller_ptr, int src, message *m_ptr)
 {
   struct proc *sender_ptr;
   struct proc *previous_ptr;
@@ -1336,7 +1336,7 @@ CP32_IRAM_EXT PUBLIC int mini_rec(struct proc *caller_ptr, int src, message *m_p
          * RECEIVE and its saved continuation remain pending until the reply. */
         sender_ptr->p_flags &= ~SENDING;
         if (!(sender_ptr->p_flags & RECEIVING))
-          cp32_complete_blocked_frame(sender_ptr, OK);
+          complete_blocked_frame(sender_ptr, OK);
         return OK;
       }
     }
@@ -1385,7 +1385,7 @@ PRIVATE void pick_proc()
       }
       if((q==USER_Q && (!rp->p_reg.pc || !rp->p_reg.sp ||
           (rp->p_reg.sp&15) || rp->p_reg.a[1]!=rp->p_reg.sp)) ||
-          !cp32_runtime_can_run(rp)) {
+          !runtime_can_run(rp)) {
         if(rdy_tail[q])rdy_tail[q]->p_nextready=rp;
         else rdy_head[q]=rp;
         rdy_tail[q]=rp;rp=NIL_PROC;continue;
@@ -1441,21 +1441,21 @@ PRIVATE void pick_proc()
 /* Final exception return owns the selected frame and executes on the kernel
  * exception stack. MINIX restart installs the selected address space here;
  * fixed-window CP32 restores that process's complete saved SRAM image. */
-CP32_IRAM_EXT PUBLIC void cp32_prepare_return(struct proc *rp)
+IRAM_EXT PUBLIC void prepare_return(struct proc *rp)
 {
   if(rp==NIL_PROC || rp->p_flags!=0)panic("return state",NO_NUM);
   if(rp->p_nr>LOW_USER) {
-    int result = cp32_runtime_activate(rp);
+    int result = runtime_activate(rp);
     if (result != OK) panic("return image", result);
-    cp32_runtime_signal_return(rp);
-    cp32_trace_launch(LAUNCH_RETURN,rp->p_reg.pc);
+    runtime_signal_return(rp);
+    trace_launch(LAUNCH_RETURN,rp->p_reg.pc);
   }
 }
 
 /*===========================================================================*
  *				ready					     * 
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE void ready(struct proc *rp)
+IRAM_EXT PRIVATE void ready(struct proc *rp)
 {
   int q;
 
@@ -1497,7 +1497,7 @@ CP32_IRAM_EXT PRIVATE void ready(struct proc *rp)
     cp32_irq_return_proc = rp;
 }
 
-CP32_IRAM_EXT PRIVATE void unready(struct proc *rp)
+IRAM_EXT PRIVATE void unready(struct proc *rp)
 {
   int q;
   struct proc *prev, *cur;
@@ -1522,7 +1522,7 @@ CP32_IRAM_EXT PRIVATE void unready(struct proc *rp)
 /*===========================================================================*
  *				switch_to				     * 
  *===========================================================================*/
-CP32_IRAM_EXT PRIVATE void switch_to(struct proc *next)
+IRAM_EXT PRIVATE void switch_to(struct proc *next)
 {
     if (next != NIL_PROC) {
       current_proc = next;
@@ -1536,7 +1536,7 @@ CP32_IRAM_EXT PRIVATE void switch_to(struct proc *next)
 /*===========================================================================*
  *				sched					     * 
  *===========================================================================*/
-CP32_IRAM_EXT void sched()
+IRAM_EXT void sched()
 {
     /* Requeue every runnable non-idle process. Restricting this to users
      * consumes the task queue after its first pick and starves task entries. */
@@ -1555,7 +1555,7 @@ CP32_IRAM_EXT void sched()
 /*==========================================================================*
  *				lock_mini_send				    *
  *==========================================================================*/
-CP32_IRAM_EXT PUBLIC int lock_mini_send(struct proc *caller_ptr, int dest, message *m_ptr)
+IRAM_EXT PUBLIC int lock_mini_send(struct proc *caller_ptr, int dest, message *m_ptr)
 {
   int result;
   int saved_ps = lock_save();
@@ -1569,7 +1569,7 @@ CP32_IRAM_EXT PUBLIC int lock_mini_send(struct proc *caller_ptr, int dest, messa
 /*==========================================================================*
  *				lock_pick_proc				    *
  *==========================================================================*/
-CP32_IRAM_EXT PUBLIC void lock_pick_proc()
+IRAM_EXT PUBLIC void lock_pick_proc()
 {
   switching = TRUE;
   pick_proc();
@@ -1579,7 +1579,7 @@ CP32_IRAM_EXT PUBLIC void lock_pick_proc()
 /*==========================================================================*
  *				lock_ready				    *
  *==========================================================================*/
-CP32_IRAM_EXT PUBLIC void lock_ready(struct proc *rp)
+IRAM_EXT PUBLIC void lock_ready(struct proc *rp)
 {
   switching = TRUE;
   ready(rp);
@@ -1589,7 +1589,7 @@ CP32_IRAM_EXT PUBLIC void lock_ready(struct proc *rp)
 /*==========================================================================*
  *				lock_unready				    *
  *==========================================================================*/
-CP32_IRAM_EXT PUBLIC void lock_unready(struct proc *rp)
+IRAM_EXT PUBLIC void lock_unready(struct proc *rp)
 {
   switching = TRUE;
   unready(rp);
@@ -1599,7 +1599,7 @@ CP32_IRAM_EXT PUBLIC void lock_unready(struct proc *rp)
 /*==========================================================================*
  *				lock_sched				    *
  *==========================================================================*/
-CP32_IRAM_EXT PUBLIC void lock_sched()
+IRAM_EXT PUBLIC void lock_sched()
 {
   switching = TRUE;
   sched();
@@ -1609,7 +1609,7 @@ CP32_IRAM_EXT PUBLIC void lock_sched()
 /*==========================================================================*
  *				unhold					    *
  *==========================================================================*/
-CP32_IRAM_EXT PUBLIC void unhold()
+IRAM_EXT PUBLIC void unhold()
 {
   struct proc *rp;
   int saved_ps;

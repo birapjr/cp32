@@ -106,7 +106,7 @@ int main(int argc,char **argv) {
   }
   if(argc>1 && !strcmp(argv[1],"--suite")) {
     char *args[]={"hello","--t",0};services.version=32;
-    assert(app_main(2,args,0,&services)==CP32_HELLO_TEST_REQUEST && !writes);return 0;
+    assert(app_main(2,args,0,&services)==HELLO_TEST_REQUEST && !writes);return 0;
   }
   if(argc>1) {
     char *args[]={"hello","--exit",argv[1],0};

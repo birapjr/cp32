@@ -12,7 +12,7 @@ static void quit(int n){(void)n;assert(0);}
 static int output(const char *p,unsigned n){assert(n==13 && !memcmp(p,"IRQ stack OK\n",13));writes++;return n;}
 static int input(char *p,unsigned n){(void)p;(void)n;return 0;}
 static int file(unsigned op,int fd,void *p,unsigned n){
- assert(op==CP32_APP_TIMES && !fd && n==sizeof(struct cp32_app_times));calls++;
+ assert(op==APP_TIMES && !fd && n==sizeof(struct cp32_app_times));calls++;
  if(mode==1 || (mode==2 && calls==2))return -5;
  struct cp32_app_times *t=p;memset(t,0,sizeof(*t));
  t->uptime=0xfffffff8U+4U*(unsigned)calls;return 0;
