@@ -55,6 +55,7 @@ CP32_FS_TEXT int cp32_fd_open(cp32_disk_reader read,unsigned capacity,const char
     files[slot].indirect=dir.indirect;
     files[slot].double_indirect=0;
     files[slot].inode=number;
+    files[slot].exec_bulk=0;
     directory=1;
   }
   if(result) return result;
@@ -82,7 +83,7 @@ CP32_FS_TEXT static int refresh(int fd)
     return 0;
   }
   position=f->position;r=cp32_fs_file_inode(f->read,&f->super,f->inode,&next);
-  if(!r){*f=next;f->position=position;}
+  if(!r){*f=next;f->position=position;f->exec_bulk=0;}
   return r;
 }
 CP32_FS_TEXT int cp32_fd_open_mode(cp32_disk_reader read,cp32_disk_writer write,
@@ -202,6 +203,7 @@ CP32_FS_TEXT int cp32_fd_close(int fd)
   struct cp32_minix_file *f=get_file(fd);unsigned slot;int r=0;
   if(!f)return -CP32_FILE_BAD_FD;
   slot=descriptors[fd]-1;
+  if(f->exec_bulk)r=cp32_fs_data_time(f,1);
 #if !CP32_ROOT_RAM
   if(pending_unlink[slot] && cp32_fd_inode_open(f->read,f->inode)==1)
     r=cp32_fs_reap_inode(f->read,writers[slot],&f->super,f->inode);
@@ -210,6 +212,14 @@ CP32_FS_TEXT int cp32_fd_close(int fd)
    * Uncertain reclamation leaks reservations rather than retrying/freeing twice. */
   references[slot]--;descriptors[fd]=0;descriptor_flags[fd]=0;
   return r;
+}
+
+CP32_FS_TEXT int cp32_fd_mark_exec(int fd)
+{
+  struct cp32_minix_file *file=get_file(fd);
+  if(!file || directories[descriptors[fd]-1])return -CP32_FILE_BAD_FD;
+  file->exec_bulk=1;
+  return 0;
 }
 
 CP32_FS_TEXT int cp32_fd_read(int fd,char *out,unsigned count)

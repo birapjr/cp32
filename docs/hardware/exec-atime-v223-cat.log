@@ -1,0 +1,5 @@
+[[TTY line=cat /readme]
+CP32 MINIX V2 filesystem.
+Applications are in /boot.
+[TTY WRITE V48 bytes=57 ticks=63]
+[CTX kernel-running ticks=8603 heartbeat=2]
