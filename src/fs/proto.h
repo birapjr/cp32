@@ -26,6 +26,7 @@ CP32_FS_TEXT int cp32_cache_read(cp32_disk_reader read, unsigned capacity,
 CP32_FS_TEXT int cp32_fd_open(cp32_disk_reader read,unsigned capacity,const char *path);
 CP32_FS_TEXT int cp32_fd_close(int fd);
 CP32_FS_TEXT int cp32_fd_mark_exec(int fd);
+CP32_FS_TEXT int cp32_fd_make_pipe(int *readfd,int *writefd);
 CP32_FS_TEXT int cp32_fd_read(int fd,char *out,unsigned count);
 /* 1=entry, 0=EOF, negative status; shares the descriptor's byte offset. */
 CP32_FS_TEXT int cp32_fd_readdir(int fd,unsigned *inode,char name[15]);

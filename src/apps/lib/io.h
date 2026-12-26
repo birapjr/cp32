@@ -112,6 +112,7 @@ int cp32_open(const char *path);
 int cp32_open_flags(const char *path,unsigned flags,unsigned mode);
 int cp32_creat(const char *path,unsigned mode);
 int cp32_dup(int fd);
+int cp32_pipe(int fds[2]);
 /* Select a file slot 3..6; standard streams are not descriptor-backed yet. */
 int cp32_dup2(int source,int target);
 /* v7: opendir returns an owned fd; readdir returns 1/0/-1 for entry/EOF/error.

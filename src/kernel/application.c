@@ -65,7 +65,9 @@ CP32_IRAM_EXT static int application_file(unsigned op,int fd,void *buffer,unsign
 {
   message m;int server;
   if(!cp32_runtime_is_app(current_proc))return -9;
-  server=op==CP32_APP_EXEC || op>=CP32_APP_FORK ? MM_PROC_NR:FS_PROC_NR;
+  /* PIPE is an FS descriptor operation despite its extension opcode living
+   * above the MM fork range. */
+  server=op==CP32_APP_EXEC || (op>=CP32_APP_FORK && op!=CP32_APP_PIPE) ? MM_PROC_NR:FS_PROC_NR;
   memset(&m,0,sizeof(m));m.m_type=APP_FILE;m.m1_i1=op;m.m1_i2=fd;m.m1_i3=arg;m.m1_p1=buffer;
   return _sendrec(server,&m)==OK && m.m_source==server ? m.m_type:-5;
 }
@@ -92,7 +94,7 @@ CP32_IRAM_EXT struct proc *cp32_application_fault(unsigned cause,unsigned pc,uns
   owner->p_fault_pc=pc;owner->p_fault_cause=cause;owner->p_exitstatus=signal;
   cp32_irq_return_proc=owner;return owner;
 }
-static const struct cp32_app_services services={37,application_write,application_exit,application_getpid,application_getppid,application_sbrk,application_read,application_file};
+static const struct cp32_app_services services={38,application_write,application_exit,application_getpid,application_getppid,application_sbrk,application_read,application_file};
 /* FS stages a complete executable into MM's allocation. It does not allocate
  * through MM (which is awaiting this reply), change a frame, or publish a task. */
 CP32_IRAM_EXT static int application_stage(struct cp32_runtime_exec *q)

@@ -539,3 +539,15 @@ The first Cardputer updater run passed all five checks with `[TEST ALL PASS]`
 and `Hello exit=0`. The suite's process table showed PID 1 waiting and no
 remaining application or zombie rows. The repeat updater run, normal firmware
 runs and cold restart remain open. [Image 207 USB capture](docs/hardware/app-slice-v207-updater-pass.log).
+
+### [x] Priority 2 — image 225 anonymous pipes and USB input
+
+CP32 now exposes `CP32_APP_PIPE`/`cp32_pipe()` with two application descriptors
+backed by one bounded in-memory ring. Small writes are copied atomically,
+reads consume shared FIFO data, closing the writer produces EOF, and writes
+after the reader closes return `EPIPE`. The current fixed DRAM layout reserves
+one 640-byte pipe ring; larger MINIX `PIPE_BUF` capacity remains blocked by the
+application-slot boundary. Host build, fsck and file regressions pass.
+Image 225 hardware acceptance passed via automated USB input: `hello --pipe`
+returned `Pipe OK` and `Hello exit=0` after normal flash and SD app update.
+The host injector supports piped/interactive input, reconnect waiting, and logs.

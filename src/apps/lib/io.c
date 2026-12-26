@@ -170,6 +170,16 @@ int cp32_dup(int fd)
   if(!api || api->version<9)return io_error(CP32_ENOSYS);
   return file_call(CP32_APP_DUP,fd,0,0);
 }
+int cp32_pipe(int fds[2])
+{
+  struct cp32_app_pipe_request request;
+  int r;
+  if(!fds)return io_error(CP32_EFAULT);
+  if(!api || api->version<38 || !api->file)return io_error(CP32_ENOSYS);
+  r=file_call(CP32_APP_PIPE,0,&request,sizeof(request));
+  if(r<0)return -1;
+  fds[0]=request.fds[0];fds[1]=request.fds[1];return 0;
+}
 
 int cp32_chdir(const char *path)
 {

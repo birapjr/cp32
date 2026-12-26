@@ -6069,7 +6069,18 @@ delivery, signal return and `Concurrent process OK`. The suite finished with
 `[TEST ALL PASS]` and `Hello exit=0`. Repeat updater, normal firmware and
 cold-restart runs remain pending. [USB capture](docs/hardware/app-slice-v207-updater-pass.log).
 
+## Image 224 anonymous pipes
+
+The current branch adds a bounded anonymous pipe pair and a `hello --pipe`
+probe. Hardware acceptance is pending after the image-224 flash. The pipe
+ring is intentionally 640 bytes because the branch's linker rejects larger DRAM
+reservations against the fixed application slot.
+
 All 82 host scripts and five clean firmware variants passed. With a full
 timer period per swap in the scheduler regression, both siblings executed in
 250 intervals apiece across 600 timer periods. The old scheduling policy failed
 the same regression. The matching SD applications can be reused for the retest.
+
+Image 225 passed hardware acceptance after correcting application opcode
+routing: automated USB input produced `Pipe OK` and `Hello exit=0`.
+Capture: `docs/hardware/pipe-v225-normal.log`.

@@ -59,6 +59,7 @@
 #include "tty.h"
 #include "cardputer.h"
 #include "display.h"
+#include "serial.h"
 
 
 
@@ -1615,6 +1616,13 @@ CP32_IRAM_EXT PRIVATE void cp32_console_read(tty_t *tp)
   unsigned char event;
   char ch;
   for (drained = 0; drained < 8; drained++) {
+    if (usbj_read_byte(&event)) {
+      ch=(char)event;
+      if (ch=='\b' && (tp->tty_termios.c_lflag & ICANON))
+        ch=tp->tty_termios.c_cc[VERASE];
+      in_process(tp,&ch,1);
+      continue;
+    }
     if (!cardputer_keyboard_interrupt_asserted()) break;
     if (cp32_read_keyboard_event(&event) <= 0) break;
     if (!cp32_cardputer_key(event, &ch)) continue;

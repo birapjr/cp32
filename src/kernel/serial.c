@@ -38,6 +38,14 @@ void usbj_print(const char *s) {
     while (*s) usbj_putc(*s++);
 }
 
+/* Read one byte from the host-to-device EP1 FIFO without blocking. */
+CP32_IRAM_EXT int usbj_read_byte(unsigned char *byte)
+{
+    if (!byte || !(USBJ_EP1_CONF & USBJ_OUT_EP_DATA_AVAIL)) return 0;
+    *byte = (unsigned char)USBJ_EP1;
+    return 1;
+}
+
 CP32_IRAM_EXT void cp32_console_poll(void)
 {
     /* Called from the normal idle path, never from an IRQ or a print.
