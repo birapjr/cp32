@@ -2,10 +2,10 @@
  * bootstrap's bounded callbacks to standard streams and owned file handles. */
 #include "io.h"
 #include <stdint.h>
-int cp32_errno;
-static int io_error(int code) {cp32_errno=code;return -1;}
-static const struct cp32_app_services *api;
-int io_init(const struct cp32_app_services *services)
+int errno;
+static int io_error(int code) {errno=code;return -1;}
+static const struct app_services *api;
+int io_init(const struct app_services *services)
 {
   if(api || !services || services->version<5 || !services->read || !services->write)
     return io_error(EINVAL);
@@ -125,21 +125,21 @@ int opendir(const char *path)
 {
   return directory_api() ? -1 : open_path(path,APP_OPENDIR);
 }
-int readdir(int fd,struct cp32_app_dirent *entry)
+int readdir(int fd,struct app_dirent *entry)
 {
   if(!entry)return io_error(EFAULT);
   if(directory_api())return -1;
   return file_call(APP_READDIR,fd,entry,sizeof(*entry));
 }
-int fstat(int fd,struct cp32_app_stat *info)
+int fstat(int fd,struct app_stat *info)
 {
   if(!info)return io_error(EFAULT);
   if(directory_api())return -1;
   return file_call(APP_FSTAT,fd,info,sizeof(*info));
 }
-int stat(const char *path,struct cp32_app_stat *info)
+int stat(const char *path,struct app_stat *info)
 {
-  struct cp32_app_stat_request request;
+  struct app_stat_request request;
   unsigned i=0;
   if(!path || !info)return io_error(EFAULT);
   if(directory_api())return -1;
@@ -152,7 +152,7 @@ int stat(const char *path,struct cp32_app_stat *info)
 
 int execv(const char *path,const char *const argv[])
 {
-  struct cp32_app_exec_request request;
+  struct app_exec_request request;
   unsigned n=0,used=0,i;
   if(!api || api->version<8 || !api->file)return io_error(ENOSYS);
   if(!path || !argv)return io_error(EFAULT);
@@ -173,7 +173,7 @@ int execv(const char *path,const char *const argv[])
 
 int open_flags(const char *path,unsigned flags,unsigned mode)
 {
-  struct cp32_app_open_request request;unsigned n=0;
+  struct app_open_request request;unsigned n=0;
   if(!api || api->version<9)return io_error(ENOSYS);
   if(!path)return io_error(EFAULT);
   while(n<255 && path[n]){request.path[n]=path[n];n++;}
@@ -190,7 +190,7 @@ int dup(int fd)
 }
 int pipe(int fds[2])
 {
-  struct cp32_app_pipe_request request;
+  struct app_pipe_request request;
   int r;
   if(!fds)return io_error(EFAULT);
   if(!api || api->version<38 || !api->file)return io_error(ENOSYS);
@@ -236,7 +236,7 @@ int unlink(const char *path)
 
 int mkdir(const char *path,unsigned mode)
 {
-  struct cp32_app_open_request q;unsigned n=0;
+  struct app_open_request q;unsigned n=0;
   if(!api || api->version<12)return io_error(ENOSYS);
   if(!path)return io_error(EFAULT);
   while(n<255 && path[n]){q.path[n]=path[n];n++;}
@@ -247,7 +247,7 @@ int mkdir(const char *path,unsigned mode)
 
 int link(const char *source,const char *destination)
 {
-  struct cp32_app_link_request q;unsigned i;
+  struct app_link_request q;unsigned i;
   if(!api || api->version<13)return io_error(ENOSYS);
   if(!source || !destination)return io_error(EFAULT);
   for(i=0;i<255 && source[i];i++)q.source[i]=source[i];
@@ -261,7 +261,7 @@ int link(const char *source,const char *destination)
 
 int chmod(const char *path,unsigned mode)
 {
-  struct cp32_app_open_request q;unsigned n=0;
+  struct app_open_request q;unsigned n=0;
   if(!api || api->version<14)return io_error(ENOSYS);
   if(!path)return io_error(EFAULT);
   if(mode&~0777U)return io_error(EINVAL);
@@ -279,7 +279,7 @@ int rmdir(const char *path)
 
 int rename_noreplace(const char *source,const char *destination)
 {
-  struct cp32_app_link_request q;unsigned i;
+  struct app_link_request q;unsigned i;
   if(!api || api->version<16)return io_error(ENOSYS);
   if(!source || !destination)return io_error(EFAULT);
   for(i=0;i<255 && source[i];i++)q.source[i]=source[i];
@@ -293,7 +293,7 @@ int rename_noreplace(const char *source,const char *destination)
 
 int rename(const char *source,const char *destination)
 {
-  struct cp32_app_link_request q;unsigned i;
+  struct app_link_request q;unsigned i;
   if(!api || api->version<23)return io_error(ENOSYS);
   if(!source || !destination)return io_error(EFAULT);
   for(i=0;i<255 && source[i];i++)q.source[i]=source[i];
@@ -329,7 +329,7 @@ int fchmod(int fd,unsigned mode)
 
 static int position_io(int fd,void *buffer,unsigned count,int offset,int writing)
 {
-  struct cp32_app_position_request q;unsigned done=0,i;int r;
+  struct app_position_request q;unsigned done=0,i;int r;
   if(!api || api->version<21)return io_error(ENOSYS);
   if(!buffer && count)return io_error(EFAULT);
   if(offset<0 || count>0x7fffffffU-(unsigned)offset)return io_error(EINVAL);
@@ -350,7 +350,7 @@ int pread(int fd,void *buffer,unsigned count,int offset)
 int pwrite(int fd,const void *buffer,unsigned count,int offset)
 {return position_io(fd,(void *)buffer,count,offset,1);}
 
-int fsinfo(struct cp32_app_fsinfo *info)
+int fsinfo(struct app_fsinfo *info)
 {
   if(!api || api->version<22)return io_error(ENOSYS);
   if(!info)return io_error(EFAULT);
@@ -381,9 +381,9 @@ int stime(unsigned seconds)
   if(seconds>0x7fffffffU)return io_error(EINVAL);
   return file_call(APP_STIME,0,&seconds,sizeof(seconds));
 }
-int utime(const char *path,const struct cp32_utimbuf *times)
+int utime(const char *path,const struct utimbuf *times)
 {
-  struct cp32_app_utime_request q;unsigned i;
+  struct app_utime_request q;unsigned i;
   if(!api || api->version<25)return io_error(ENOSYS);
   if(!path)return io_error(EFAULT);
   for(i=0;i<256 && path[i];i++)q.path[i]=path[i];
@@ -423,7 +423,7 @@ static int group_call(unsigned op)
 int getpgrp(void){return group_call(APP_GETPGRP);}
 int setsid(void){return group_call(APP_SETSID);}
 
-int times(struct cp32_app_times *times)
+int times(struct app_times *times)
 {
   if(!api || api->version<28 || !api->file)return io_error(ENOSYS);
   if(!times)return io_error(EFAULT);
@@ -442,14 +442,14 @@ int kill(int pid,int signal)
   return file_call(APP_KILL,pid,0,(unsigned)signal);
 }
 
-int sigemptyset(cp32_sigset_t *set)
+int sigemptyset(sigset_t *set)
 {
   if (!set) return io_error(EFAULT);
   *set = 0;
   return 0;
 }
 
-int sigfillset(cp32_sigset_t *set)
+int sigfillset(sigset_t *set)
 {
   if (!set) return io_error(EFAULT);
   *set = SIGNAL_MASK;
@@ -457,14 +457,14 @@ int sigfillset(cp32_sigset_t *set)
 }
 
 /* Check the number before shifting, including for a negative caller argument. */
-static int signal_bit(const cp32_sigset_t *set, int signo)
+static int signal_bit(const sigset_t *set, int signo)
 {
   if (!set) return io_error(EFAULT);
   if (signo < SIGHUP || signo > SIGTERM) return io_error(EINVAL);
   return (int)SIGSET(signo);
 }
 
-int sigaddset(cp32_sigset_t *set, int signo)
+int sigaddset(sigset_t *set, int signo)
 {
   int bit = signal_bit(set, signo);
   if (bit < 0) return -1;
@@ -472,7 +472,7 @@ int sigaddset(cp32_sigset_t *set, int signo)
   return 0;
 }
 
-int sigdelset(cp32_sigset_t *set, int signo)
+int sigdelset(sigset_t *set, int signo)
 {
   int bit = signal_bit(set, signo);
   if (bit < 0) return -1;
@@ -480,7 +480,7 @@ int sigdelset(cp32_sigset_t *set, int signo)
   return 0;
 }
 
-int sigismember(const cp32_sigset_t *set, int signo)
+int sigismember(const sigset_t *set, int signo)
 {
   int bit = signal_bit(set, signo);
   if (bit < 0) return -1;
@@ -512,7 +512,7 @@ int signal(int signal,unsigned disposition)
   return file_call(APP_SIGNAL,signal,0,disposition);
 }
 
-int signal_handler(int signal,cp32_sighandler_t handler)
+int signal_handler(int signal,sighandler_t handler)
 {
   if(!api || api->version<37 || !api->file)return io_error(ENOSYS);
   return file_call(APP_SIGNAL,signal,0,(unsigned)(uintptr_t)handler);

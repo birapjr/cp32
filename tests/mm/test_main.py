@@ -13,7 +13,7 @@ NAMES=['mem_allocator_init','mem_alloc','mem_free',
        'mem_owned','numap','mm_source_valid','mm_handle_request','mm_task']
 def source(name):
     if name == 'numap': return ROOT/'src/kernel/system.c'
-    if name.startswith('cp32_mem_'): return ROOT/'src/mm/alloc.c'
+    if name.startswith('mem_'): return ROOT/'src/mm/alloc.c'
     return ROOT/'src/mm/main.c'
 bodies=[extract_function(source(n),n) for n in NAMES]
 PRELUDE=r'''
@@ -22,7 +22,7 @@ PRELUDE=r'''
 #include <assert.h>
 #include <string.h>
 #include <setjmp.h>
-#include <minix/cp32_mm.h>
+#include <minix/mm.h>
 #define IRAM_EXT
 #define PRIVATE static
 #define PUBLIC
@@ -54,9 +54,9 @@ static struct proc proc[NR_TASKS+NR_PROCS];
 #define isokprocn(n) ((n)>=-NR_TASKS && (n)<NR_PROCS)
 #define istaskp(p) ((p)->p_nr<0)
 static struct { phys_clicks base,size; } mem[3];
-struct cp32_mem_block { phys_clicks base,size; int owner,used; };
-static struct cp32_mem_block cp32_mem_blocks[MAX_MEM_BLOCKS];
-static int cp32_mem_allocator_ready;
+struct mem_block { phys_clicks base,size; int owner,used; };
+static struct mem_block mem_blocks[MAX_MEM_BLOCKS];
+static int mem_allocator_ready;
 static int receives,sends,traces,base,runtime_dispatches;
 static int lock_depth;
 static int lock_save(void) { return lock_depth++; }
@@ -126,6 +126,6 @@ int main(void) {
 '''
 prototypes='\n'.join(b[:b.index('{')].rstrip()+';' for b in bodies)
 with tempfile.TemporaryDirectory(prefix='cp32-mm-task-') as folder:
-    p=Path(folder); (p/'test.c').write_text(PRELUDE.replace('#include <minix/cp32_mm.h>', (ROOT/'src/include/minix/cp32_mm.h').read_text())+prototypes+'\n'+'\n'.join(bodies)+TESTS)
+    p=Path(folder); (p/'test.c').write_text(PRELUDE.replace('#include <minix/mm.h>', (ROOT/'src/include/minix/mm.h').read_text())+prototypes+'\n'+'\n'.join(bodies)+TESTS)
     subprocess.run(['cc','-std=c99','-Wall','-Wextra','-Werror',str(p/'test.c'),'-o',str(p/'test')],check=True)
     subprocess.run([str(p/'test')],check=True)

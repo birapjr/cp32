@@ -24,11 +24,11 @@ static unsigned char disk[65536],arena[512];
 #define APP_TOP ((uintptr_t)(arena+sizeof(arena)))
 typedef struct {int m_type,m_source;unsigned NEW_TIME;int m1_i1,m1_i2,m1_i3;char *m1_p1;} message;
 #include "fproc.h"
-static char cp32_shell_previous[256];
-static struct cp32_fproc cp32_shell_state={.pid=1,.root_inode=1,.cwd="/"};
-static struct cp32_fproc app_state={.pid=123,.root_inode=1,.mask=0022,.cwd="/"};
+static char shell_previous[256];
+static struct fproc shell_state={.pid=1,.root_inode=1,.cwd="/"};
+static struct fproc app_state={.pid=123,.root_inode=1,.mask=0022,.cwd="/"};
 
-#define cp32_shell_cwd app_state.cwd
+#define shell_cwd app_state.cwd
 #define DEV_SYNC 11
 #ifndef OK
 #define OK 0
@@ -67,7 +67,7 @@ static void shell_print(const char *s) {put(s,strlen(s));}
 static void shell_print_u32(unsigned v) {char b[16];snprintf(b,sizeof(b),"%u",v);shell_print(b);}
 static void quit(int status) {(void)status;assert(0);}
 static int input(char *p,unsigned n) {(void)p;(void)n;return 0;}
-int app_main(unsigned,char **,char **,const struct cp32_app_services *);
+int app_main(unsigned,char **,char **,const struct app_services *);
 '''
 test=r'''
 #ifdef TEST_HELLO
@@ -75,7 +75,7 @@ static jmp_buf replaced;
 static int state_bridge(unsigned op,int fd,void *buffer,unsigned n)
 {
  if(op==APP_EXEC) {
-   struct cp32_app_exec_request *q=buffer;
+   struct app_exec_request *q=buffer;
    assert(n==sizeof(*q));
    if(!strcmp(q->path,"/missing"))return -2;
    assert(!strcmp(q->path,"hello") && q->argc==2 && !strcmp(q->args+6,"--state-child"));
@@ -88,12 +88,12 @@ int main(int argc,char **argv) {
  (void)time_now;(void)shell_date;(void)shell_touch;assert(argc==3);FILE *f=fopen(argv[1],"rb");assert(f);
  assert(fread(disk,1,sizeof(disk),f)==sizeof(disk));fclose(f);
  int mode=argv[2][0]-'0';
- struct cp32_app_services api={7,put,quit,0,0,0,input,shell_app_file};
+ struct app_services api={7,put,quit,0,0,0,input,shell_app_file};
 #ifdef TEST_HELLO
  if(mode==26) {
    api.version=25;assert(!io_init(&api));
    fs_time_bind(shell_disk_read,shell_disk_write,time_now);
-   struct cp32_app_stat st,parent;struct cp32_app_dirent entry;
+   struct app_stat st,parent;struct app_dirent entry;
    clock_seconds=100;assert(!mkdir("/meta",0755));
    assert(!stat("/",&parent) && parent.mtime==100 && parent.ctime==100 && parent.atime==0);
    clock_seconds=200;int fd=open_flags("/meta/a",O_CREAT|O_RDWR,0600);assert(fd>=3);
@@ -154,7 +154,7 @@ int main(int argc,char **argv) {
    api.version=25;assert(!io_init(&api));
    fs_time_bind(shell_disk_read,shell_disk_write,time_now);
    clock_seconds=1000;int fd=open_flags("/auto",O_CREAT|O_RDWR,0600);
-   assert(fd>=3);struct cp32_app_stat st;char buf[8];
+   assert(fd>=3);struct app_stat st;char buf[8];
    assert(!fstat(fd,&st) && st.atime==1000 && st.mtime==1000 && st.ctime==1000);
    clock_seconds=2000;assert(write(fd,"hi",2)==2);
    assert(!fstat(fd,&st) && st.atime==1000 && st.mtime==2000 && st.ctime==2000);
@@ -194,14 +194,14 @@ int main(int argc,char **argv) {
    api.version=25;assert(!io_init(&api));unsigned seconds=99;
    shell_date("2147483648");assert(strstr(output,"Usage:"));
    shell_date("1000");assert(clock_seconds==1000);
-   shell_touch("/touched");struct cp32_app_stat touched;
+   shell_touch("/touched");struct app_stat touched;
    assert(!stat("/touched",&touched) && touched.size==0 && touched.mtime==1000);
    clock_seconds=0;
    assert(!time(&seconds) && seconds==0);
    assert(!stime(1000) && !time(&seconds) && seconds==1000);
    int fd=creat("/times",0644);assert(fd>=3);
    assert(write(fd,"hi",2)==2 && !close(fd));
-   struct cp32_app_stat st;struct cp32_utimbuf times={100,200};
+   struct app_stat st;struct utimbuf times={100,200};
    assert(!utime("/times",&times) && !stat("/times",&st));
    assert(st.atime==100 && st.mtime==200 && st.ctime==1000 && st.size==2);
    shell_touch("/times");assert(!stat("/times",&st) && st.size==2);
@@ -212,25 +212,25 @@ int main(int argc,char **argv) {
    assert(!utime("/alias",0) && !stat("/times",&st));
    assert(st.atime==2000 && st.mtime==2000 && st.ctime==2000);
    app_state.euid=1;
-   assert(stime(3000)==-1 && cp32_errno==EPERM);
-   assert(utime("/times",&times)==-1 && cp32_errno==EPERM);
-   assert(utime("/times",0)==-1 && cp32_errno==EACCES);
+   assert(stime(3000)==-1 && errno==EPERM);
+   assert(utime("/times",&times)==-1 && errno==EPERM);
+   assert(utime("/times",0)==-1 && errno==EACCES);
    app_state.euid=0;
    assert(!chmod("/times",0666));app_state.euid=1;
    assert(!utime("/times",0));app_state.euid=0;
    assert(!utime("/boot",0));
-   assert(utime("/absent",0)==-1 && cp32_errno==ENOENT);
-   assert(stime(0x80000000U)==-1 && cp32_errno==EINVAL);
+   assert(utime("/absent",0)==-1 && errno==ENOENT);
+   assert(stime(0x80000000U)==-1 && errno==EINVAL);
    clock_failure=1;seconds=55;
-   assert(time(&seconds)==-1 && cp32_errno==EIO && seconds==55);
+   assert(time(&seconds)==-1 && errno==EIO && seconds==55);
    clock_failure=0;clock_corrupt=1;
    assert(time(&seconds)==-1 && seconds==55);clock_corrupt=0;
    assert(!stat("/times",&st));unsigned oldtime=st.mtime;
-   write_failure=1;assert(utime("/times",&times)==-1 && cp32_errno==EIO);
+   write_failure=1;assert(utime("/times",&times)==-1 && errno==EIO);
    write_failure=0;assert(!stat("/times",&st) && st.mtime==oldtime);
    clock_seconds=0x80000000U;
    assert(time(&seconds)==-1 && seconds==55);
-   api.version=24;assert(time(&seconds)==-1 && cp32_errno==ENOSYS);
+   api.version=24;assert(time(&seconds)==-1 && errno==ENOSYS);
    return 0;
  }
  if(mode==23) {
@@ -245,105 +245,105 @@ int main(int argc,char **argv) {
    assert(!close(copy) && !close(fd));
    fd=opendir("/");assert(fd>=3 && !fsync(fd) && !close(fd));
    sync_result=-5;
-   assert(sync()==-1 && cp32_errno==EIO);
-   assert(fsync(0)==-1 && cp32_errno==EBADF);
+   assert(sync()==-1 && errno==EIO);
+   assert(fsync(0)==-1 && errno==EBADF);
    api.version=23;
-   assert(sync()==-1 && cp32_errno==ENOSYS);
+   assert(sync()==-1 && errno==ENOSYS);
    return 0;
  }
  if(mode==22) {
    api.version=23;char *args[]={"hello","--rename",0};
-   int r=app_main(2,args,0,&api);if(r)fprintf(stderr,"rename stage %d errno %d\n",r,cp32_errno);
+   int r=app_main(2,args,0,&api);if(r)fprintf(stderr,"rename stage %d errno %d\n",r,errno);
    assert(!r && strstr(output,"Rename OK"));
-   assert(rename("","/no")==-1 && cp32_errno==ENOENT);
-   api.version=22;assert(rename("/no","/none")==-1 && cp32_errno==ENOSYS);
+   assert(rename("","/no")==-1 && errno==ENOENT);
+   api.version=22;assert(rename("/no","/none")==-1 && errno==ENOSYS);
    shell_app_files_reset();return 0;
  }
  if(mode==21) {
    api.version=22;char *args[]={"hello","--grow",0};
-   int r=app_main(2,args,0,&api);if(r)fprintf(stderr,"growth stage %d errno %d\n",r,cp32_errno);
+   int r=app_main(2,args,0,&api);if(r)fprintf(stderr,"growth stage %d errno %d\n",r,errno);
    assert(!r && strstr(output,"Growth OK"));shell_app_files_reset();return 0;
  }
  if(mode==20) {
    api.version=22;char *args[]={"hello","--space",0};
-   int r=app_main(2,args,0,&api);if(r)fprintf(stderr,"space stage %d errno %d\n",r,cp32_errno);
+   int r=app_main(2,args,0,&api);if(r)fprintf(stderr,"space stage %d errno %d\n",r,errno);
    assert(!r && strstr(output,"Space OK"));shell_app_files_reset();return 0;
  }
  if(mode==19) {
    api.version=21;char *args[]={"hello","--at",0};
-   int r=app_main(2,args,0,&api);if(r)fprintf(stderr,"position stage %d errno %d\n",r,cp32_errno);
+   int r=app_main(2,args,0,&api);if(r)fprintf(stderr,"position stage %d errno %d\n",r,errno);
    assert(!r && strstr(output,"PosIO OK"));
-   struct cp32_app_stat st;assert(stat("/ptest",&st)==-1 && cp32_errno==ENOENT);
+   struct app_stat st;assert(stat("/ptest",&st)==-1 && errno==ENOENT);
    shell_app_files_reset();return 0;
  }
  if(mode==18) {
    api.version=20;char *args[]={"hello","--fmode",0};
-   int r=app_main(2,args,0,&api);if(r)fprintf(stderr,"fchmod stage %d errno %d\n",r,cp32_errno);
+   int r=app_main(2,args,0,&api);if(r)fprintf(stderr,"fchmod stage %d errno %d\n",r,errno);
    assert(!r && strstr(output,"Fchmod OK"));
-   struct cp32_app_stat st;assert(stat("/htest",&st)==-1 && cp32_errno==ENOENT);
+   struct app_stat st;assert(stat("/htest",&st)==-1 && errno==ENOENT);
    shell_app_files_reset();return 0;
  }
  if(mode==17) {
    api.version=19;char *args[]={"hello","--fcntl",0};
-   int r=app_main(2,args,0,&api);if(r)fprintf(stderr,"dupfd stage %d errno %d\n",r,cp32_errno);
+   int r=app_main(2,args,0,&api);if(r)fprintf(stderr,"dupfd stage %d errno %d\n",r,errno);
    assert(!r && strstr(output,"Dupfd OK"));
-   struct cp32_app_stat st;assert(stat("/ftest",&st)==-1 && cp32_errno==ENOENT);
+   struct app_stat st;assert(stat("/ftest",&st)==-1 && errno==ENOENT);
    shell_app_files_reset();return 0;
  }
  if(mode==16) {
    int held[4];for(int i=0;i<4;i++){held[i]=fd_open(shell_disk_read,sizeof(disk),"/readme");assert(held[i]>=0);}
    api.version=18;char *args[]={"hello","--dup",0};
-   int r=app_main(2,args,0,&api);if(r)fprintf(stderr,"dup2 stage %d errno %d\n",r,cp32_errno);
+   int r=app_main(2,args,0,&api);if(r)fprintf(stderr,"dup2 stage %d errno %d\n",r,errno);
    assert(!r && strstr(output,"Dup2 OK"));
    for(int i=0;i<4;i++)assert(!fd_close(held[i]));
-   struct cp32_app_stat st;assert(stat("/qtest",&st)==-1 && cp32_errno==ENOENT);
-   assert(stat("/qold",&st)==-1 && cp32_errno==ENOENT);
+   struct app_stat st;assert(stat("/qtest",&st)==-1 && errno==ENOENT);
+   assert(stat("/qold",&st)==-1 && errno==ENOENT);
    shell_app_files_reset();return 0;
  }
  if(mode==15) {
    api.version=17;char *args[]={"hello","--size",0};
-   int r=app_main(2,args,0,&api);if(r)fprintf(stderr,"resize stage %d errno %d\n",r,cp32_errno);
+   int r=app_main(2,args,0,&api);if(r)fprintf(stderr,"resize stage %d errno %d\n",r,errno);
    assert(!r && strstr(output,"Resize OK"));
-   struct cp32_app_stat st;assert(stat("/ztest",&st)==-1 && cp32_errno==ENOENT);
+   struct app_stat st;assert(stat("/ztest",&st)==-1 && errno==ENOENT);
    shell_app_files_reset();return 0;
  }
  if(mode==14) {
    api.version=16;char *args[]={"hello","--move",0};
-   int r=app_main(2,args,0,&api);if(r)fprintf(stderr,"rename stage %d errno %d\n",r,cp32_errno);
+   int r=app_main(2,args,0,&api);if(r)fprintf(stderr,"rename stage %d errno %d\n",r,errno);
    assert(!r && strstr(output,"Rename OK"));
-   struct cp32_app_stat st;assert(stat("/ntest",&st)==-1 && cp32_errno==ENOENT);
-   assert(rename_noreplace("/absent","/x")==-1 && cp32_errno==ENOENT);
-   assert(rename_noreplace("/boot","/x")==-1 && cp32_errno==EISDIR);
+   struct app_stat st;assert(stat("/ntest",&st)==-1 && errno==ENOENT);
+   assert(rename_noreplace("/absent","/x")==-1 && errno==ENOENT);
+   assert(rename_noreplace("/boot","/x")==-1 && errno==EISDIR);
    shell_app_files_reset();return 0;
  }
  if(mode==13) {
    api.version=15;char *args[]={"hello","--rmdir",0};
-   int r=app_main(2,args,0,&api);if(r)fprintf(stderr,"rmdir stage %d errno %d\n",r,cp32_errno);
+   int r=app_main(2,args,0,&api);if(r)fprintf(stderr,"rmdir stage %d errno %d\n",r,errno);
    assert(!r && strstr(output,"Rmdir OK"));
-   assert(!mkdir("/guard",0700));strcpy(cp32_shell_state.cwd,"/guard");
-   assert(rmdir("/guard")==-1 && cp32_errno==EBUSY);
-   strcpy(cp32_shell_state.cwd,"/");assert(!rmdir("/guard"));
+   assert(!mkdir("/guard",0700));strcpy(shell_state.cwd,"/guard");
+   assert(rmdir("/guard")==-1 && errno==EBUSY);
+   strcpy(shell_state.cwd,"/");assert(!rmdir("/guard"));
    shell_app_files_reset();return 0;
  }
  if(mode==12) {
    api.version=14;char *args[]={"hello","--mode",0};
-   int r=app_main(2,args,0,&api);if(r)fprintf(stderr,"chmod stage %d errno %d\n",r,cp32_errno);
+   int r=app_main(2,args,0,&api);if(r)fprintf(stderr,"chmod stage %d errno %d\n",r,errno);
    assert(!r && strstr(output,"Chmod OK"));
-   struct cp32_app_stat st;assert(stat("/mtest",&st)==-1 && cp32_errno==ENOENT);
-   assert(stat("/boot/malias",&st)==-1 && cp32_errno==ENOENT);
+   struct app_stat st;assert(stat("/mtest",&st)==-1 && errno==ENOENT);
+   assert(stat("/boot/malias",&st)==-1 && errno==ENOENT);
    shell_app_files_reset();return 0;
  }
  if(mode==11) {
    api.version=13;char *args[]={"hello","--link",0};
-   int r=app_main(2,args,0,&api);if(r)fprintf(stderr,"link stage %d errno %d\n",r,cp32_errno);
+   int r=app_main(2,args,0,&api);if(r)fprintf(stderr,"link stage %d errno %d\n",r,errno);
    assert(!r && strstr(output,"Link OK"));
-   struct cp32_app_stat st;assert(stat("/ltest",&st)==-1 && cp32_errno==ENOENT);
-   assert(stat("/boot/lalias",&st)==-1 && cp32_errno==ENOENT);
+   struct app_stat st;assert(stat("/ltest",&st)==-1 && errno==ENOENT);
+   assert(stat("/boot/lalias",&st)==-1 && errno==ENOENT);
    shell_app_files_reset();return 0;
  }
  if(mode==10) {
    api.version=12;char *args[]={"hello","--dir",0};
-   int r=app_main(2,args,0,&api);if(r)fprintf(stderr,"mkdir stage %d errno %d\n",r,cp32_errno);
+   int r=app_main(2,args,0,&api);if(r)fprintf(stderr,"mkdir stage %d errno %d\n",r,errno);
    assert(!r && strstr(output,"Mkdir OK"));
    assert(!minix_rmdir(shell_disk_read,shell_disk_write,sizeof(disk),"/dtest/sub","/"));
    assert(!minix_rmdir(shell_disk_read,shell_disk_write,sizeof(disk),"/dtest","/"));
@@ -351,7 +351,7 @@ int main(int argc,char **argv) {
  }
  if(mode==9) {
    api.version=11;char *args[]={"hello","--unlink",0};
-   int r=app_main(2,args,0,&api);if(r)fprintf(stderr,"unlink stage %d errno %d\n",r,cp32_errno);
+   int r=app_main(2,args,0,&api);if(r)fprintf(stderr,"unlink stage %d errno %d\n",r,errno);
    assert(!r && strstr(output,"Unlink OK"));shell_app_files_reset();return 0;
  }
  if(mode==7) {
@@ -364,7 +364,7 @@ int main(int argc,char **argv) {
  }
  if(mode==8) {
    api.version=10;strcpy(app_state.cwd,"/boot");app_state.mask=0077;
-   struct cp32_app_open_request q={"/statefile",O_RDWR|O_CREAT|O_TRUNC,0600};
+   struct app_open_request q={"/statefile",O_RDWR|O_CREAT|O_TRUNC,0600};
    assert(shell_app_file(APP_OPEN_MODE,0,&q,sizeof(q))==3);
    assert(shell_app_file(APP_WRITE,3,"ok",2)==2);
    assert(!shell_app_file(APP_SETFL,3,0,O_APPEND));
@@ -397,7 +397,7 @@ int main(int argc,char **argv) {
    if(mode==4){args[1]="-z";count=2;}
    if(mode==5){args[1]="-ld";args[2]="/boot";}
    if(mode==6){args[1]="-l";args[2]="/readme";fail_output=1;}
-   if(mode==7){count=1;strcpy(cp32_shell_cwd,"/boot/large");}
+   if(mode==7){count=1;strcpy(shell_cwd,"/boot/large");}
    int r=app_main(count,args,0,&api);
    assert(r==(mode==3 || mode==6 ? 1:mode==4 ? 2:0));
    if(mode==1)assert(!strcmp(output,"drwxr-xr-x 2 0 0 7184 .\ndrwxr-xr-x 3 0 0 96 ..\n-r--r--r-- 3 0 0 61 readme\n"));
@@ -435,21 +435,21 @@ int main(int argc,char **argv) {
  assert(!io_init(&api));
  /* The shell's live descriptors cannot be accessed or closed by the app. */
  int shellfd=fd_open(shell_disk_read,sizeof(disk),"/readme");assert(shellfd>=0);
- assert(close(2)==-1 && cp32_errno==EBADF);
- assert(open("missing")==-1 && cp32_errno==ENOENT);
- assert(open("boot")==-1 && cp32_errno==EISDIR);
- assert(open("readme/no")==-1 && cp32_errno==ENOTDIR);
+ assert(close(2)==-1 && errno==EBADF);
+ assert(open("missing")==-1 && errno==ENOENT);
+ assert(open("boot")==-1 && errno==EISDIR);
+ assert(open("readme/no")==-1 && errno==ENOTDIR);
  int a=open("readme"),b=open("/boot/readme");assert(a==3 && b==4);
  char x[64],y[64];
  assert(read(a,x,5)==5 && read(b,y,5)==5 && !memcmp(x,y,5));
  assert(lseek(a,0,1)==5 && lseek(b,0,1)==5);
- assert(lseek(a,-1,0)==-1 && cp32_errno==EINVAL);
+ assert(lseek(a,-1,0)==-1 && errno==EINVAL);
  assert(lseek(a,-1,2)==60 && read(a,x,64)==1 && *x=='\n');
  assert(!read(a,x,64));
  assert(open("readme")==5 && open("readme")==6);
- assert(open("readme")==-1 && cp32_errno==EMFILE);
- assert(!close(a));assert(read(a,x,0)==-1 && cp32_errno==EBADF);
- assert(close(a)==-1 && cp32_errno==EBADF);
+ assert(open("readme")==-1 && errno==EMFILE);
+ assert(!close(a));assert(read(a,x,0)==-1 && errno==EBADF);
+ assert(close(a)==-1 && errno==EBADF);
  shell_app_files_reset();app_state.pid=123;
  assert(fd_read(shellfd,x,5)==5 && !memcmp(x,"CP32 ",5));
  assert(!fd_close(shellfd));
@@ -457,7 +457,7 @@ int main(int argc,char **argv) {
    for(int i=0;i<4;i++)assert(open("readme")==i+3);
    shell_app_files_reset();app_state.pid=123; /* intentionally leaked handles at exit */
  }
- strcpy(cp32_shell_cwd,"/boot");
+ strcpy(shell_cwd,"/boot");
  a=open("indirect");assert(a==3);
  assert(lseek(a,7168,0)==7168 && read(a,x,64)==17 && !memcmp(x,"INDIRECT READ OK\n",17));
  assert(!close(a));
@@ -466,11 +466,11 @@ int main(int argc,char **argv) {
  assert(!memcmp(x,"Double indirect line 01",23));
  shell_app_files_reset();app_state.pid=123;
  /* Directory and stat APIs share ownership but not offsets. */
- struct cp32_app_stat st,old;
- struct cp32_app_dirent e,oldentry;
+ struct app_stat st,old;
+ struct app_dirent e,oldentry;
  assert(!stat("readme",&st) && st.size==61 && st.links==3 && st.mode==0100444);
- old=st;assert(stat("missing",&st)==-1 && cp32_errno==ENOENT && !memcmp(&st,&old,sizeof(st)));
- assert(opendir("readme")==-1 && cp32_errno==ENOTDIR);
+ old=st;assert(stat("missing",&st)==-1 && errno==ENOENT && !memcmp(&st,&old,sizeof(st)));
+ assert(opendir("readme")==-1 && errno==ENOTDIR);
  a=opendir("large");b=opendir("large");assert(a==3 && b==4);
  assert(!fstat(a,&st) && st.size==7184 && st.mode==0040755);
  assert(readdir(a,&e)==1 && !strcmp(e.name,"."));
@@ -479,12 +479,12 @@ int main(int argc,char **argv) {
  assert(readdir(a,&e)==1 && !strcmp(e.name,"readme"));
  oldentry=e;assert(!readdir(a,&e) && !memcmp(&e,&oldentry,sizeof(e)));
  assert(lseek(a,0,0)==0 && readdir(a,&e)==1 && !strcmp(e.name,"."));
- assert(!close(a));assert(fstat(a,&st)==-1 && cp32_errno==EBADF);
+ assert(!close(a));assert(fstat(a,&st)==-1 && errno==EBADF);
  a=open("readme");oldentry=e;
- assert(readdir(a,&e)==-1 && cp32_errno==ENOTDIR && !memcmp(&e,&oldentry,sizeof(e)));
+ assert(readdir(a,&e)==-1 && errno==ENOTDIR && !memcmp(&e,&oldentry,sizeof(e)));
  shell_app_files_reset();app_state.pid=123;
  for(int k=0;k<4;k++)assert(opendir("large")==k+3);
- assert(opendir("large")==-1 && cp32_errno==EMFILE);
+ assert(opendir("large")==-1 && errno==EMFILE);
  assert(!stat("readme",&st)); /* stat needs no spare descriptor */
  shell_app_files_reset();app_state.pid=123;
  /* Production IPC span validation: reject out-of-range, overlong, unterminated. */
@@ -501,13 +501,13 @@ int main(int argc,char **argv) {
  m.m1_i3=sizeof(st);m.m1_p1=(char *)arena+500;assert(application_file_request(&m)==-14);
  m.m1_p1=(char *)arena+1;assert(application_file_request(&m)==0); /* unaligned user buffer */
  m.m1_i1=APP_READDIR;m.m1_i3=sizeof(e);assert(application_file_request(&m)==-20);
- m.m1_i1=APP_STAT;m.m1_i3=sizeof(struct cp32_app_stat_request);m.m1_p1=(char *)arena;
+ m.m1_i1=APP_STAT;m.m1_i3=sizeof(struct app_stat_request);m.m1_p1=(char *)arena;
  memset(arena,0,sizeof(arena));memcpy(arena,"readme",7);assert(!application_file_request(&m));
  arena[255]='x';assert(application_file_request(&m)==-36);
  m.m1_i1=99;assert(application_file_request(&m)==-22);
- m.m1_i1=APP_OPEN_MODE;m.m1_i3=sizeof(struct cp32_app_open_request)-1;
+ m.m1_i1=APP_OPEN_MODE;m.m1_i3=sizeof(struct app_open_request)-1;
  assert(application_file_request(&m)==-22);
- m.m1_i3=sizeof(struct cp32_app_open_request);m.m1_p1=(char *)arena+1;assert(application_file_request(&m)==-22);
+ m.m1_i3=sizeof(struct app_open_request);m.m1_p1=(char *)arena+1;assert(application_file_request(&m)==-22);
  m.m1_p1=(char *)arena+sizeof(arena)-4;assert(application_file_request(&m)==-14);
  m.m1_i1=APP_CHDIR;m.m1_p1=(char *)arena;m.m1_i3=2;arena[0]='/';arena[1]='x';
  assert(application_file_request(&m)==-22);
@@ -523,8 +523,8 @@ int main(int argc,char **argv) {
  m.m1_i3=72;m.m1_p1=(char *)arena+1;assert(application_file_request(&m)==-22);
  m.m1_p1=(char *)(APP_TOP-4);assert(application_file_request(&m)==-14);
  m.m1_p1=(char *)arena;memset(arena,0,sizeof(arena));m.m1_i2=3;
- ((struct cp32_app_position_request *)arena)->count=65;assert(application_file_request(&m)==-22);
- ((struct cp32_app_position_request *)arena)->count=2;((struct cp32_app_position_request *)arena)->offset=0x7fffffffU;assert(application_file_request(&m)==-22);
+ ((struct app_position_request *)arena)->count=65;assert(application_file_request(&m)==-22);
+ ((struct app_position_request *)arena)->count=2;((struct app_position_request *)arena)->offset=0x7fffffffU;assert(application_file_request(&m)==-22);
  m.m1_i1=APP_PWRITE;assert(application_file_request(&m)==-22);
  m.m1_i1=APP_RENAME_NOREPLACE;m.m1_p1=(char *)arena;m.m1_i3=511;assert(application_file_request(&m)==-22);
  m.m1_i3=512;m.m1_p1=(char *)arena+1;assert(application_file_request(&m)==-14);
@@ -541,8 +541,8 @@ int main(int argc,char **argv) {
  m.m1_p1=(char *)arena+1;assert(application_file_request(&m)==-22);
  m.m1_p1=(char *)arena;memset(arena,0,sizeof(arena));arena[255]='x';assert(application_file_request(&m)==-22);
  arena[255]=0;assert(application_file_request(&m)==-2);
- memcpy(arena,"/readme",8);((struct cp32_app_open_request *)arena)->flags=1;assert(application_file_request(&m)==-22);
- ((struct cp32_app_open_request *)arena)->flags=0;((struct cp32_app_open_request *)arena)->mode=01000;assert(application_file_request(&m)==-22);
+ memcpy(arena,"/readme",8);((struct app_open_request *)arena)->flags=1;assert(application_file_request(&m)==-22);
+ ((struct app_open_request *)arena)->flags=0;((struct app_open_request *)arena)->mode=01000;assert(application_file_request(&m)==-22);
  m.m1_i1=APP_LINK;m.m1_p1=(char *)arena;m.m1_i3=511;
  assert(application_file_request(&m)==-22);
  m.m1_i3=512;m.m1_p1=(char *)arena+1;assert(application_file_request(&m)==-14);
@@ -556,7 +556,7 @@ int main(int argc,char **argv) {
  m.m1_p1=(char *)arena+1;assert(application_file_request(&m)==-22);
  m.m1_p1=(char *)arena;memset(arena,0,sizeof(arena));arena[255]='x';assert(application_file_request(&m)==-22);
  memset(arena,0,sizeof(arena));assert(application_file_request(&m)==-2);
- ((struct cp32_app_open_request *)arena)->flags=1;assert(application_file_request(&m)==-22);
+ ((struct app_open_request *)arena)->flags=1;assert(application_file_request(&m)==-22);
  m.m1_p1=(char *)(APP_TOP-1);
  m.m1_i1=APP_UNLINK;m.m1_i3=0;assert(application_file_request(&m)==-36);
  m.m1_i3=2;assert(application_file_request(&m)==-14);

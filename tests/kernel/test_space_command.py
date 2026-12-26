@@ -15,10 +15,10 @@ static void shell_print(const char *s){strcat(output,s);}
 static void shell_print_u32(uint32_t n){char s[20];snprintf(s,sizeof(s),"%u",n);strcat(output,s);}
 static unsigned root_capacity(void){return 65536;}
 static int shell_disk_read(unsigned at,char *p,int n){(void)at;(void)p;(void)n;return -1;}
-int minix_space_read(cp32_disk_reader read,unsigned capacity,struct cp32_minix_space *info){
+int minix_space_read(disk_reader read,unsigned capacity,struct minix_space *info){
  assert(read==shell_disk_read && capacity==65536);
  if(fail)return -SUPER_IO;
- *info=(struct cp32_minix_space){2048,26,25,17,16,14};return 0;
+ *info=(struct minix_space){2048,26,25,17,16,14};return 0;
 }
 '''
 post=r'''

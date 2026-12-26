@@ -31,8 +31,8 @@ extern struct proc *held_tail;
  * constant without changing scheduler or IPC state transitions. */
 #define VERBOSE_HANDOFF_DIAGNOSTICS 0
 
-extern volatile int cp32_context_restore_gate;
-extern volatile int cp32_context_handoff_gate;
+extern volatile int context_restore_gate;
+extern volatile int context_handoff_gate;
 extern struct proc *current_proc;
 IRAM_EXT PRIVATE int copy_message(struct proc *sender, message *src,
                          struct proc *receiver, message *dst);
@@ -55,10 +55,10 @@ PRIVATE void complete_blocked_frame(struct proc *rp, int result);
 PRIVATE int proc_is_ready_queued(struct proc *target);
 PUBLIC int mini_rec(struct proc *caller_ptr, int src, message *m_ptr);
 
-PRIVATE unsigned char cp32_wake_probe_reported;
-PRIVATE unsigned char cp32_wake_owner_release_reported;
-PRIVATE unsigned char cp32_wake_message_reported;
-PRIVATE unsigned char cp32_send_wake_reported;
+PRIVATE unsigned char wake_probe_reported;
+PRIVATE unsigned char wake_owner_release_reported;
+PRIVATE unsigned char wake_message_reported;
+PRIVATE unsigned char send_wake_reported;
 
 /* Minimal scheduler stub for main to call. */
 FORWARD _PROTOTYPE( void ready, (struct proc *rp) );
@@ -74,64 +74,64 @@ void schedule(void)
 
 PRIVATE unsigned char switching;	/* nonzero to inhibit interrupt() */
 PRIVATE unsigned handoff_diag_count;
-volatile struct proc *cp32_last_selected_fs;
-volatile struct proc *cp32_irq_return_proc;
-volatile uint32_t cp32_sched_sequence;
-volatile int cp32_irq_dispatch_active;
-volatile uint32_t cp32_blocked_syscall_count;
-volatile uint32_t cp32_sched_handoff_count;
-volatile uint32_t cp32_blocked_handoff_count;
-volatile int cp32_last_blocked_proc_nr;
-volatile struct proc *cp32_blocked_return_proc;
-volatile struct proc *cp32_irq_saved_owner;
-volatile int cp32_blocked_handoff_gate;
-volatile uint32_t cp32_blocked_ready_guard_count;
-volatile uint32_t cp32_ready_blocked_skip_count;
-volatile uint32_t cp32_blocked_frame_mismatch_count;
-volatile uint32_t cp32_blocked_frame_save_count;
-volatile uint32_t cp32_blocked_frame_wake_count;
-volatile uint32_t cp32_blocked_resume_count;
-volatile uint32_t cp32_blocked_frame_restore_count;
-volatile uint32_t cp32_user_blocked_return_count;
-volatile int cp32_user_dispatch_blocked;
-volatile int cp32_user_handoff_gate;
-volatile uint32_t cp32_user_handoff_reject_count;
-volatile uint32_t cp32_user_trap_probe_count;
-volatile uint32_t cp32_user_cause_reject_count;
-volatile uint32_t cp32_blocked_pc_validation_count;
-volatile uint32_t cp32_ipc_trace_calls;
+volatile struct proc *last_selected_fs;
+volatile struct proc *irq_return_proc;
+volatile uint32_t sched_sequence;
+volatile int irq_dispatch_active;
+volatile uint32_t blocked_syscall_count;
+volatile uint32_t sched_handoff_count;
+volatile uint32_t blocked_handoff_count;
+volatile int last_blocked_proc_nr;
+volatile struct proc *blocked_return_proc;
+volatile struct proc *irq_saved_owner;
+volatile int blocked_handoff_gate;
+volatile uint32_t blocked_ready_guard_count;
+volatile uint32_t ready_blocked_skip_count;
+volatile uint32_t blocked_frame_mismatch_count;
+volatile uint32_t blocked_frame_save_count;
+volatile uint32_t blocked_frame_wake_count;
+volatile uint32_t blocked_resume_count;
+volatile uint32_t blocked_frame_restore_count;
+volatile uint32_t user_blocked_return_count;
+volatile int user_dispatch_blocked;
+volatile int user_handoff_gate;
+volatile uint32_t user_handoff_reject_count;
+volatile uint32_t user_trap_probe_count;
+volatile uint32_t user_cause_reject_count;
+volatile uint32_t blocked_pc_validation_count;
+volatile uint32_t ipc_trace_calls;
 /* Aggregate interrupt-notification contract.  These counters are deliberately
  * independent of the verbose handoff diagnostics: an IRQ can be held while
  * a critical section is active, coalesced, and replayed later. */
-volatile uint32_t cp32_irq_notify_deferred;
-volatile uint32_t cp32_irq_notify_delivered;
-volatile uint32_t cp32_irq_notify_replayed;
-volatile int cp32_user_probe_mode;
-volatile uint32_t cp32_user_rfe_epc;
-volatile uint32_t cp32_user_rfe_ps;
-volatile uint32_t cp32_user_rfe_sp;
-volatile uint32_t cp32_user_rfe_count;
-volatile int cp32_probe_wake_once;
+volatile uint32_t irq_notify_deferred;
+volatile uint32_t irq_notify_delivered;
+volatile uint32_t irq_notify_replayed;
+volatile int user_probe_mode;
+volatile uint32_t user_rfe_epc;
+volatile uint32_t user_rfe_ps;
+volatile uint32_t user_rfe_sp;
+volatile uint32_t user_rfe_count;
+volatile int probe_wake_once;
 
-volatile int cp32_user_trap_gate;
-PRIVATE unsigned char cp32_blocked_handoff_reported;
-PRIVATE unsigned char cp32_user_frame_marker_reported;
-PRIVATE unsigned char cp32_user_cause_marker_reported;
-PRIVATE unsigned char cp32_user_owner_marker_reported;
-PRIVATE unsigned char cp32_user_frame_shape_marker_reported;
-PRIVATE unsigned char cp32_user_message_marker_reported;
-PRIVATE unsigned char cp32_user_destination_marker_reported;
-PRIVATE unsigned char cp32_user_valid_destination_marker_reported;
-PRIVATE unsigned char cp32_user_free_destination_marker_reported;
-PRIVATE unsigned char cp32_user_call_contract_marker_reported;
-PRIVATE unsigned char cp32_user_result_marker_reported;
-PRIVATE unsigned char cp32_user_pc_marker_reported;
-PRIVATE unsigned char cp32_user_reject_result_marker_reported;
-PRIVATE unsigned char cp32_user_pointer_reject_marker_reported;
-PRIVATE unsigned char cp32_user_owner_pc_marker_reported;
-PRIVATE unsigned char cp32_blocked_handoff_ready_reported;
-PRIVATE unsigned char cp32_blocked_handoff_reason_reported;
-PRIVATE unsigned char cp32_blocked_wake_result_reported;
+volatile int user_trap_gate;
+PRIVATE unsigned char blocked_handoff_reported;
+PRIVATE unsigned char user_frame_marker_reported;
+PRIVATE unsigned char user_cause_marker_reported;
+PRIVATE unsigned char user_owner_marker_reported;
+PRIVATE unsigned char user_frame_shape_marker_reported;
+PRIVATE unsigned char user_message_marker_reported;
+PRIVATE unsigned char user_destination_marker_reported;
+PRIVATE unsigned char user_valid_destination_marker_reported;
+PRIVATE unsigned char user_free_destination_marker_reported;
+PRIVATE unsigned char user_call_contract_marker_reported;
+PRIVATE unsigned char user_result_marker_reported;
+PRIVATE unsigned char user_pc_marker_reported;
+PRIVATE unsigned char user_reject_result_marker_reported;
+PRIVATE unsigned char user_pointer_reject_marker_reported;
+PRIVATE unsigned char user_owner_pc_marker_reported;
+PRIVATE unsigned char blocked_handoff_ready_reported;
+PRIVATE unsigned char blocked_handoff_reason_reported;
+PRIVATE unsigned char blocked_wake_result_reported;
 
 /* ESP32-S3 has no dedicated software syscall instruction in this port. The
  * guarded user ABI enters through the illegal-instruction exception instead.
@@ -141,50 +141,50 @@ PRIVATE unsigned char cp32_blocked_wake_result_reported;
 FORWARD _PROTOTYPE( void unready, (struct proc *rp) );
 
 PUBLIC int user_trap_dispatch(struct proc *owner,
-                                   cp32_user_frame_t *frame, int cause)
+                                   user_frame_t *frame, int cause)
 {
   int result;
   int function;
   int src_dest;
   message *m_ptr;
 
-  if (owner == NIL_PROC || frame == (cp32_user_frame_t *)0 || cause < 0 ||
+  if (owner == NIL_PROC || frame == (user_frame_t *)0 || cause < 0 ||
       !user_frame_contract_valid(frame)) {
     return EINVAL;
   }
   if (cause != USER_SYSCALL_CAUSE) return EBADCALL;
-  if (cp32_user_probe_mode && !cp32_user_cause_marker_reported) {
-    cp32_user_cause_marker_reported = 1;
+  if (user_probe_mode && !user_cause_marker_reported) {
+    user_cause_marker_reported = 1;
     usbj_print("[CTX V84 trap-cause-validated]\r\n");
   }
-  if (cp32_user_probe_mode && !cp32_user_frame_marker_reported) {
-    cp32_user_frame_marker_reported = 1;
+  if (user_probe_mode && !user_frame_marker_reported) {
+    user_frame_marker_reported = 1;
     usbj_print("[CTX V83 user-frame-c-boundary]\r\n");
   }
-  if (cp32_user_probe_mode && !cp32_user_frame_shape_marker_reported) {
-    cp32_user_frame_shape_marker_reported = 1;
+  if (user_probe_mode && !user_frame_shape_marker_reported) {
+    user_frame_shape_marker_reported = 1;
     usbj_print("[CTX V87 user-frame-shape-validated]\r\n");
   }
   if (owner != proc_ptr || owner->p_flags != 0) return EINVAL;
-  if (cp32_user_probe_mode && !cp32_user_owner_marker_reported) {
-    cp32_user_owner_marker_reported = 1;
+  if (user_probe_mode && !user_owner_marker_reported) {
+    user_owner_marker_reported = 1;
     usbj_print("[CTX V86 user-owner-validated]\r\n");
   }
   frame->pc += 3;
-  if (cp32_user_probe_mode && !cp32_user_pc_marker_reported) {
-    cp32_user_pc_marker_reported = 1;
+  if (user_probe_mode && !user_pc_marker_reported) {
+    user_pc_marker_reported = 1;
     usbj_print("[CTX V94 syscall-return-pc-advanced]\r\n");
   }
   owner->p_reg.pc = (reg_t)frame->pc;
-  if (cp32_user_probe_mode && !cp32_user_owner_pc_marker_reported) {
-    cp32_user_owner_pc_marker_reported = 1;
+  if (user_probe_mode && !user_owner_pc_marker_reported) {
+    user_owner_pc_marker_reported = 1;
     usbj_print("[CTX V97 owner-return-pc-synchronized]\r\n");
   }
-  if (cp32_user_probe_mode && cause == 0 && frame->a[2] == 0) {
+  if (user_probe_mode && cause == 0 && frame->a[2] == 0) {
     frame->a[2] = (uint32_t)EBADCALL;
     return OK;
   }
-  if (!cp32_user_trap_gate) {
+  if (!user_trap_gate) {
     return EBADCALL;
   }
 
@@ -208,24 +208,24 @@ PUBLIC int user_trap_dispatch(struct proc *owner,
                                       MESS_SIZE))
   {
     frame->a[2] = (uint32_t)EFAULT;
-    if (cp32_user_probe_mode && !cp32_user_pointer_reject_marker_reported) {
-      cp32_user_pointer_reject_marker_reported = 1;
+    if (user_probe_mode && !user_pointer_reject_marker_reported) {
+      user_pointer_reject_marker_reported = 1;
       usbj_print("[CTX V96 pointer-reject-result-recorded]\r\n");
     }
     return EFAULT;
   }
-  if (cp32_user_probe_mode && !cp32_user_message_marker_reported) {
-    cp32_user_message_marker_reported = 1;
+  if (user_probe_mode && !user_message_marker_reported) {
+    user_message_marker_reported = 1;
     usbj_print("[CTX V88 user-message-validated]\r\n");
   }
   if (src_dest != ANY && !isokprocn(src_dest)) {
-    if (cp32_user_probe_mode && !cp32_user_destination_marker_reported) {
-      cp32_user_destination_marker_reported = 1;
+    if (user_probe_mode && !user_destination_marker_reported) {
+      user_destination_marker_reported = 1;
       usbj_print("[CTX V89 user-destination-reject]\r\n");
     }
     frame->a[2] = (uint32_t)E_BAD_DEST;
-    if (cp32_user_probe_mode && !cp32_user_reject_result_marker_reported) {
-      cp32_user_reject_result_marker_reported = 1;
+    if (user_probe_mode && !user_reject_result_marker_reported) {
+      user_reject_result_marker_reported = 1;
       usbj_print("[CTX V95 reject-result-recorded]\r\n");
     }
     return E_BAD_DEST;
@@ -233,23 +233,23 @@ PUBLIC int user_trap_dispatch(struct proc *owner,
   if (src_dest != ANY &&
       (proc_addr(src_dest) == NIL_PROC ||
        (proc_addr(src_dest)->p_flags & (P_SLOT_FREE | P_ZOMBIE)))) {
-    if (cp32_user_probe_mode && !cp32_user_free_destination_marker_reported) {
-      cp32_user_free_destination_marker_reported = 1;
+    if (user_probe_mode && !user_free_destination_marker_reported) {
+      user_free_destination_marker_reported = 1;
       usbj_print("[CTX V91 user-free-destination-reject]\r\n");
     }
     frame->a[2] = (uint32_t)E_BAD_DEST;
-    if (cp32_user_probe_mode && !cp32_user_reject_result_marker_reported) {
-      cp32_user_reject_result_marker_reported = 1;
+    if (user_probe_mode && !user_reject_result_marker_reported) {
+      user_reject_result_marker_reported = 1;
       usbj_print("[CTX V95 reject-result-recorded]\r\n");
     }
     return E_BAD_DEST;
   }
-  if (cp32_user_probe_mode && !cp32_user_valid_destination_marker_reported) {
-    cp32_user_valid_destination_marker_reported = 1;
+  if (user_probe_mode && !user_valid_destination_marker_reported) {
+    user_valid_destination_marker_reported = 1;
     usbj_print("[CTX V90 user-destination-validated]\r\n");
   }
-  if (cp32_user_probe_mode && !cp32_user_call_contract_marker_reported) {
-    cp32_user_call_contract_marker_reported = 1;
+  if (user_probe_mode && !user_call_contract_marker_reported) {
+    user_call_contract_marker_reported = 1;
     usbj_print("[CTX V92 user-call-contract-validated]\r\n");
   }
 
@@ -266,16 +266,16 @@ PUBLIC int user_trap_dispatch(struct proc *owner,
 
   /* Save the post-trap PC before sys_call can snapshot a blocked frame. */
   owner->p_reg.pc = (reg_t)frame->pc;
-  if (cp32_user_probe_mode && !cp32_user_pc_marker_reported) {
-    cp32_user_pc_marker_reported = 1;
+  if (user_probe_mode && !user_pc_marker_reported) {
+    user_pc_marker_reported = 1;
     usbj_print("[CTX V94 syscall-return-pc-advanced]\r\n");
   }
   result = sys_call(function, src_dest, m_ptr);
-  cp32_user_dispatch_blocked = 0;
+  user_dispatch_blocked = 0;
   frame->a[2] = (uint32_t)result;
   owner->p_reg.a[2] = (reg_t)result;
-  if (cp32_user_probe_mode && !cp32_user_result_marker_reported) {
-    cp32_user_result_marker_reported = 1;
+  if (user_probe_mode && !user_result_marker_reported) {
+    user_result_marker_reported = 1;
     usbj_print("[CTX V93 syscall-result-recorded]\r\n");
   }
   if (result == OK) {
@@ -284,14 +284,14 @@ PUBLIC int user_trap_dispatch(struct proc *owner,
      * irq.S reloads the IDLE frame and the client never resumes its loop. */
     proc_ptr = owner;
     current_proc = owner;
-    cp32_irq_return_proc = owner;
+    irq_return_proc = owner;
   }
   if (result != OK && ((owner->p_flags & (SENDING | RECEIVING)) ||
-      cp32_blocked_return_proc == owner)) {
-    cp32_user_dispatch_blocked = 1;
+      blocked_return_proc == owner)) {
+    user_dispatch_blocked = 1;
     /* A user exception cannot rfe until a scheduler handoff has selected a
      * different runnable frame. Keep this path fail-closed for now. */
-    cp32_user_blocked_return_count++;
+    user_blocked_return_count++;
     return EBADCALL;
   }
   return OK;
@@ -302,13 +302,13 @@ PUBLIC int user_trap_dispatch(struct proc *owner,
  * assembly entry calls this only after dispatch has recorded the blocked
  * frame; the gate stays disabled until hardware proves the selected frame. */
 IRAM_EXT PUBLIC int user_blocked_handoff(struct proc *owner,
-                                     cp32_user_frame_t *frame)
+                                     user_frame_t *frame)
 {
   struct proc *next;
-  if (!cp32_user_handoff_gate || owner == NIL_PROC || frame == (cp32_user_frame_t *)0 ||
+  if (!user_handoff_gate || owner == NIL_PROC || frame == (user_frame_t *)0 ||
       owner != proc_ptr || owner->p_flags == 0 ||
-        cp32_blocked_return_proc != owner || !owner->p_blocked_frame_valid) {
-    cp32_user_handoff_reject_count++;
+        blocked_return_proc != owner || !owner->p_blocked_frame_valid) {
+    user_handoff_reject_count++;
     return EBADCALL;
   }
   /* Remove any legacy duplicate before selecting the replacement frame. */
@@ -331,7 +331,7 @@ IRAM_EXT PUBLIC int user_blocked_handoff(struct proc *owner,
     sched();
     next = proc_ptr;
   }
-  if (cp32_user_probe_mode && cp32_context_handoff_gate &&
+  if (user_probe_mode && context_handoff_gate &&
       VERBOSE_HANDOFF_DIAGNOSTICS) {
     usbj_print("[CTX V102 handoff-state nextptr=");
     usbj_print_u32((uint32_t)(uintptr_t)next);
@@ -341,14 +341,14 @@ IRAM_EXT PUBLIC int user_blocked_handoff(struct proc *owner,
     usbj_print("[CTX V103 user-rfe-frame-ready pass=1]\r\n");
   }
   if (next == NIL_PROC || next == owner || next->p_flags != 0) {
-    if (cp32_user_probe_mode) {
+    if (user_probe_mode) {
       usbj_print("[CTX V102 handoff-reject next=");
       usbj_print_u32(next == NIL_PROC ? 0xFFFFFFFFu : (uint32_t)next->p_nr);
       usbj_print(" flags=");
       usbj_print_u32(next == NIL_PROC ? 0xFFFFFFFFu : (uint32_t)next->p_flags);
       usbj_print("]\r\n");
     }
-    cp32_user_handoff_reject_count++;
+    user_handoff_reject_count++;
     return EBADCALL;
   }
   for (int i = 0; i < 16; ++i) frame->a[i] = (uint32_t)next->p_reg.a[i];
@@ -359,7 +359,7 @@ IRAM_EXT PUBLIC int user_blocked_handoff(struct proc *owner,
   frame->lbeg = (uint32_t)next->p_reg.lbeg;
   frame->lend = (uint32_t)next->p_reg.lend;
   frame->lcount = (uint32_t)next->p_reg.lcount;
-  if (cp32_user_probe_mode && VERBOSE_HANDOFF_DIAGNOSTICS) {
+  if (user_probe_mode && VERBOSE_HANDOFF_DIAGNOSTICS) {
     int frame_copy_ok = frame->pc == (uint32_t)next->p_reg.pc &&
         frame->psw == (uint32_t)next->p_reg.psw &&
         frame->sp == (uint32_t)next->p_reg.sp &&
@@ -368,7 +368,7 @@ IRAM_EXT PUBLIC int user_blocked_handoff(struct proc *owner,
     usbj_print_u32((uint32_t)frame_copy_ok);
     usbj_print("]\r\n");
     if (!frame_copy_ok) {
-      cp32_user_handoff_reject_count++;
+      user_handoff_reject_count++;
       return EBADCALL;
     }
   }
@@ -376,15 +376,15 @@ IRAM_EXT PUBLIC int user_blocked_handoff(struct proc *owner,
   /* Keep diagnostics aligned with the frame that the probe is about to rfe. */
   proc_ptr = next;
   current_proc = next;
-  cp32_irq_saved_owner = next;
-  if (cp32_user_probe_mode && VERBOSE_HANDOFF_DIAGNOSTICS) {
+  irq_saved_owner = next;
+  if (user_probe_mode && VERBOSE_HANDOFF_DIAGNOSTICS) {
     int owner_switch_ok = proc_ptr == next && current_proc == next &&
-        cp32_irq_saved_owner == next;
+        irq_saved_owner == next;
     usbj_print("[CTX V130 handoff-owner-selected pass=");
     usbj_print_u32((uint32_t)owner_switch_ok);
     usbj_print("]\r\n");
     if (!owner_switch_ok) {
-      cp32_user_handoff_reject_count++;
+      user_handoff_reject_count++;
       return EBADCALL;
     }
     usbj_print("[CTX V131 handoff-owner-runnable pass=");
@@ -524,7 +524,7 @@ IRAM_EXT PUBLIC int user_blocked_handoff(struct proc *owner,
     usbj_print("[CTX V155 handoff-frame-contract-complete pass=1]\r\n");
   }
 #endif
-  if (cp32_user_probe_mode && cp32_context_handoff_gate) {
+  if (user_probe_mode && context_handoff_gate) {
     int handoff_ok = next != NIL_PROC && next != owner &&
         next->p_flags == 0 && next->p_reg.pc != 0 &&
         (next->p_reg.pc & 0x03) == 0 && next->p_reg.sp != 0 &&
@@ -546,8 +546,8 @@ IRAM_EXT PRIVATE void complete_blocked_frame(struct proc *rp, int result)
       (rp->p_blocked_frame_pc != rp->p_reg.pc ||
        rp->p_blocked_frame_psw != rp->p_reg.psw ||
        rp->p_blocked_frame_sp != rp->p_reg.sp)) {
-    cp32_blocked_frame_mismatch_count++;
-    if (cp32_user_probe_mode) {
+    blocked_frame_mismatch_count++;
+    if (user_probe_mode) {
       usbj_print("[CTX V111 blocked-frame-mismatch pass=0]\r\n");
     }
     return;
@@ -558,8 +558,8 @@ IRAM_EXT PRIVATE void complete_blocked_frame(struct proc *rp, int result)
    * these operations here prevents one wake path from forgetting to make a
    * task runnable or leaving a stale blocked-return owner behind. */
   rp->p_flags &= ~(SENDING | RECEIVING);
-  cp32_blocked_frame_wake_count++;
-  cp32_blocked_resume_count++;
+  blocked_frame_wake_count++;
+  blocked_resume_count++;
   if (!blocked_resume_reported) {
     blocked_resume_reported = 1;
     usbj_print("[IPC blocked-resume=1 owner=");
@@ -571,10 +571,10 @@ IRAM_EXT PRIVATE void complete_blocked_frame(struct proc *rp, int result)
   rp->p_blocked_frame_result = result;
   rp->p_blocked_frame_valid = FALSE;
   rp->p_blocked_frame_pc = rp->p_blocked_frame_psw = rp->p_blocked_frame_sp = 0;
-  if (cp32_blocked_return_proc == rp)
-    cp32_blocked_return_proc = NIL_PROC;
+  if (blocked_return_proc == rp)
+    blocked_return_proc = NIL_PROC;
   if (rp->p_flags == 0) ready(rp);
-  if (cp32_user_probe_mode && cp32_context_handoff_gate &&
+  if (user_probe_mode && context_handoff_gate &&
       VERBOSE_HANDOFF_DIAGNOSTICS) {
     usbj_print("[CTX V156 wake-result-slot-equal pass=");
     usbj_print_u32((uint32_t)(rp->p_reg.a[2] == (reg_t)result));
@@ -586,7 +586,7 @@ IRAM_EXT PRIVATE void complete_blocked_frame(struct proc *rp, int result)
     usbj_print_u32((uint32_t)(rp->p_blocked_frame_valid == FALSE));
     usbj_print("]\r\n");
     usbj_print("[CTX V159 wake-count-advanced pass=");
-    usbj_print_u32((uint32_t)(cp32_blocked_frame_wake_count != 0));
+    usbj_print_u32((uint32_t)(blocked_frame_wake_count != 0));
     usbj_print("]\r\n");
     usbj_print("[CTX V160 wake-owner-runnable pass=");
     usbj_print_u32((uint32_t)((rp->p_flags & (SENDING | RECEIVING)) == 0));
@@ -595,22 +595,22 @@ IRAM_EXT PRIVATE void complete_blocked_frame(struct proc *rp, int result)
     usbj_print_u32((uint32_t)(rp->p_reg.a[2] == (reg_t)result &&
                               rp->p_blocked_frame_result == result &&
                               rp->p_blocked_frame_valid == FALSE &&
-                              cp32_blocked_frame_wake_count != 0 &&
+                              blocked_frame_wake_count != 0 &&
                               (rp->p_flags & (SENDING | RECEIVING)) == 0));
     usbj_print("]\r\n");
   }
-  if (cp32_user_probe_mode && cp32_context_handoff_gate) {
+  if (user_probe_mode && context_handoff_gate) {
     usbj_print("[CTX V163 sendrec-lifecycle-complete pass=");
     usbj_print_u32((uint32_t)(result == OK &&
-                              cp32_blocked_frame_wake_count != 0 &&
+                              blocked_frame_wake_count != 0 &&
                               rp->p_blocked_frame_valid == FALSE &&
                               (rp->p_flags & (SENDING | RECEIVING)) == 0));
     usbj_print("]\r\n");
   }
-  if (cp32_user_probe_mode && result == OK &&
+  if (user_probe_mode && result == OK &&
       rp->p_reg.a[2] == (reg_t)rp->p_blocked_frame_result &&
-      !cp32_blocked_wake_result_reported && VERBOSE_HANDOFF_DIAGNOSTICS) {
-    cp32_blocked_wake_result_reported = 1;
+      !blocked_wake_result_reported && VERBOSE_HANDOFF_DIAGNOSTICS) {
+    blocked_wake_result_reported = 1;
     usbj_print("[CTX V104 blocked-wake-result-slot pass=1]\r\n");
   }
 }
@@ -629,11 +629,11 @@ IRAM_EXT PRIVATE int proc_queue(struct proc *rp)
 IRAM_EXT PRIVATE int blocked_handoff_eligible(struct proc *rp)
 {
   uint32_t reasons = 0;
-  if (cp32_blocked_handoff_gate) reasons |= 1u << 0;
-  if (cp32_context_restore_gate) reasons |= 1u << 1;
-  if (cp32_context_handoff_gate) reasons |= 1u << 2;
+  if (blocked_handoff_gate) reasons |= 1u << 0;
+  if (context_restore_gate) reasons |= 1u << 1;
+  if (context_handoff_gate) reasons |= 1u << 2;
   if (rp != NIL_PROC) reasons |= 1u << 3;
-  if (rp == cp32_blocked_return_proc) reasons |= 1u << 4;
+  if (rp == blocked_return_proc) reasons |= 1u << 4;
   if (rp != NIL_PROC && (rp->p_flags & (SENDING | RECEIVING)) != 0)
     reasons |= 1u << 5;
   if (rp != NIL_PROC && proc_ptr == rp && current_proc == rp)
@@ -647,9 +647,9 @@ IRAM_EXT PRIVATE int blocked_handoff_eligible(struct proc *rp)
       rp->p_blocked_frame_psw == rp->p_reg.psw &&
       rp->p_blocked_frame_sp == rp->p_reg.sp)
     reasons |= 1u << 9;
-  int eligible = cp32_blocked_handoff_gate && cp32_context_restore_gate &&
-         cp32_context_handoff_gate && rp != NIL_PROC &&
-         rp == cp32_blocked_return_proc &&
+  int eligible = blocked_handoff_gate && context_restore_gate &&
+         context_handoff_gate && rp != NIL_PROC &&
+         rp == blocked_return_proc &&
          (rp->p_flags & (SENDING | RECEIVING)) != 0 &&
          proc_ptr == rp && current_proc == rp &&
          rp->p_reg.sp != 0 &&
@@ -659,16 +659,16 @@ IRAM_EXT PRIVATE int blocked_handoff_eligible(struct proc *rp)
          rp->p_blocked_frame_pc == rp->p_reg.pc &&
          rp->p_blocked_frame_psw == rp->p_reg.psw &&
          rp->p_blocked_frame_sp == rp->p_reg.sp;
-  if (eligible) cp32_blocked_frame_restore_count++;
-  if (cp32_user_probe_mode && !eligible &&
-      !cp32_blocked_handoff_reason_reported) {
-    cp32_blocked_handoff_reason_reported = 1;
+  if (eligible) blocked_frame_restore_count++;
+  if (user_probe_mode && !eligible &&
+      !blocked_handoff_reason_reported) {
+    blocked_handoff_reason_reported = 1;
     usbj_print("[CTX V141 blocked-handoff-mask=");
     usbj_print_u32(reasons);
     usbj_print("]\r\n");
   }
-  if (eligible && cp32_user_probe_mode && !cp32_blocked_handoff_ready_reported) {
-    cp32_blocked_handoff_ready_reported = 1;
+  if (eligible && user_probe_mode && !blocked_handoff_ready_reported) {
+    blocked_handoff_ready_reported = 1;
     usbj_print("[CTX V99 blocked-handoff-ready]\r\n");
   }
   return eligible;
@@ -869,7 +869,7 @@ IRAM_EXT PUBLIC int scheduler_owner_check(void)
  * the properties that make the handoff safe. */
 IRAM_EXT PUBLIC int irq_return_frame_check(void)
 {
-  struct proc *rp = (struct proc *)cp32_irq_return_proc;
+  struct proc *rp = (struct proc *)irq_return_proc;
 
   if (rp == NIL_PROC || rp < BEG_PROC_ADDR || rp >= END_PROC_ADDR ||
       rp->p_flags != 0 || rp->p_reg.pc == 0 || rp->p_reg.sp == 0 ||
@@ -969,7 +969,7 @@ IRAM_EXT PUBLIC int blocked_frame_check(void)
 
 IRAM_EXT PUBLIC int blocked_owner_check(void)
 {
-  struct proc *rp = (struct proc *)cp32_blocked_return_proc;
+  struct proc *rp = (struct proc *)blocked_return_proc;
   if (rp == NIL_PROC) return TRUE;
   if (rp < BEG_PROC_ADDR || rp >= END_PROC_ADDR ||
       (rp->p_flags & (SENDING | RECEIVING)) == 0 ||
@@ -986,7 +986,7 @@ IRAM_EXT PUBLIC int blocked_owner_check(void)
 struct proc proc[NR_TASKS + NR_PROCS];
 struct proc *pproc_addr[NR_TASKS + NR_PROCS];
 struct proc *bill_ptr;
-struct proc *cp32_partial_slice;
+struct proc *partial_slice;
 struct proc *current_proc = NIL_PROC;
 struct proc *rdy_head[NQ];
 struct proc *rdy_tail[NQ];
@@ -1027,7 +1027,7 @@ IRAM_EXT PUBLIC void interrupt(int task)
         held_tail = rp;
       }
     }
-    cp32_irq_notify_deferred++;
+    irq_notify_deferred++;
     restore_lock(saved_ps);
     return;
   }
@@ -1040,7 +1040,7 @@ IRAM_EXT PUBLIC void interrupt(int task)
     rp->p_int_blocked = TRUE;
     return;
   }
-  cp32_irq_notify_delivered++;
+  irq_notify_delivered++;
   rp->p_int_blocked = FALSE;
   /* HARD_INT completes the same saved RECEIVE as a normal message.
    * Clear its snapshot and result slot before publishing runnable state. */
@@ -1056,12 +1056,12 @@ IRAM_EXT PUBLIC void interrupt(int task)
 #endif
 IRAM_EXT PRIVATE void trace_ipc(int operation, int endpoint)
 {
-  cp32_ipc_trace_calls++;
+  ipc_trace_calls++;
   /* CLOCK performs a receive on every tick; keep the first-use proof while
    * avoiding a UART line for every few dozen IPC calls. */
-  if (cp32_ipc_trace_calls == 1 || (cp32_ipc_trace_calls % 20000) == 0) {
+  if (ipc_trace_calls == 1 || (ipc_trace_calls % 20000) == 0) {
     usbj_print("[IPC count=");
-    usbj_print_u32(cp32_ipc_trace_calls);
+    usbj_print_u32(ipc_trace_calls);
     usbj_print(" op=");
     usbj_print_u32((uint32_t)operation);
     usbj_print(" src=");
@@ -1102,20 +1102,20 @@ IRAM_EXT PUBLIC int sys_call(int function, int src_dest, message *m_ptr)
 report:
   if (result == OK && (rp->p_flags & (SENDING | RECEIVING)) != 0) {
     save_blocked_frame(rp);
-    cp32_blocked_frame_save_count++;
-    cp32_blocked_syscall_count++;
-    if (cp32_user_probe_mode && rp->p_blocked_frame_pc == rp->p_reg.pc) {
-      cp32_blocked_pc_validation_count++;
-      if (cp32_blocked_pc_validation_count == 1)
+    blocked_frame_save_count++;
+    blocked_syscall_count++;
+    if (user_probe_mode && rp->p_blocked_frame_pc == rp->p_reg.pc) {
+      blocked_pc_validation_count++;
+      if (blocked_pc_validation_count == 1)
         usbj_print("[CTX V98 blocked-frame-pc-validated]\r\n");
     }
     if (proc_ptr == rp) {
-      cp32_blocked_return_proc = rp;
+      blocked_return_proc = rp;
       current_proc = rp;
     }
     /* The exception dispatcher selects the return frame after IPC finishes. */
-  } else if (cp32_blocked_return_proc == rp) {
-    cp32_blocked_return_proc = NIL_PROC;
+  } else if (blocked_return_proc == rp) {
+    blocked_return_proc = NIL_PROC;
   }
   return result;
 }
@@ -1149,7 +1149,7 @@ IRAM_EXT PRIVATE void trace_task_ipc(struct proc *owner, int operation)
  * MINIX mpx saves the caller before sys_call and restarts the selected process.
  * Here the complete call0 frame supplies that same suspension contract. */
 IRAM_EXT PUBLIC int task_ipc_dispatch(struct proc *owner,
-                                               cp32_user_frame_t *frame,
+                                               user_frame_t *frame,
                                                unsigned cause)
 {
   int result;
@@ -1164,7 +1164,7 @@ IRAM_EXT PUBLIC int task_ipc_dispatch(struct proc *owner,
   owner->p_reg.a[2] = (reg_t)result;
   if (owner->p_flags & (SENDING | RECEIVING)) sched();
   else proc_ptr = current_proc = owner;
-  cp32_irq_return_proc = proc_ptr;
+  irq_return_proc = proc_ptr;
   trace_task_ipc(owner, (int)frame->a[2]);
   return irq_return_frame_check() ? OK : EINVAL;
 }
@@ -1381,7 +1381,7 @@ PRIVATE void pick_proc()
       if(rdy_head[q]==NIL_PROC)rdy_tail[q]=NIL_PROC;
       rp->p_nextready=NIL_PROC;
       if(rp->p_flags!=0) {
-        cp32_ready_blocked_skip_count++;rp=NIL_PROC;continue;
+        ready_blocked_skip_count++;rp=NIL_PROC;continue;
       }
       if((q==USER_Q && (!rp->p_reg.pc || !rp->p_reg.sp ||
           (rp->p_reg.sp&15) || rp->p_reg.a[1]!=rp->p_reg.sp)) ||
@@ -1403,24 +1403,24 @@ PRIVATE void pick_proc()
       proc_ptr = proc_addr(IDLE);
       current_proc = proc_ptr;
       bill_ptr = proc_ptr;
-      if(cp32_irq_dispatch_active)cp32_irq_return_proc=proc_ptr;
+      if(irq_dispatch_active)irq_return_proc=proc_ptr;
       return;
     }
 
     proc_ptr = rp;
-    ++cp32_sched_sequence;
+    ++sched_sequence;
     /* Selection and return ownership must change atomically from the IRQ
      * path's perspective.  Leaving current_proc on IDLE makes the assembly
      * return path discard a valid non-idle selection. */
     current_proc = rp;
-    if (cp32_irq_dispatch_active) cp32_irq_return_proc = rp;
+    if (irq_dispatch_active) irq_return_proc = rp;
     if (rp->p_nr == FS_PROC_NR && rp->p_flags == 0)
-      cp32_last_selected_fs = rp;
+      last_selected_fs = rp;
     /* FS may be selected by the clock task before the IRQ dispatcher marks
      * its active window. Publish it immediately so the later assembly return
      * path does not fall back to the interrupted idle frame. */
     if (rp->p_nr == FS_PROC_NR && rp->p_flags == 0)
-      cp32_irq_return_proc = rp;
+      irq_return_proc = rp;
     if (rp->p_nr == FS_PROC_NR && (++pick_trace_count == 1 ||
         (pick_trace_count % 500) == 0)) {
       usbj_print("[SCHED fs-selected pc=");
@@ -1461,7 +1461,7 @@ IRAM_EXT PRIVATE void ready(struct proc *rp)
 
   if (rp == NIL_PROC || (rp->p_flags&P_ZOMBIE)) return;
   if (blocked_handoff_eligible(rp)) {
-    cp32_blocked_ready_guard_count++;
+    blocked_ready_guard_count++;
     return;
   }
   q = proc_queue(rp);
@@ -1482,7 +1482,7 @@ IRAM_EXT PRIVATE void ready(struct proc *rp)
   /* A service may run on any tick. As in MINIX, rotate CPU-bound users
    * after their quantum. Returning from a short service interruption can
    * then resume the same resident image without another complete copy. */
-  if (cp32_irq_dispatch_active && cp32_partial_slice == rp && rdy_head[q]) {
+  if (irq_dispatch_active && partial_slice == rp && rdy_head[q]) {
     rp->p_nextready = rdy_head[q];
     rdy_head[q] = rp;
   } else {
@@ -1494,7 +1494,7 @@ IRAM_EXT PRIVATE void ready(struct proc *rp)
   /* TTY replies can wake FS from task context before pick_proc() runs.
    * Publish the runnable frame at the wakeup boundary for the next IRQ. */
   if (rp->p_nr == FS_PROC_NR && rp->p_flags == 0)
-    cp32_irq_return_proc = rp;
+    irq_return_proc = rp;
 }
 
 IRAM_EXT PRIVATE void unready(struct proc *rp)
@@ -1545,8 +1545,8 @@ IRAM_EXT void sched()
         !isidlehardware(current_proc->p_nr)) {
         ready(current_proc);
     } else if (blocked_handoff_eligible(current_proc)) {
-        cp32_blocked_handoff_count++;
-        cp32_last_blocked_proc_nr = current_proc->p_nr;
+        blocked_handoff_count++;
+        last_blocked_proc_nr = current_proc->p_nr;
     }
     pick_proc();
     switch_to(proc_ptr);
@@ -1622,7 +1622,7 @@ IRAM_EXT PUBLIC void unhold()
       held_tail = NIL_PROC;
     rp->p_nextheld = NIL_PROC;
     rp->p_int_held = 0;
-    cp32_irq_notify_replayed++;
+    irq_notify_replayed++;
     restore_lock(saved_ps);
     interrupt(rp->p_nr);
   }

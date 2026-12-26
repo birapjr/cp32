@@ -2,10 +2,10 @@
  * directory or regular-file inode state. No inode cache or reference table yet. */
 #include "fs.h"
 
-FS_TEXT int fs_open_directory(cp32_disk_reader read,
-    const struct cp32_minix_super *super, unsigned number, struct cp32_minix_dir *dir)
+FS_TEXT int fs_open_directory(disk_reader read,
+    const struct minix_super *super, unsigned number, struct minix_dir *dir)
 {
-  struct cp32_minix_dir next;
+  struct minix_dir next;
   unsigned char raw[64];
   unsigned i, used, zone_bytes, swap;
   int result;
@@ -54,10 +54,10 @@ FS_TEXT int fs_open_directory(cp32_disk_reader read,
   return 0;
 }
 
-FS_TEXT int fs_file_inode(cp32_disk_reader read,
-    const struct cp32_minix_super *super, unsigned number, struct cp32_minix_file *file)
+FS_TEXT int fs_file_inode(disk_reader read,
+    const struct minix_super *super, unsigned number, struct minix_file *file)
 {
-  struct cp32_minix_file next;
+  struct minix_file next;
   unsigned char raw[64];
   unsigned i, used, swap, mode;
   int result;

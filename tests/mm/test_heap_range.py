@@ -41,7 +41,7 @@ static void check(uintptr_t start,uintptr_t end,unsigned expected) {
 int main(void) {
  check(0x3fcb4c50,0x3fcd4c50,31);
  assert(mem[1].base==0x3fcb5);
- cp32_mem_allocator_ready=0;
+ mem_allocator_ready=0;
  unsigned b=mem_alloc(8,1);assert(b==0x3fcb5);
  assert(mem_owned(b,8,1) && mem_free(b,1)==OK);
  b=mem_alloc(31,1);assert(b==0x3fcb5 && !mem_alloc(1,1));

@@ -5,7 +5,7 @@
 /* MINIX V2 indirect entries occupy one 1024-byte block, even when a
  * zone spans several blocks. Decode four bytes explicitly for Xtensa and
  * opposite-endian images; never allocate a full block on the task stack. */
-FS_TEXT static int read_indirect(struct cp32_minix_file *file,
+FS_TEXT static int read_indirect(struct minix_file *file,
     unsigned table, unsigned index, unsigned parent, unsigned *zone)
 {
   unsigned char raw[4];
@@ -29,7 +29,7 @@ FS_TEXT static int read_indirect(struct cp32_minix_file *file,
   return 0;
 }
 
-FS_TEXT int fs_read_map(struct cp32_minix_file *file,
+FS_TEXT int fs_read_map(struct minix_file *file,
                                       unsigned index, unsigned *zone)
 {
   unsigned table, excess;
@@ -44,7 +44,7 @@ FS_TEXT int fs_read_map(struct cp32_minix_file *file,
   return read_indirect(file, table, excess % 256, file->double_indirect, zone);
 }
 
-FS_TEXT int minix_file_read(struct cp32_minix_file *file,
+FS_TEXT int minix_file_read(struct minix_file *file,
                                       char *buffer, unsigned count)
 {
   char bytes[64];

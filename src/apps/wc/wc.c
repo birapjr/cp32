@@ -23,11 +23,11 @@ static int print_counts(unsigned *counts,unsigned flags,const char *name,struct 
   if(putc('\n',out)<0)return -1;
   return flush(out);
 }
-int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_services *s)
+int app_main(unsigned argc,char **argv,char **envp,const struct app_services *s)
 {
   unsigned flags=0,i=1,j,first,totals[3]={0,0,0};
   int failed=0;
-  struct cp32_input input;
+  struct input input;
   struct output output;
   (void)envp;
   if(io_init(s) || output_init(&output,1))return 1;

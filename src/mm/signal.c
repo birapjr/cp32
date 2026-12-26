@@ -32,7 +32,7 @@ IRAM_EXT static int signal_match(int selector,const struct proc *p,int group)
 IRAM_EXT static int signal_permitted(const struct proc *sender,const struct proc *target)
 {
   unsigned uid,euid;
-  const struct cp32_fproc *s=sender->p_files;
+  const struct fproc *s=sender->p_files;
   if(target->p_flags==P_ZOMBIE) {
     uid=target->p_zombie_uid;euid=target->p_zombie_euid;
   } else {uid=target->p_files->uid;euid=target->p_files->euid;}
@@ -43,7 +43,7 @@ IRAM_EXT static int signal_permitted(const struct proc *sender,const struct proc
 IRAM_EXT static int signal_queue(struct proc *p,unsigned signo)
 {
   unsigned bit=1U<<(signo-1);
-  struct cp32_fork_state *state=runtime_state(p);
+  struct fork_state *state=runtime_state(p);
   int saved,wake;
   if(!state || state->handlers[signo]==SIG_IGN)return 0;
   saved=lock_save();
@@ -55,7 +55,7 @@ IRAM_EXT static int signal_queue(struct proc *p,unsigned signo)
 }
 IRAM_EXT void runtime_signal_fork(struct proc *child,struct proc *parent)
 {
-  struct cp32_fork_state *c=runtime_state(child),*p=runtime_state(parent);
+  struct fork_state *c=runtime_state(child),*p=runtime_state(parent);
   memcpy(c->handlers,p->handlers,sizeof(c->handlers));
   c->signal_active=p->signal_active;c->signal_mask=p->signal_mask;
   if(p->signal_active)c->signal_frame=p->signal_frame;
@@ -63,13 +63,13 @@ IRAM_EXT void runtime_signal_fork(struct proc *child,struct proc *parent)
 }
 IRAM_EXT void runtime_signal_exec(struct proc *p)
 {
-  unsigned sig;struct cp32_fork_state *state=runtime_state(p);
+  unsigned sig;struct fork_state *state=runtime_state(p);
   for(sig=1;sig<=15;sig++)if(state->handlers[sig]>SIG_IGN)state->handlers[sig]=SIG_DFL;
   state->signal_active=0;state->signal_mask=0;
 }
 IRAM_EXT int runtime_signal_request(struct proc *p,message *m,int *result)
 {
-  struct cp32_fork_state *state=runtime_state(p);
+  struct fork_state *state=runtime_state(p);
   unsigned op=(unsigned)m->m1_i1,arg=(unsigned)m->m1_i3,old,bit;
   int signo=m->m1_i2,n,found,saved,error;
   struct proc *target;
@@ -134,7 +134,7 @@ IRAM_EXT int runtime_signal_request(struct proc *p,message *m,int *result)
  * Completed IPC (trap+3) and application instruction PCs are safe boundaries. */
 IRAM_EXT void runtime_signal_return(struct proc *p)
 {
-  struct cp32_fork_state *state=runtime_state(p);
+  struct fork_state *state=runtime_state(p);
   unsigned ready,handler,sp,bit;int sig;
   if(!state || p->p_flags || (p->p_reg.psw&15U))return;
   if((p->p_reg.pc<APP_TEXT || p->p_reg.pc>=APP_TEXT_END) &&

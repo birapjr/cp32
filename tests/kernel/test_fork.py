@@ -34,7 +34,7 @@ pre=r'''
 #define SUPER_INVALID 22
 #define IMAGE_BYTES 32768U
 #define WAIT_LIVE (-1000)
-struct cp32_fproc {struct cp32_fork_state *lifecycle;struct cp32_fproc *suspended;unsigned pid;unsigned short root_inode,uid,euid,gid,egid,mask;char cwd[256];int fds[4];unsigned cloexec;int input;};
+struct fproc {struct fork_state *lifecycle;struct fproc *suspended;unsigned pid;unsigned short root_inode,uid,euid,gid,egid,mask;char cwd[256];int fds[4];unsigned cloexec;int input;};
 typedef struct {int m_type,m_source,m1_i1;} message;
 struct proc {
  unsigned short p_app_group,p_app_sigmask,p_app_pending,p_app_ignore;
@@ -44,21 +44,21 @@ struct proc {
  struct {unsigned a[16],pc,sp;} p_reg;
  int p_int_held,p_int_blocked,p_blocked_frame_result;
  struct proc *p_nextready,*p_nextheld,*p_callerq,*p_sendlink;
- union {void *p_stguard;struct cp32_fproc *p_files;};message *p_messbuf;
+ union {void *p_stguard;struct fproc *p_files;};message *p_messbuf;
 };
 static struct proc procs[NR_PROCS],*current_proc=procs+1,*proc_ptr=procs+1,*bill_ptr;
 static struct proc *held_head,*rdy_head[NQ];
-static volatile struct proc *cp32_irq_return_proc,*cp32_blocked_return_proc,*cp32_irq_saved_owner;
+static volatile struct proc *irq_return_proc,*blocked_return_proc,*irq_saved_owner;
 #define proc_addr(n) (procs+(n))
 static unsigned char live[32768],original[32768];
 static union {uint64_t align;unsigned char bytes[33536];} staging[2];
 static int inuse[2],root_inuse;
 static unsigned char root_image[32768];
 static unsigned char *stage(unsigned base){if(base==122){assert(root_inuse);return root_image;}assert(base>=123 && base<=124);return staging[base-123].bytes;}
-static struct cp32_fproc cp32_root_files;
-static struct cp32_fproc *cp32_active_files=&cp32_root_files;
-#define app_state (*cp32_active_files)
-static struct cp32_fproc *cp32_fproc_suspended;
+static struct fproc root_files;
+static struct fproc *active_files=&root_files;
+#define app_state (*active_files)
+static struct fproc *fproc_suspended;
 static int handles[8],refs,position,fail_dup;
 static int fd_dup(int fd){assert(handles[fd]);if(fail_dup)return -24;for(int n=0;n<8;n++)if(!handles[n]){handles[n]=1;refs++;return n;}return -24;}
 static int fs_errno(int r){return r;}
@@ -88,13 +88,13 @@ static int _sendrec(int nr,message *m){
 proc='\n'.join(extract_function(root/'src/kernel/process.c',n) for n in ('process_detached','process_pid_free','proc_clone','proc_release'))
 fs='\n'.join(extract_function(root/'src/fs/fproc.c',n) for n in ('fproc_exit','fproc_clone'))
 bridge='\n'.join(extract_function(root/'src/kernel/cp32-shell.c',n) for n in ('shell_app_files_current','shell_app_files_fork','shell_app_files_exchange','shell_app_files_restore'))
-source=(root/'src/kernel/fork.c').read_text();source=source[source.index('struct cp32_fork_state {'):]
+source=(root/'src/kernel/fork.c').read_text();source=source[source.index('struct fork_state {'):]
 source=source.replace('extern int _sendrec(int,message *);','')
 source=source.replace('(unsigned char *)(uintptr_t)(base<<CLICK_SHIFT)','stage(base)')
 source=source.replace('(void *)(uintptr_t)(from_base<<CLICK_SHIFT)','stage(from_base)').replace('(void *)(uintptr_t)(to_base<<CLICK_SHIFT)','stage(to_base)')
 source=source.replace('(void *)(uintptr_t)(forked.backing<<CLICK_SHIFT)','stage(forked.backing)').replace('(void *)(uintptr_t)(old->backing<<CLICK_SHIFT)','stage(old->backing)')
 source=source.replace('(void *)IMAGE_BASE','live').replace('(unsigned *)IMAGE_BASE','(unsigned *)live').replace('(unsigned *)(uintptr_t)(base<<CLICK_SHIFT)','(unsigned *)stage(base)')
-source=source.replace('((base<<CLICK_SHIFT)+IMAGE_BYTES+sizeof(struct cp32_fproc))','(stage(base)+IMAGE_BYTES+sizeof(struct cp32_fproc))')
+source=source.replace('((base<<CLICK_SHIFT)+IMAGE_BYTES+sizeof(struct fproc))','(stage(base)+IMAGE_BYTES+sizeof(struct fproc))')
 source=source.replace('__asm__ volatile("memw\\n\\tisync" ::: "memory");','syncs++;')
 source=source.replace('memcpy(status,&value,sizeof(value))','memcpy(live+16384+p-APP_DATA,&value,sizeof(value))')
 # Compatibility adapter for historical assertions written with local heap variables.
@@ -107,7 +107,7 @@ static int old_finish(struct proc **p,int status,int *pp,unsigned *f,unsigned *b
 static int old_handoff(struct proc **p,int *pp,unsigned *f,unsigned *b,const message *m){state_in(*p,*pp,*f,*b);int r=fork_handoff(p,m);state_out(*p,pp,f,b);return r;}
 '''
 def historic(code):
- for name in ('start','finish','handoff'):code=code.replace('cp32_fork_'+name+'(', 'old_'+name+'(')
+ for name in ('start','finish','handoff'):code=code.replace('fork_'+name+'(', 'old_'+name+'(')
  return code
 test=r'''
 static void setup(void){
@@ -200,26 +200,26 @@ int main(void){
  memset(live,0x22,sizeof(live));strcpy(app_state.cwd,"/child");
  alloc_fail=1;assert(fork_start(&active,1001,&pp,&floor,&brk)==-12);alloc_fail=0;
  fail_dup=1;assert(fork_start(&active,1001,&pp,&floor,&brk)==-24);fail_dup=0;
- assert(allocated==1 && refs==2 && cp32_fproc_suspended && !cp32_fproc_suspended->suspended);
+ assert(allocated==1 && refs==2 && fproc_suspended && !fproc_suspended->suspended);
  for(int n=6;n<NR_PROCS;n++)procs[n].p_flags=NO_MAP;
  assert(fork_start(&active,1001,&pp,&floor,&brk)==-11);
  for(int n=6;n<NR_PROCS;n++)procs[n].p_flags=P_SLOT_FREE;
- assert(allocated==1 && refs==2 && cp32_fproc_suspended && !cp32_fproc_suspended->suspended);
+ assert(allocated==1 && refs==2 && fproc_suspended && !fproc_suspended->suspended);
  assert(!fork_start(&active,1001,&pp,&floor,&brk));
  assert(allocated==2 && active==procs+6 && pp==1000 && refs==3);
- assert(cp32_fproc_suspended && cp32_fproc_suspended->suspended);
+ assert(fproc_suspended && fproc_suspended->suspended);
  before=allocs;assert(fork_start(&active,1002,&pp,&floor,&brk)==-12 && allocs==before);
  memset(live,0x33,sizeof(live));active->user_time=5;
  assert(fork_finish(&active,9,&pp,&floor,&brk,0)==1001);
  assert(active==procs+5 && allocated==1 && refs==2 && pp==100);
  assert(live[0]==0x22 && live[32767]==0x22 && !strcmp(app_state.cwd,"/child"));
  assert(fork_wait(900,0,0)==-10 && fork_wait(1001,0,0)==1001);
- assert(cp32_fproc_suspended && !cp32_fproc_suspended->suspended);
+ assert(fproc_suspended && !fproc_suspended->suspended);
  /* The child exits without collecting its second grandchild's result. */
  assert(!fork_start(&active,1002,&pp,&floor,&brk));
  assert(fork_finish(&active,8,&pp,&floor,&brk,0)==1002);
  assert(fork_finish(&active,7,&pp,&floor,&brk,0)==1000);
- assert(active==procs+3 && !allocated && refs==1 && pp==1 && !cp32_fproc_suspended);
+ assert(active==procs+3 && !allocated && refs==1 && pp==1 && !fproc_suspended);
  assert(live[0]==0x11 && live[32767]==0x11);
  assert(!fork_pid_used(1002) && fork_wait(1002,0,0)==-10);
  assert(fork_wait(900,0,0)==900 && fork_wait(1000,0,0)==1000);

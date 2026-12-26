@@ -12,7 +12,7 @@ static __attribute__((noinline)) int option(unsigned argc,char **argv,const char
 }
 /* Exercise image ownership through nested saves, repeated exchanges, exec
  * of the deepest child, restoration and a second complete reuse cycle. */
-static int image_level(const struct cp32_app_services *s,unsigned level)
+static int image_level(const struct app_services *s,unsigned level)
 {
   volatile unsigned local=0x1234+level;
   unsigned *word=s->sbrk(16);int pid=s->getpid(),child,status,i;
@@ -37,7 +37,7 @@ static int image_level(const struct cp32_app_services *s,unsigned level)
   if(s->sbrk(-16)==(void *)-1)return 237;
   return 0;
 }
-int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_services *s)
+int app_main(unsigned argc,char **argv,char **envp,const struct app_services *s)
 {
   unsigned i,n;
   if(!s || s->version<1 || s->version>36 || !s->write || !s->exit || started)return 1;

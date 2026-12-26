@@ -40,12 +40,12 @@ static void usbj_print_hex32(unsigned n){(void)n;}
 #define APP_GETPGRP 42
 #define APP_SETSID 43
 #define reg_t uintptr_t
-typedef void (*cp32_app_output)(const char *,unsigned);
-typedef void *cp32_image_reader;
-struct cp32_image {unsigned entry;struct {unsigned memsz;} data;};
+typedef void (*app_output)(const char *,unsigned);
+typedef void *image_reader;
+struct image {unsigned entry;struct {unsigned memsz;} data;};
 static int app_busy,app_endpoint=-1,services,received,replied;
 static int application_pid(void){static int pid=99;return ++pid;}
-static int image_load(void *r,void *c,uint32_t n,unsigned char *t,unsigned char *d,struct cp32_image *out){
+static int image_load(void *r,void *c,uint32_t n,unsigned char *t,unsigned char *d,struct image *out){
  (void)r;(void)c;(void)n;(void)t;(void)d;memset(live,0xa5,sizeof(live));memcpy(original,live,sizeof(live));out->entry=APP_TEXT;out->data.memsz=64;return 0;
 }
 static int exec_stack(unsigned char *b,unsigned cap,unsigned base,unsigned argc,const char *const argv[],unsigned envc,const char *const env[],uint32_t *sp){
@@ -56,7 +56,7 @@ static int shell_app_files_start(unsigned pid){app_state.pid=pid;app_state.fds[0
 static void shell_app_files_reset(void);
 static int shell_app_files_owner(unsigned pid){return app_state.pid==pid;}
 static int shell_app_input(char *p,unsigned n){(void)p;(void)n;assert(0);return -1;}
-struct cp32_app_times {unsigned user,system,children_user,children_system,uptime;};
+struct app_times {unsigned user,system,children_user,children_system,uptime;};
 static int application_times(struct proc *,message *);
 static unsigned get_uptime(void){assert(locked);return 1234;}
 static int application_replace(struct proc *p,message *m,uint32_t *fl,uint32_t *br){(void)p;(void)m;(void)fl;(void)br;return -8;}
@@ -299,7 +299,7 @@ static int send(int endpoint,message *m){
  assert(!locked && replied<10 && endpoint==endpoints[replied]);
  assert(m->m_type==results[replied]);
  if(replied==5 || replied==7){int status;memcpy(&status,live+16384,4);assert(status==(faults ? (replied==5 ? 11:4):((replied==5 ? 9:7)<<8)));}
- if(replied==8 || replied==9){struct cp32_app_times t;memcpy(&t,live+16384,sizeof(t));assert(t.user==0 && t.system==0 && t.children_user==4 && t.children_system==6 && t.uptime==1234);}
+ if(replied==8 || replied==9){struct app_times t;memcpy(&t,live+16384,sizeof(t));assert(t.user==0 && t.system==0 && t.children_user==4 && t.children_system==6 && t.uptime==1234);}
  replied++;return 0;
 }
 '''
@@ -322,7 +322,7 @@ int main(int argc,char **argv){
  assert(!application_run(0,0,0,1,args,output,&status));
  assert(status==(yielding==16 || yielding==18 ? 143:yielding==17 ? 137:yielding==14 ? 138:yielding==12 ? 143:yielding==9 ? 137:yielding==3 || faults ? 132:yielding==2 ? 23:0) && !procs[3].p_exitstatus && !app_busy && app_endpoint==-1);
  assert(received==(yielding>=15 ? (yielding==20 ? 9:yielding==19 ? 8:yielding==15 ? 8:yielding==16 ? 5:yielding==17 ? 3:4):yielding==13 ? 14:yielding>=10 ? ((yielding==12 || yielding==14) ? 6:12):yielding>=6 ? (yielding==9 ? 7:yielding==7 ? 4:8):yielding>=4 ? 13:yielding ? (yielding>1 ? 8:9):11) && replied==(yielding>=15 ? (yielding==20 ? 8:yielding==19 ? 7:yielding==15 ? 7:yielding==16 ? 4:yielding==17 ? 2:3):yielding==13 ? 13:yielding>=10 ? ((yielding==12 || yielding==14) ? 5:11):yielding>=6 ? (yielding==9 ? 6:yielding==7 ? 3:7):yielding>=4 ? 12:yielding ? (yielding>1 ? 7:8):10));
- assert(!allocated && allocs==frees && !refs && !cp32_fproc_suspended);
+ assert(!allocated && allocs==frees && !refs && !fproc_suspended);
  assert(procs[3].p_flags==P_SLOT_FREE && procs[4].p_flags==P_SLOT_FREE && procs[5].p_flags==P_SLOT_FREE);
  assert(procs[1].child_utime==(yielding>=6 ? 0:yielding && yielding<4 ? 2:4) && procs[1].child_stime==(yielding>=6 ? 0:yielding && yielding<4 ? 3:6));
  puts("fork broker: two nested replies/restores, private waits, descendant accounting and final reap pass");

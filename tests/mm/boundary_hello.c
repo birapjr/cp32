@@ -13,7 +13,7 @@ static __attribute__((noinline)) int option(unsigned argc,char **argv,const char
 /* Removable test diagnostic; --t routes application output only to USB. */
 static int fs_open_error(void)
 {
-  char text[12];unsigned value=(unsigned)cp32_errno,pos=sizeof(text);
+  char text[12];unsigned value=(unsigned)errno,pos=sizeof(text);
   text[--pos]='\n';
   do {text[--pos]='0'+value%10;value/=10;} while(value);
   write(1,"[FS V202 open errno] ",sizeof("[FS V202 open errno] ")-1);
@@ -24,7 +24,7 @@ static int fs_open_error(void)
 static int irq_stack_test(void)
 {
   volatile unsigned guard[32],value=1;unsigned i,expected=1,passes=0;
-  struct cp32_app_times first,now;
+  struct app_times first,now;
   for(i=0;i<32;i++)guard[i]=0xa55a0000U+i;
   if(times(&first)<0)return 241;
   do {
@@ -37,7 +37,7 @@ static int irq_stack_test(void)
   } while(now.uptime-first.uptime<12);
   return write(1,"IRQ stack OK\n",13)==13 ? 0:246;
 }
-static int fs_owner_test(const struct cp32_app_services *s)
+static int fs_owner_test(const struct app_services *s)
 {
   char cwd[16],byte;int fd,pid,status,round;
   if(chdir("/") || umask(0022)<0)return 231;
@@ -60,7 +60,7 @@ static int fs_owner_test(const struct cp32_app_services *s)
   }
   return write(1,"FS ownership OK\n",16)==16 ? 0:240;
 }
-int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_services *s)
+int app_main(unsigned argc,char **argv,char **envp,const struct app_services *s)
 {
   unsigned i,n;
   if(!s || s->version<1 || s->version>36 || !s->write || !s->exit || started)return 1;

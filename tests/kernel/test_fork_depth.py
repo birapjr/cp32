@@ -63,7 +63,7 @@ int main(void){
    depth--;assert(allocated==depth && refs==depth+1 && live[0]==0x40+depth);
   }
   assert(active==procs+3 && active->child_utime==(unsigned)budget && allocs==frees);
-  assert(!cp32_fproc_suspended && !fork_active() && !fork_live());
+  assert(!fproc_suspended && !fork_active() && !fork_live());
   fproc_exit(&app_state);assert(!refs);
  }
  puts("fork depth: five levels, every-level exchange, ENOMEM/EAGAIN, private images, accounting and repeated cleanup PASS");

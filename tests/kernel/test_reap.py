@@ -53,7 +53,7 @@ app=r'''
 #include <string.h>
 #include <setjmp.h>
 #include "io.h"
-int app_main(unsigned,char **,char **,const struct cp32_app_services *);
+int app_main(unsigned,char **,char **,const struct app_services *);
 static int mode,forks,waits,writes;static jmp_buf done;
 static void quit(int n){longjmp(done,n+1);}
 static int input(char *p,unsigned n){(void)p;(void)n;return 0;}
@@ -74,7 +74,7 @@ static int file(unsigned op,int fd,void *p,unsigned n){
 }
 int main(int argc,char **argv){
  mode=argc>1 ? argv[1][0]-'0':0;
- struct cp32_app_services s={.version=mode==2 ? 35:36,.read=input,.write=output,.exit=quit,.file=file};
+ struct app_services s={.version=mode==2 ? 35:36,.read=input,.write=output,.exit=quit,.file=file};
  char *args[]={"hello","--slots",0};int exited=setjmp(done);
  if(!exited){int r=app_main(2,args,0,&s);
   if(mode==2)assert(r==90 && !forks);

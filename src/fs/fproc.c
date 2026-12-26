@@ -1,7 +1,7 @@
 /* MINIX misc.c do_fork/do_exec/do_exit, bounded for CP32's serialized service. */
 #include "fproc.h"
-struct cp32_fproc *cp32_fproc_suspended;
-FS_TEXT void fproc_exit(struct cp32_fproc *p)
+struct fproc *fproc_suspended;
+FS_TEXT void fproc_exit(struct fproc *p)
 {
   unsigned i;
   for(i=0;i<FPROC_FDS;i++) {
@@ -11,7 +11,7 @@ FS_TEXT void fproc_exit(struct cp32_fproc *p)
   if(p->input)fd_close(p->input-1);
   p->input=0;p->cloexec=0;p->pid=0;
 }
-FS_TEXT int fproc_clone(struct cp32_fproc *child,const struct cp32_fproc *parent,unsigned pid)
+FS_TEXT int fproc_clone(struct fproc *child,const struct fproc *parent,unsigned pid)
 {
   unsigned i;int fd;
   if(child==parent || child->pid || !parent->pid || !pid)return -SUPER_INVALID;
@@ -31,7 +31,7 @@ FS_TEXT int fproc_clone(struct cp32_fproc *child,const struct cp32_fproc *parent
 failed:
   fproc_exit(child);return fd;
 }
-FS_TEXT void fproc_exec(struct cp32_fproc *p)
+FS_TEXT void fproc_exec(struct fproc *p)
 {
   unsigned i;
   for(i=0;i<FPROC_FDS;i++)if((p->cloexec&(1U<<i)) && p->fds[i]) {
@@ -39,14 +39,14 @@ FS_TEXT void fproc_exec(struct cp32_fproc *p)
   }
   p->cloexec=0;
 }
-FS_TEXT int fproc_chdir(struct cp32_fproc *p,cp32_disk_reader read,unsigned capacity,const char *path)
+FS_TEXT int fproc_chdir(struct fproc *p,disk_reader read,unsigned capacity,const char *path)
 {
   if(!p->pid || p->root_inode!=1)return -SUPER_INVALID;
   if(!path || !*path)return -FILE_NOT_FOUND;
   return minix_chdir(read,capacity,p->cwd,path);
 }
 /* Descriptor flags are local; open-description flags are shared by dup/clone. */
-FS_TEXT int fproc_flags(struct cp32_fproc *p,int fd,int command,unsigned arg)
+FS_TEXT int fproc_flags(struct fproc *p,int fd,int command,unsigned arg)
 {
   unsigned slot;
   if(!p->pid || fd<3 || fd>=3+FPROC_FDS || !p->fds[fd-3])return -FILE_BAD_FD;
@@ -62,7 +62,7 @@ FS_TEXT int fproc_flags(struct cp32_fproc *p,int fd,int command,unsigned arg)
 
 /* MINIX do_dup: validate both local descriptors before closing any target.
  * Backend dup2 can reuse the occupied target even when all slots are full. */
-FS_TEXT int fproc_dup2(struct cp32_fproc *p,int source,int target)
+FS_TEXT int fproc_dup2(struct fproc *p,int source,int target)
 {
   int r;
   if(!p->pid || source<3 || source>=3+FPROC_FDS ||
@@ -75,7 +75,7 @@ FS_TEXT int fproc_dup2(struct cp32_fproc *p,int source,int target)
 }
 
 /* F_DUPFD searches the caller's namespace, never the backend's numbering. */
-FS_TEXT int fproc_dupfd(struct cp32_fproc *p,int source,unsigned minimum)
+FS_TEXT int fproc_dupfd(struct fproc *p,int source,unsigned minimum)
 {
   unsigned slot;int r;
   if(!p->pid || source<3 || source>=3+FPROC_FDS || !p->fds[source-3])return -FILE_BAD_FD;

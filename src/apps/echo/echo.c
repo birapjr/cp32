@@ -2,7 +2,7 @@
  * Print arguments literally, separated by spaces; no options/escapes yet. */
 #include "../hello/abi.h"
 static volatile unsigned started;
-int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_services *s)
+int app_main(unsigned argc,char **argv,char **envp,const struct app_services *s)
 {
   unsigned i,n;
   (void)envp;

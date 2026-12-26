@@ -21,18 +21,18 @@
 #define MM_FS_EXIT 2105
 #define RUNTIME_WAIT 1U
 #define RUNTIME_READ 2U
-struct cp32_runtime_launch {
+struct runtime_launch {
   unsigned entry,sp,heap,services;
   char name[16];
 };
-struct cp32_runtime_exec {
+struct runtime_exec {
   struct proc *caller;
-  struct cp32_app_exec_request request;
+  struct app_exec_request request;
   unsigned backing,entry,sp,heap;
   char name[16];
 };
 /* Kept behind fproc.lifecycle to preserve the assembly-visible proc layout. */
-struct cp32_fork_state {
+struct fork_state {
   struct proc *owner;
   unsigned backing;
   unsigned waiting;
@@ -41,7 +41,7 @@ struct cp32_fork_state {
   struct stackframe_s signal_frame;
   unsigned signal_mask,signal_active;
 };
-IRAM_EXT struct cp32_fork_state *runtime_state(struct proc *);
+IRAM_EXT struct fork_state *runtime_state(struct proc *);
 IRAM_EXT int runtime_is_app(const struct proc *);
 IRAM_EXT int runtime_activate(struct proc *);
 IRAM_EXT int runtime_can_run(struct proc *);
@@ -54,7 +54,7 @@ IRAM_EXT void runtime_interrupt(struct proc *);
 IRAM_EXT void runtime_reply(struct proc *,int);
 IRAM_EXT void init_task(void);
 /* Implemented by the application/FS bridge. */
-IRAM_EXT int shell_clone_launch(struct cp32_fproc *,unsigned);
+IRAM_EXT int shell_clone_launch(struct fproc *,unsigned);
 IRAM_EXT void runtime_select_fs(struct proc *);
 IRAM_EXT struct proc *application_window_owner(void);
 IRAM_EXT unsigned application_window_busy(void);

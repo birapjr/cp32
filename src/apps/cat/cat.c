@@ -1,6 +1,6 @@
 /* Sequential regular-file operands or stdin, over application-owned handles. */
 #include "../lib/io.h"
-int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_services *s)
+int app_main(unsigned argc,char **argv,char **envp,const struct app_services *s)
 {
   char buffer[64];
   unsigned i=1;

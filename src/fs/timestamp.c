@@ -2,15 +2,15 @@
  * mounted device and CLOCK service; host readers and read-only roots opt out.
  * No allocation, interrupt work, or hardware clock assumptions live here. */
 #include "fs.h"
-static cp32_disk_reader time_reader;
-static cp32_disk_writer time_writer;
+static disk_reader time_reader;
+static disk_writer time_writer;
 static int (*time_clock)(unsigned *);
-FS_TEXT void fs_time_bind(cp32_disk_reader read,cp32_disk_writer write,
+FS_TEXT void fs_time_bind(disk_reader read,disk_writer write,
                                   int (*clock)(unsigned *))
 { time_reader=read;time_writer=write;time_clock=clock; }
 
 /* raw points at the 12-byte V2 atime/mtime/ctime tuple. */
-FS_TEXT int fs_stamp(cp32_disk_reader read,unsigned char *raw,
+FS_TEXT int fs_stamp(disk_reader read,unsigned char *raw,
                              unsigned swapped,unsigned mask)
 {
   unsigned now,i,j;
@@ -21,8 +21,8 @@ FS_TEXT int fs_stamp(cp32_disk_reader read,unsigned char *raw,
   return 0;
 }
 
-FS_TEXT int fs_inode_time(cp32_disk_reader read,
-    const struct cp32_minix_super *super,unsigned number,unsigned mask)
+FS_TEXT int fs_inode_time(disk_reader read,
+    const struct minix_super *super,unsigned number,unsigned mask)
 {
   unsigned char raw[12];unsigned at,previous[3],i;int r;
   if(read!=time_reader || !time_writer || !time_clock)return 0;
@@ -37,5 +37,5 @@ FS_TEXT int fs_inode_time(cp32_disk_reader read,
   return r==12 ? 0:-SUPER_IO;
 }
 
-FS_TEXT int fs_data_time(struct cp32_minix_file *file,unsigned mask)
+FS_TEXT int fs_data_time(struct minix_file *file,unsigned mask)
 { return fs_inode_time(file->read,&file->super,file->inode,mask); }

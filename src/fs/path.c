@@ -2,10 +2,10 @@
  * Iterative directory traversal; relative paths start at root for now. */
 #include "fs.h"
 
-FS_TEXT int fs_resolve_path(cp32_disk_reader read, unsigned capacity,
-    const char *path, struct cp32_minix_super *super, unsigned *number)
+FS_TEXT int fs_resolve_path(disk_reader read, unsigned capacity,
+    const char *path, struct minix_super *super, unsigned *number)
 {
-  struct cp32_minix_dir dir;
+  struct minix_dir dir;
   unsigned length, offset = 0, current = 1, next, start, count, i;
   char entry[15];
   int result;
@@ -42,7 +42,7 @@ FS_TEXT int fs_resolve_path(cp32_disk_reader read, unsigned capacity,
   return 0;
 }
 
-FS_TEXT int minix_root_next(struct cp32_minix_dir *dir,
+FS_TEXT int minix_root_next(struct minix_dir *dir,
                                       unsigned *inode, char name[15])
 {
   unsigned char raw[16];
@@ -54,7 +54,7 @@ FS_TEXT int minix_root_next(struct cp32_minix_dir *dir,
     if (dir->position / zone_bytes < 7) {
       zone = dir->zones[dir->position / zone_bytes];
     } else {
-      struct cp32_minix_file mapping;
+      struct minix_file mapping;
       mapping.read=dir->read;
       mapping.super=dir->super;
       mapping.zone_bytes=zone_bytes;

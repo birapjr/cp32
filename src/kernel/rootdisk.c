@@ -50,7 +50,7 @@ IRAM_EXT static int volume_read(unsigned offset,char *p,int n)
 IRAM_EXT int root_init(void)
 {
   uint64_t total,length;uint32_t start=0;unsigned i,found=0;int r;
-  struct cp32_minix_super super;
+  struct minix_super super;
   capacity=0;cached=0;volume_start=0;write_failed=0;
   r=sdcard_init();if(r)return r;
   total=sdcard_sectors();length=total;

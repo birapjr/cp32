@@ -24,7 +24,7 @@ nm=shutil.which('xtensa-esp32s3-elf-nm')
 elf=root/'src/build/cp32.elf'
 if nm and elf.exists():
  symbols={line.split()[-1]:int(line.split()[0],16) for line in subprocess.check_output([nm,'-n',str(elf)],text=True).splitlines() if len(line.split())==3}
- assert not any(n in symbols for n in ('ramdisk','cp32_demo_bytes','cp32_demo_runs'))
+ assert not any(n in symbols for n in ('ramdisk','demo_bytes','demo_runs'))
  assert symbols['_heap_end']-symbols['_heap_start']==192*1024
  assert symbols['_runtime_stack_end']<=0x3fce8000
  assert 0x40378000<=symbols['sd_init']<symbols['_iram_ext_end']

@@ -87,7 +87,7 @@ static int transmit_bytes(const uint8_t *p,unsigned n) {
  for(unsigned i=0;i<n;i++)transfer(p[i]);return 0;
 }
 static int error(void) {return fault;}
-static struct cp32_sd_bus bus={transfer,select_card,delay,0,error,0};
+static struct sd_bus bus={transfer,select_card,delay,0,error,0};
 static void reset(void) {
  writing=write_n=write_reject=write_busy=status_error=command_error=0;
  delayed=bursts=bulk_failure=fault=0;
@@ -96,7 +96,7 @@ static void reset(void) {
  version=2;hc=1;memset(commands,0,sizeof(commands));
 }
 int main(void) {
- struct cp32_sd card;unsigned char bytes[512];
+ struct sd card;unsigned char bytes[512];
  for(unsigned bulk=0;bulk<2;bulk++) {
  bus.receive=bulk ? receive_bytes:0;bus.transmit=bulk ? transmit_bytes:0;
  for(unsigned mode=0;mode<3;mode++) {

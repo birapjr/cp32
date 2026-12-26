@@ -31,7 +31,7 @@ static void put32(unsigned at,unsigned n,unsigned swap)
 {put16(at,swap ? n>>16:n,swap);put16(at+2,swap ? n:n>>16,swap);}
 static void check_file(const char *path,const char *text,unsigned n)
 {
-  struct cp32_minix_file f;char bytes[64];struct minix_stat st;
+  struct minix_file f;char bytes[64];struct minix_stat st;
   cache_invalidate();assert(!minix_file_open(read_disk,sizeof(disk),path,&f));
   assert(f.size==n && minix_file_read(&f,bytes,sizeof(bytes))==(int)n && !memcmp(bytes,text,n));
   assert(!minix_stat(read_disk,sizeof(disk),path,&st));
@@ -46,7 +46,7 @@ static void check_file(const char *path,const char *text,unsigned n)
  * an injected interruption. Reservations without directory entries may leak. */
 static void check_publication(void)
 {
-  struct cp32_minix_dir dir;unsigned ino;char name[15];int r;
+  struct minix_dir dir;unsigned ino;char name[15];int r;
   cache_invalidate();assert(!minix_root_open(read_disk,sizeof(disk),&dir));
   while((r=minix_root_next(&dir,&ino,name))>0) {
     if(!strcmp(name,"note"))check_file("/note","hello",5);
@@ -256,7 +256,7 @@ static void run_writable(unsigned swap)
     assert(r==-SUPER_IO || r==12);assert(writes==fail);fail_at=0;
     assert(!fd_seek(fd,0,1,&pos) && pos==500+(r>0 ? (unsigned)r:0));
     assert(!fd_fstat(fd,&st) && st.size<=564);
-    struct cp32_minix_file f;assert(!minix_file_open(read_disk,sizeof(disk),"/w",&f));
+    struct minix_file f;assert(!minix_file_open(read_disk,sizeof(disk),"/w",&f));
     close_all();
   }
   reset();assert(!minix_create(read_disk,write_disk,sizeof(disk),"/w",0,0));
@@ -268,7 +268,7 @@ static void run_writable(unsigned swap)
 }
 static void run_empty(unsigned swap)
 {
-  struct minix_stat st;struct cp32_minix_file f;char c;
+  struct minix_stat st;struct minix_file f;char c;
   unsigned char prepared[65536];unsigned steps;
   reset();
   assert(!minix_create(read_disk,write_disk,sizeof(disk),"/e",0,0));steps=writes;
@@ -302,7 +302,7 @@ static void run_empty(unsigned swap)
 }
 static void run_copy(void)
 {
-  struct minix_stat a,b;struct cp32_minix_file f;char block[64],out[64];
+  struct minix_stat a,b;struct minix_file f;char block[64],out[64];
   unsigned char prepared[65536];unsigned steps;
   reset();memset(block,'x',64);
   assert(minix_create(read_disk,write_disk,sizeof(disk),"/a",block,64)==64);
@@ -348,7 +348,7 @@ static void run_copy(void)
 static void run_patch_span(unsigned swap)
 {
   char text[64],bytes[1100];unsigned char prepared[65536];
-  struct cp32_minix_file f;struct minix_stat st;
+  struct minix_file f;struct minix_stat st;
   memset(text,'a',sizeof(text));reset();
   assert(minix_create(read_disk,write_disk,sizeof(disk),"/span",text,64)==64);
   /* Occupy the next zone so logical neighbors are physically disjoint. */
@@ -604,7 +604,7 @@ static void run_create_path(unsigned swap)
 }
 static void check_directory(const char *path,unsigned parent)
 {
-  struct cp32_minix_dir dir;struct minix_stat st;unsigned ino;char name[15];
+  struct minix_dir dir;struct minix_stat st;unsigned ino;char name[15];
   cache_invalidate();assert(!minix_stat(read_disk,sizeof(disk),path,&st));
   assert(st.mode==0040755 && st.links==2 && st.size==32);
   assert(!minix_dir_open(read_disk,sizeof(disk),path,&dir));
@@ -702,7 +702,7 @@ static void run_rmdir(unsigned swap)
 }
 static void run_move(void)
 {
-  struct minix_stat a,b;struct cp32_fproc p={.pid=10,.root_inode=1,.cwd="/"},q={.pid=1,.root_inode=1,.cwd="/"};
+  struct minix_stat a,b;struct fproc p={.pid=10,.root_inode=1,.cwd="/"},q={.pid=1,.root_inode=1,.cwd="/"};
   char previous[256]="/";char bytes[8];int held;
   reset();assert(minix_create(read_disk,write_disk,sizeof(disk),"/a","new",3)==3);
   assert(minix_create(read_disk,write_disk,sizeof(disk),"/b","old",3)==3);
@@ -770,7 +770,7 @@ static void growth_faults(const char *source,const char *destination)
 }
 static void run_growth(unsigned swap)
 {
-  struct minix_stat st;struct cp32_minix_space before,after_space;
+  struct minix_stat st;struct minix_space before,after_space;
   char name[32],source[32];unsigned i;static unsigned char prepared[65536];
   reset();assert(!minix_space_read(read_disk,sizeof(disk),&before));
   assert(!minix_mkdir(read_disk,write_disk,sizeof(disk),"/grow"));

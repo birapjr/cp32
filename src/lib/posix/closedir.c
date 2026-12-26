@@ -1,7 +1,7 @@
 #include "dirent.h"
 #include "../../fs/fs.h"
 
-IRAM_EXT int closedir(struct cp32_dir *dir)
+IRAM_EXT int closedir(struct dir *dir)
 {
   int result;
   if(!dir || dir->fd<0) return -FILE_BAD_FD;

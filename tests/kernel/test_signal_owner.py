@@ -47,7 +47,7 @@ app=r'''
 #include <string.h>
 #include <setjmp.h>
 #include "io.h"
-int app_main(unsigned,char **,char **,const struct cp32_app_services *);
+int app_main(unsigned,char **,char **,const struct app_services *);
 static int mode,forks,waits,writes,group=1;static unsigned mask,pending,ignore;static jmp_buf done;
 static void quit(int n){longjmp(done,n+1);}
 static int pid(void){return 100;}
@@ -62,12 +62,12 @@ static int file(unsigned op,int fd,void *p,unsigned n){
  if(op==APP_KILL){pending|=1U<<(n-1);return 0;}
  if(op==APP_FORK){forks++;if(mode==1 || mode==2){pending=0;return 0;}return 100+forks;}
  if(op==APP_YIELD){if(mode==2)pending=0;return 0;}
- if(op==APP_EXEC){struct cp32_app_exec_request *q=p;assert(!strcmp(q->path,"/boot/hello") && q->argc==2 && group==100 && mask==(1U<<14) && pending==mask);longjmp(done,300);}
+ if(op==APP_EXEC){struct app_exec_request *q=p;assert(!strcmp(q->path,"/boot/hello") && q->argc==2 && group==100 && mask==(1U<<14) && pending==mask);longjmp(done,300);}
  assert(op==APP_WAITPID);waits++;*(int *)p=0;return fd;
 }
 int main(int argc,char **argv){
  mode=argc>1 ? argv[1][0]-'0':0;
- struct cp32_app_services s={.version=mode==4 ? 35:36,.read=input,.write=output,.exit=quit,.file=file,.getpid=pid};
+ struct app_services s={.version=mode==4 ? 35:36,.read=input,.write=output,.exit=quit,.file=file,.getpid=pid};
  char *args[]={"hello",mode==3 ? "--owner-exec":"--owner",0};
  if(mode==3){group=100;mask=pending=1U<<14;ignore=1U<<9;}
  int exited=setjmp(done);

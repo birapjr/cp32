@@ -1,7 +1,7 @@
 #include "../posix/dirent.h"
 #include "../../fs/fs.h"
 
-IRAM_EXT long telldir(struct cp32_dir *dir)
+IRAM_EXT long telldir(struct dir *dir)
 {
   unsigned position;
   int result;

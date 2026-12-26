@@ -2,11 +2,11 @@
 #define APP_ABI_H
 /* Application ABI v38 (earlier prefixes preserved): trusted call0 callbacks,
  * no hardware privilege boundary.
- * Loader supplies this table in a2; stack is built by cp32_exec_stack.
+ * Loader supplies this table in a2; stack is built by exec_stack.
  * write returns bytes written or a negative error; exit must not return.
  * MM owns independently scheduled process images and lifecycle IPC.
  * v2 appends getpid; v3 appends getppid after the v2 fields. */
-struct cp32_app_services {
+struct app_services {
   unsigned version;
   int (*write)(const char *,unsigned);
   void (*exit)(int);
@@ -24,20 +24,20 @@ struct cp32_app_services {
 #define APP_SEEK_CUR 4
 #define APP_SEEK_END 5
 /* v7: fixed-width metadata and directory records, copied by value. */
-struct cp32_app_stat {
+struct app_stat {
   unsigned inode,mode,links,uid,gid,size,atime,mtime,ctime;
 };
-struct cp32_app_dirent {unsigned inode;char name[16];};
-struct cp32_app_stat_request {char path[256];struct cp32_app_stat info;};
+struct app_dirent {unsigned inode;char name[16];};
+struct app_stat_request {char path[256];struct app_stat info;};
 #define APP_FSTAT 6
 #define APP_READDIR 7
 #define APP_OPENDIR 8
 #define APP_STAT 9
 /* v8 exec: bounded NUL-separated argv, copied before replacing the image. */
-struct cp32_app_exec_request {char path[256],args[256];unsigned argc;};
+struct app_exec_request {char path[256],args[256];unsigned argc;};
 #define APP_EXEC 10
 /* v9 keeps the service-table prefix; operations use fixed-width records. */
-struct cp32_app_open_request {char path[256];unsigned flags,mode;};
+struct app_open_request {char path[256];unsigned flags,mode;};
 #define APP_OPEN_MODE 11
 #define APP_WRITE 12
 #define APP_DUP 13
@@ -53,7 +53,7 @@ struct cp32_app_open_request {char path[256];unsigned flags,mode;};
 /* v12: mkdir uses open_request path/mode; flags must be zero. */
 #define APP_MKDIR 22
 /* v13: two bounded paths for regular-file hard links. */
-struct cp32_app_link_request {char source[256],destination[256];};
+struct app_link_request {char source[256],destination[256];};
 #define APP_LINK 23
 /* v14: chmod uses open_request path/mode, flags zero; rwx bits only. */
 #define APP_CHMOD 24
@@ -65,15 +65,15 @@ struct cp32_app_link_request {char source[256],destination[256];};
 #define APP_DUPFD 29 /* v19: fd, minimum local descriptor in argument */
 #define APP_FCHMOD 30 /* v20: fd, rwx mode in argument */
 /* v21: positional transfers, at most64 bytes per request. */
-struct cp32_app_position_request {unsigned offset,count;char data[64];};
+struct app_position_request {unsigned offset,count;char data[64];};
 #define APP_PREAD 31
 #define APP_PWRITE 32
-struct cp32_app_fsinfo {unsigned zone_size,zones,free_zones,inodes,free_inodes,name_max;};
+struct app_fsinfo {unsigned zone_size,zones,free_zones,inodes,free_inodes,name_max;};
 #define APP_FSINFO 33 /* v22: sole mounted volume allocation counts */
 #define APP_FILE_MAX 4
 /* v38: anonymous in-memory pipe pair, returned as application fds. */
 #define APP_PIPE 66
-struct cp32_app_pipe_request {int fds[2];};
+struct app_pipe_request {int fds[2];};
 
 #define APP_RENAME 34 /* v23: replacement and directory moves */
 /* v24: explicit device completion; no pointer payload. */
@@ -83,8 +83,8 @@ struct cp32_app_pipe_request {int fds[2];};
 #define APP_TIME 37
 #define APP_STIME 38
 #define APP_UTIME 39
-struct cp32_app_utime_request {char path[256];unsigned atime,mtime,current;};
-struct cp32_utimbuf {unsigned actime,modtime;};
+struct app_utime_request {char path[256];unsigned atime,mtime,current;};
+struct utimbuf {unsigned actime,modtime;};
 /* v26: child-first private-image fork; one outstanding child. */
 #define APP_FORK 40
 #define APP_WAITPID 41
@@ -103,7 +103,7 @@ struct cp32_utimbuf {unsigned actime,modtime;};
 /* v29: cooperative first-level parent/child image exchange. */
 #define APP_YIELD 45
 #define CLK_TCK 60U
-struct cp32_app_times {unsigned user,system,children_user,children_system,uptime;};
+struct app_times {unsigned user,system,children_user,children_system,uptime;};
 
 /* v30: positive PID, signal0 probe or SIGKILL/SIGTERM default termination. */
 #define APP_KILL 46

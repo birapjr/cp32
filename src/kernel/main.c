@@ -35,12 +35,12 @@ extern void mm_task(void);
 extern struct proc *current_proc;
 extern struct proc *proc_ptr;
 
-extern volatile int cp32_clock_irq_bridge_enabled;
-extern volatile int cp32_context_restore_gate;
-extern volatile int cp32_context_handoff_gate;
-extern volatile int cp32_blocked_handoff_gate;
-extern volatile int cp32_user_handoff_gate;
-extern volatile uint32_t cp32_timer_irq_ticks;
+extern volatile int clock_irq_bridge_enabled;
+extern volatile int context_restore_gate;
+extern volatile int context_handoff_gate;
+extern volatile int blocked_handoff_gate;
+extern volatile int user_handoff_gate;
+extern volatile uint32_t timer_irq_ticks;
 extern int _sendrec(int dest, message *m);
 extern void init_task(void);
 extern unsigned cardputer_keyboard_stale_events;
@@ -104,7 +104,7 @@ IRAM_EXT void kernel_idle_loop(void)
     /* Rate-limit the idle heartbeat to one report per 400 iterations. */
     if (++executions % 400 == 0) {
       usbj_print("[CTX kernel-running ticks=");
-      usbj_print_u32(cp32_timer_irq_ticks);
+      usbj_print_u32(timer_irq_ticks);
       usbj_print(" heartbeat=");
       usbj_print_u32(++heartbeat);
       usbj_print("]\r\n");
@@ -209,11 +209,11 @@ void main(void)
   proc_ptr = proc_addr(IDLE);
   current_proc = proc_ptr;
   bill_ptr = proc_ptr;
-  cp32_clock_irq_bridge_enabled = 1;
-  cp32_context_restore_gate = 1;
-  cp32_context_handoff_gate = 1;
-  cp32_blocked_handoff_gate = 1;
-  cp32_user_handoff_gate = 1;
+  clock_irq_bridge_enabled = 1;
+  context_restore_gate = 1;
+  context_handoff_gate = 1;
+  blocked_handoff_gate = 1;
+  user_handoff_gate = 1;
 
   status_line("systemer irq start", 0);
   usbj_print("[FEATURE IDS 226]");

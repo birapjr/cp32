@@ -6,8 +6,8 @@
 struct block { unsigned size, free; struct block *next; };
 #define HEADER ((sizeof(struct block)+15U)&~15U)
 static struct block *first, *last;
-static const struct cp32_app_services *api;
-int heap_init(const struct cp32_app_services *services)
+static const struct app_services *api;
+int heap_init(const struct app_services *services)
 {
   void *base;
   if(api || !services || services->version<4 || !services->sbrk) return -1;

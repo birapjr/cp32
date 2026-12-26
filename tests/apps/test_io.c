@@ -28,19 +28,19 @@ static int file_output(unsigned op,int fd,void *p,unsigned n) {
  memcpy(result+done,p,n);done+=n;return n;
 }
 static int mkdir_call(unsigned op,int fd,void *p,unsigned n) {
- struct cp32_app_open_request *q=p;
+ struct app_open_request *q=p;
  assert(op==APP_MKDIR && !fd && n==sizeof(*q));
  assert(!strcmp(q->path,"dir") && !q->flags && q->mode==0777);
  return -EEXIST;
 }
 static int link_call(unsigned op,int fd,void *p,unsigned n) {
- struct cp32_app_link_request *q=p;
+ struct app_link_request *q=p;
  assert(op==APP_LINK && !fd && n==sizeof(*q));
  assert(!strcmp(q->source,"old") && !strcmp(q->destination,"new"));
  return -EEXIST;
 }
 static int chmod_call(unsigned op,int fd,void *p,unsigned n) {
- struct cp32_app_open_request *q=p;
+ struct app_open_request *q=p;
  assert(op==APP_CHMOD && !fd && n==sizeof(*q));
  assert(!strcmp(q->path,"file") && !q->flags && q->mode==0640);
  return -ENOENT;
@@ -50,7 +50,7 @@ static int rmdir_call(unsigned op,int fd,void *p,unsigned n) {
  return -ENOTEMPTY;
 }
 static int rename_call(unsigned op,int fd,void *p,unsigned n) {
- struct cp32_app_link_request *q=p;
+ struct app_link_request *q=p;
  assert(op==APP_RENAME_NOREPLACE && !fd && n==sizeof(*q));
  assert(!strcmp(q->source,"old") && !strcmp(q->destination,"new"));
  return -EEXIST;
@@ -69,7 +69,7 @@ static int fchmod_call(unsigned op,int fd,void *p,unsigned n) {
  assert(op==APP_FCHMOD && fd==3 && !p && n==0640);return 0;
 }
 static int position_call(unsigned op,int fd,void *p,unsigned n) {
- struct cp32_app_position_request *q=p;
+ struct app_position_request *q=p;
  assert(fd==3 && n==sizeof(*q) && q->count<=64 && q->offset==10+done);
  if(op==APP_PREAD){assert(q->count==64);memcpy(q->data,"ok",2);return 2;}
  assert(op==APP_PWRITE);calls++;
@@ -79,11 +79,11 @@ static int position_call(unsigned op,int fd,void *p,unsigned n) {
  assert(!memcmp(q->data,source+done,part));done+=part;return part;
 }
 static int space_call(unsigned op,int fd,void *p,unsigned n) {
- assert(op==APP_FSINFO && !fd && p && n==sizeof(struct cp32_app_fsinfo));
+ assert(op==APP_FSINFO && !fd && p && n==sizeof(struct app_fsinfo));
  return -EIO;
 }
 int main(void) {
- struct cp32_app_services s={5,output,0,0,0,0,input,0};char b[128];
+ struct app_services s={5,output,0,0,0,0,input,0};char b[128];
  assert(write(1,source,1)==-1 && io_init(0)==-1);
  assert(!io_init(&s) && io_init(&s)==-1);
  memset(source,'a',sizeof(source));
@@ -106,80 +106,80 @@ int main(void) {
  line="partial";at=0;fail_at=3;
  assert(readline(b,16)==-1 && !strcmp(b,"par"));
  assert(readline(b,1)==-1 && readline(0,16)==-1);
- assert(read(2,b,1)==-1 && cp32_errno==EBADF);
- assert(write(1,0,1)==-1 && cp32_errno==EFAULT);
- assert(read(0,b,~0U)==-1 && cp32_errno==EINVAL);
- assert(!write(1,0,0) && cp32_errno==EINVAL);
+ assert(read(2,b,1)==-1 && errno==EBADF);
+ assert(write(1,0,1)==-1 && errno==EFAULT);
+ assert(read(0,b,~0U)==-1 && errno==EINVAL);
+ assert(!write(1,0,0) && errno==EINVAL);
  line=0;mode=1;
- assert(read(0,b,64)==-1 && cp32_errno==EIO);
- mode=2;assert(!read(0,b,64) && cp32_errno==EIO);
+ assert(read(0,b,64)==-1 && errno==EIO);
+ mode=2;assert(!read(0,b,64) && errno==EIO);
  s.version=9;s.file=file_output;done=calls=0;mode=0;
  assert(write(3,source,600)==600 && calls==30 && !memcmp(source,result,600));
  done=calls=0;mode=1;
- assert(write(3,source,600)==100 && cp32_errno==ENOSPC && calls==6);
- done=0;mode=2;assert(write(3,source,1)==-1 && cp32_errno==EROFS);
- assert(write(3,0,0)==-1 && cp32_errno==EBADF);
- assert(mkdir("dir",0777)==-1 && cp32_errno==ENOSYS);
+ assert(write(3,source,600)==100 && errno==ENOSPC && calls==6);
+ done=0;mode=2;assert(write(3,source,1)==-1 && errno==EROFS);
+ assert(write(3,0,0)==-1 && errno==EBADF);
+ assert(mkdir("dir",0777)==-1 && errno==ENOSYS);
  s.version=12;s.file=mkdir_call;
- assert(mkdir(0,0777)==-1 && cp32_errno==EFAULT);
+ assert(mkdir(0,0777)==-1 && errno==EFAULT);
  memset(source,'a',256);source[256]=0;
- assert(mkdir(source,0777)==-1 && cp32_errno==ENAMETOOLONG);
- assert(mkdir("dir",0777)==-1 && cp32_errno==EEXIST);
- assert(link("old","new")==-1 && cp32_errno==ENOSYS);
+ assert(mkdir(source,0777)==-1 && errno==ENAMETOOLONG);
+ assert(mkdir("dir",0777)==-1 && errno==EEXIST);
+ assert(link("old","new")==-1 && errno==ENOSYS);
  s.version=13;s.file=link_call;
- assert(link(0,"new")==-1 && cp32_errno==EFAULT);
- assert(link("old",0)==-1 && cp32_errno==EFAULT);
- assert(link(source,"new")==-1 && cp32_errno==ENAMETOOLONG);
- assert(link("old",source)==-1 && cp32_errno==ENAMETOOLONG);
- assert(link("old","new")==-1 && cp32_errno==EEXIST);
- assert(chmod("file",0640)==-1 && cp32_errno==ENOSYS);
+ assert(link(0,"new")==-1 && errno==EFAULT);
+ assert(link("old",0)==-1 && errno==EFAULT);
+ assert(link(source,"new")==-1 && errno==ENAMETOOLONG);
+ assert(link("old",source)==-1 && errno==ENAMETOOLONG);
+ assert(link("old","new")==-1 && errno==EEXIST);
+ assert(chmod("file",0640)==-1 && errno==ENOSYS);
  s.version=14;s.file=chmod_call;
- assert(chmod(0,0640)==-1 && cp32_errno==EFAULT);
- assert(chmod(source,0640)==-1 && cp32_errno==ENAMETOOLONG);
- assert(chmod("file",01000)==-1 && cp32_errno==EINVAL);
- assert(chmod("file",0640)==-1 && cp32_errno==ENOENT);
- assert(rmdir("dir")==-1 && cp32_errno==ENOSYS);
+ assert(chmod(0,0640)==-1 && errno==EFAULT);
+ assert(chmod(source,0640)==-1 && errno==ENAMETOOLONG);
+ assert(chmod("file",01000)==-1 && errno==EINVAL);
+ assert(chmod("file",0640)==-1 && errno==ENOENT);
+ assert(rmdir("dir")==-1 && errno==ENOSYS);
  s.version=15;s.file=rmdir_call;
- assert(rmdir(0)==-1 && cp32_errno==EFAULT);
- assert(rmdir(source)==-1 && cp32_errno==ENAMETOOLONG);
- assert(rmdir("dir")==-1 && cp32_errno==ENOTEMPTY);
- assert(rename_noreplace("old","new")==-1 && cp32_errno==ENOSYS);
+ assert(rmdir(0)==-1 && errno==EFAULT);
+ assert(rmdir(source)==-1 && errno==ENAMETOOLONG);
+ assert(rmdir("dir")==-1 && errno==ENOTEMPTY);
+ assert(rename_noreplace("old","new")==-1 && errno==ENOSYS);
  s.version=16;s.file=rename_call;
- assert(rename_noreplace(0,"new")==-1 && cp32_errno==EFAULT);
- assert(rename_noreplace("old",0)==-1 && cp32_errno==EFAULT);
- assert(rename_noreplace(source,"new")==-1 && cp32_errno==ENAMETOOLONG);
- assert(rename_noreplace("old",source)==-1 && cp32_errno==ENAMETOOLONG);
- assert(rename_noreplace("old","new")==-1 && cp32_errno==EEXIST);
- assert(ftruncate(3,1024)==-1 && cp32_errno==ENOSYS);
+ assert(rename_noreplace(0,"new")==-1 && errno==EFAULT);
+ assert(rename_noreplace("old",0)==-1 && errno==EFAULT);
+ assert(rename_noreplace(source,"new")==-1 && errno==ENAMETOOLONG);
+ assert(rename_noreplace("old",source)==-1 && errno==ENAMETOOLONG);
+ assert(rename_noreplace("old","new")==-1 && errno==EEXIST);
+ assert(ftruncate(3,1024)==-1 && errno==ENOSYS);
  s.version=17;s.file=truncate_call;
- assert(ftruncate(3,-1)==-1 && cp32_errno==EINVAL);
- assert(ftruncate(3,1024)==-1 && cp32_errno==EFBIG);
- assert(dup2(3,6)==-1 && cp32_errno==ENOSYS);
+ assert(ftruncate(3,-1)==-1 && errno==EINVAL);
+ assert(ftruncate(3,1024)==-1 && errno==EFBIG);
+ assert(dup2(3,6)==-1 && errno==ENOSYS);
  s.version=18;s.file=dup2_call;
- assert(dup2(-1,6)==-1 && cp32_errno==EBADF);
- assert(dup2(3,1)==-1 && cp32_errno==EBADF);
- assert(dup2(3,7)==-1 && cp32_errno==EBADF);
+ assert(dup2(-1,6)==-1 && errno==EBADF);
+ assert(dup2(3,1)==-1 && errno==EBADF);
+ assert(dup2(3,7)==-1 && errno==EBADF);
  assert(dup2(3,6)==6);
- assert(fcntl(3,F_DUPFD,5)==-1 && cp32_errno==ENOSYS);
+ assert(fcntl(3,F_DUPFD,5)==-1 && errno==ENOSYS);
  s.version=19;s.file=dupfd_call;
  assert(fcntl(3,F_DUPFD,5)==5);
- assert(fchmod(3,0640)==-1 && cp32_errno==ENOSYS);
+ assert(fchmod(3,0640)==-1 && errno==ENOSYS);
  s.version=20;s.file=fchmod_call;
- assert(fchmod(3,01000)==-1 && cp32_errno==EINVAL);
+ assert(fchmod(3,01000)==-1 && errno==EINVAL);
  assert(!fchmod(3,0640));
- assert(pread(3,b,1,0)==-1 && cp32_errno==ENOSYS);
+ assert(pread(3,b,1,0)==-1 && errno==ENOSYS);
  s.version=21;s.file=position_call;done=calls=0;mode=0;
- assert(pread(3,0,1,0)==-1 && cp32_errno==EFAULT);
- assert(pwrite(3,source,1,-1)==-1 && cp32_errno==EINVAL);
- assert(pwrite(3,source,2,0x7fffffff)==-1 && cp32_errno==EINVAL);
+ assert(pread(3,0,1,0)==-1 && errno==EFAULT);
+ assert(pwrite(3,source,1,-1)==-1 && errno==EINVAL);
+ assert(pwrite(3,source,2,0x7fffffff)==-1 && errno==EINVAL);
  assert(pread(3,b,100,10)==2 && !memcmp(b,"ok",2));
  assert(pwrite(3,source,150,10)==150 && calls==8);
- done=calls=0;mode=1;assert(pwrite(3,source,150,10)==100 && cp32_errno==ENOSPC);
+ done=calls=0;mode=1;assert(pwrite(3,source,150,10)==100 && errno==ENOSPC);
  done=0;mode=2;assert(pwrite(3,source,1,10)==0);
- struct cp32_app_fsinfo space;
- assert(fsinfo(&space)==-1 && cp32_errno==ENOSYS);
+ struct app_fsinfo space;
+ assert(fsinfo(&space)==-1 && errno==ENOSYS);
  s.version=22;s.file=space_call;
- assert(fsinfo(0)==-1 && cp32_errno==EFAULT);
- assert(fsinfo(&space)==-1 && cp32_errno==EIO);
+ assert(fsinfo(0)==-1 && errno==EFAULT);
+ assert(fsinfo(&space)==-1 && errno==EIO);
  return 0;
 }

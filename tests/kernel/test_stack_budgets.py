@@ -18,31 +18,31 @@ fs = words('tty_read_client shell_launch application_run')
 app = fs + words('application_file_request shell_app_file')
 disk = words('shell_disk_read cache_read shell_disk_uncached shell_disk_io _sendrec')
 lookup = words('fs_resolve_path fs_open_directory fs_allocated')
-timestamp = words('cp32_fs_inode_time cp32_fs_stamp shell_time_now shell_clock _sendrec')
+timestamp = words('fs_inode_time fs_stamp shell_time_now shell_clock _sendrec')
 mutation = words('minix_move remove_node mutation_location$part$0') + lookup
 fs_paths = {
     'exec-open': fs + words('application_stage shell_exec_open fproc_exec_open fd_open_mode fd_open') + lookup + disk,
     'exec-load': fs + words('application_stage image_load image_read shell_app_read fd_read minix_file_read') + disk,
-    'clone': fs + words('shell_clone_process fproc_clone cp32_fd_dup'),
+    'clone': fs + words('shell_clone_process fproc_clone fd_dup'),
     'exit': fs + words('shell_drop_process fproc_exit fd_close'),
     'terminal-poll': fs + words('shell_app_poll shell_flush shell_tty_io _sendrec'),
     'rename-time': app + words('fproc_move minix_move minix_rename directory_store') + timestamp,
-    'readdir-time': app + words('fproc_file fd_readdir cp32_fs_data_time') + timestamp,
-    'app-read-time': app + words('fproc_file fd_read minix_file_read cp32_fs_data_time') + timestamp,
+    'readdir-time': app + words('fproc_file fd_readdir fs_data_time') + timestamp,
+    'app-read-time': app + words('fproc_file fd_read minix_file_read fs_data_time') + timestamp,
     'app-utime': app + ['fproc_utime'] + lookup + disk,
-    'shell-touch': words('tty_read_client cp32_shell_touch fproc_utime') + lookup + disk,
+    'shell-touch': words('tty_read_client shell_touch fproc_utime') + lookup + disk,
     'app-rename': app + ['fproc_move'] + mutation + disk,
     'shell-rename': words('tty_read_client shell_rename fproc_move') + mutation + disk,
     'rename-cwd': app + words('fproc_move minix_chdir minix_dir_open') + lookup + disk,
 }
 mm = words('mm_task runtime_dispatch')
 mm_paths = {
-    'launch-files': mm + words('launch shell_clone_launch fproc_clone cp32_fd_dup'),
+    'launch-files': mm + words('launch shell_clone_launch fproc_clone fd_dup'),
     'fork-allocate': mm + words('fork_process process_allocate memset'),
     'fork-frame': mm + words('fork_process proc_clone memcpy'),
     'fork-files': mm + words('fork_process fs_request _sendrec'),
     'exec-stage': mm + words('exec_process fs_request _sendrec'),
-    'exec-frame': mm + words('exec_process cp32_exec_frame memset'),
+    'exec-frame': mm + words('exec_process exec_frame memset'),
     'exit-files': mm + words('exit_process fs_request _sendrec'),
     'exit-reap': mm + words('exit_process wake_waiters wait_result proc_release'),
     'exit-wakeup': mm + words('exit_process wake_waiters runtime_reply _send'),
@@ -53,13 +53,13 @@ mm_paths = {
 # Explicit assembly stack reservations precede each C entry; final restore
 # resets a1 to exception_stack_top-16 rather than retaining IRQ temporaries.
 irq_paths = {
-    'ipc-send': (128, words('cp32_task_ipc_dispatch sys_call mini_send deliver_blocked_message copy_message mem_copy numap mem_owned')),
-    'ipc-notify': (128, words('cp32_task_ipc_dispatch sys_call mini_rec interrupt_message numap mem_owned')),
+    'ipc-send': (128, words('task_ipc_dispatch sys_call mini_send deliver_blocked_message copy_message mem_copy numap mem_owned')),
+    'ipc-notify': (128, words('task_ipc_dispatch sys_call mini_rec interrupt_message numap mem_owned')),
     'clock-notify': (96, words('irq_dispatch timer_irq_dispatch clock_handler interrupt interrupt_message numap mem_owned')),
     'clock-select': (96, words('irq_dispatch timer_irq_dispatch sched pick_proc runtime_can_run runtime_is_app runtime_state')),
     'image-return': (16, words('prepare_return runtime_activate copy_application_image')),
-    'signal-return': (16, words('prepare_return cp32_runtime_signal_return cp32_exec_frame memset')),
-    'app-fault': (16, words('application_fault cp32_exec_frame memset')),
+    'signal-return': (16, words('prepare_return runtime_signal_return exec_frame memset')),
+    'app-fault': (16, words('application_fault exec_frame memset')),
 }
 inline_objects = {
     'application_stage': 'application.o',

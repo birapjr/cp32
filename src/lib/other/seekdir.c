@@ -3,7 +3,7 @@
 #include "../posix/dirent.h"
 #include "../../fs/fs.h"
 
-IRAM_EXT int seekdir(struct cp32_dir *dir,long position)
+IRAM_EXT int seekdir(struct dir *dir,long position)
 {
   if(!dir || dir->fd<0) return -FILE_BAD_FD;
   if(position<0 || position%16) return -SUPER_INVALID;

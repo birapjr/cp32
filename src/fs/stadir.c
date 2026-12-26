@@ -2,8 +2,8 @@
  * helper, not the descriptor/syscall ABI. Decode disk fields for Xtensa. */
 #include "fs.h"
 
-FS_TEXT int fs_stat_inode(cp32_disk_reader read,
-    const struct cp32_minix_super *super, unsigned number, struct minix_stat *out)
+FS_TEXT int fs_stat_inode(disk_reader read,
+    const struct minix_super *super, unsigned number, struct minix_stat *out)
 {
   struct minix_stat next;
   unsigned char raw[64];
@@ -30,10 +30,10 @@ FS_TEXT int fs_stat_inode(cp32_disk_reader read,
   return 0;
 }
 
-FS_TEXT int minix_stat(cp32_disk_reader read, unsigned capacity,
+FS_TEXT int minix_stat(disk_reader read, unsigned capacity,
     const char *path, struct minix_stat *out)
 {
-  struct cp32_minix_super super;
+  struct minix_super super;
   unsigned number;
   int result;
   if(!out) return -SUPER_INVALID;
@@ -44,18 +44,18 @@ FS_TEXT int minix_stat(cp32_disk_reader read, unsigned capacity,
 /* MINIX do_fstat: use the open inode, never the current pathname or offset. */
 FS_TEXT int fd_fstat(int fd,struct minix_stat *out)
 {
-  const struct cp32_minix_file *file=fd_file(fd);
+  const struct minix_file *file=fd_file(fd);
   if(!file) return -FILE_BAD_FD;
   return fs_stat_inode(file->read,&file->super,file->inode,out);
 }
 
 /* MINIX do_chdir/change responsibility for the single read-only command
  * client. Publish cwd only after directory validation; no credentials yet. */
-FS_TEXT int minix_chdir(cp32_disk_reader read, unsigned capacity,
+FS_TEXT int minix_chdir(disk_reader read, unsigned capacity,
                                   char *cwd, const char *path)
 {
   char full[MINIX_PATH_MAX+1], canonical[MINIX_PATH_MAX+1];
-  struct cp32_minix_dir dir, checked;
+  struct minix_dir dir, checked;
   unsigned i=0, n=1, start, length, j;
   int result=minix_abspath(cwd,path,full);
   if (result) return result;
@@ -79,7 +79,7 @@ FS_TEXT int minix_chdir(cp32_disk_reader read, unsigned capacity,
   canonical[n]=0;
   /* The display path must describe the same inode on malformed dot entries. */
   {
-    struct cp32_minix_super super;
+    struct minix_super super;
     unsigned original, normalized;
     result=fs_resolve_path(read,capacity,full,&super,&original);
     if(result) return result;

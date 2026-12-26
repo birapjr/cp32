@@ -7,7 +7,7 @@ code=r'''
 #include <string.h>
 #include <setjmp.h>
 #include "io.h"
-int app_main(unsigned,char **,char **,const struct cp32_app_services *);
+int app_main(unsigned,char **,char **,const struct app_services *);
 static int mode,rounds,forks,writes,group_kills;static jmp_buf done;
 static int pid(void){return mode==2 ? 102:mode==1 ? 101:100;}
 static void quit(int n){longjmp(done,n+1);}
@@ -28,7 +28,7 @@ static int file(unsigned op,int fd,void *p,unsigned n){
 }
 int main(int argc,char **argv){
  mode=argc>1 ? argv[1][0]-'0':0;
- struct cp32_app_services s={.version=mode==3 ? 33:34,.read=input,.write=output,.exit=quit,.file=file,.getpid=pid};
+ struct app_services s={.version=mode==3 ? 33:34,.read=input,.write=output,.exit=quit,.file=file,.getpid=pid};
  char *args[]={"hello","--groups",0};int exited=setjmp(done);
  if(!exited){int r=app_main(2,args,0,&s);
   if(mode==3)assert(r==90 && !forks);

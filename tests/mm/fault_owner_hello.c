@@ -22,7 +22,7 @@ static __attribute__((noreturn,noinline)) void trigger_fault(int kind)
   (void)kind;__builtin_trap();
 #endif
 }
-static int fault_owner_test(const struct cp32_app_services *s)
+static int fault_owner_test(const struct app_services *s)
 {
   unsigned *word=s->sbrk(16);int pid,status,round;
   if(word==(void *)-1)return 231;
@@ -40,7 +40,7 @@ static int fault_owner_test(const struct cp32_app_services *s)
   if(s->sbrk(-16)==(void *)-1)return 238;
   return write(1,"Fault ownership OK\n",19)==19 ? 0:239;
 }
-int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_services *s)
+int app_main(unsigned argc,char **argv,char **envp,const struct app_services *s)
 {
   unsigned i,n;
   if(!s || s->version<1 || s->version>36 || !s->write || !s->exit || started)return 1;

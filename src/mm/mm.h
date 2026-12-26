@@ -6,6 +6,6 @@
 #include "../kernel/proc.h"
 #include <minix/com.h>
 #include <minix/callnr.h>
-#include <minix/cp32_mm.h>
+#include <minix/mm.h>
 #include "proto.h"
 #endif

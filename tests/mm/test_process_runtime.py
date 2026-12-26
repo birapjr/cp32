@@ -17,7 +17,7 @@ barrier = '#if defined(__XTENSA__)\n  __asm__ volatile("memw\\n\\tisync" ::: "me
 assert source.count(barrier) == 1
 source=source.replace(barrier,'  assert(lock_depth); fetched_byte=image[0]; sync_count++;')
 source=re.sub(r'\(void \*\)\(uintptr_t\)\(([^()]+)<<CLICK_SHIFT\)',r'ram(\1)',source)
-source=source.replace('(struct cp32_fproc *)(uintptr_t)((base<<CLICK_SHIFT)+APP_IMAGE_BYTES)','(struct cp32_fproc *)(ram(base)+APP_IMAGE_BYTES)')
+source=source.replace('(struct fproc *)(uintptr_t)((base<<CLICK_SHIFT)+APP_IMAGE_BYTES)','(struct fproc *)(ram(base)+APP_IMAGE_BYTES)')
 source=source.replace('mem_alloc(', 'runtime_alloc(').replace('mem_free(', 'runtime_free(')
 pre=r'''
 #include <assert.h>
@@ -59,16 +59,16 @@ pre=r'''
 typedef uintptr_t phys_bytes;
 typedef uintptr_t vir_bytes;
 struct proc;
-struct cp32_fork_state;
+struct fork_state;
 typedef struct {int m_type,m_source,m1_i1,m1_i2,m1_i3;char *m1_p1;} message;
 struct stackframe_s {uintptr_t a[16],pc,sp,psw;};
-struct cp32_fproc {struct cp32_fork_state *lifecycle;unsigned pid,uid,euid;int fds[4];};
+struct fproc {struct fork_state *lifecycle;unsigned pid,uid,euid;int fds[4];};
 struct proc {
  int p_nr,p_pid,p_flags,p_parent_pid,p_app_group,p_exitstatus,p_getfrom,p_sendto;
  unsigned p_app_pending,p_app_sigmask,p_app_ignore,p_shadow,p_heap_floor,p_heap_break;
  unsigned p_zombie_uid,p_zombie_euid;
  unsigned user_time,sys_time,child_utime,child_stime;
- struct cp32_fproc *p_files;struct stackframe_s p_reg;
+ struct fproc *p_files;struct stackframe_s p_reg;
  struct {unsigned mem_vir,mem_phys,mem_len;} p_map[3];
  message *p_messbuf;int p_blocked_frame_valid;
  unsigned p_blocked_frame_pc,p_blocked_frame_psw,p_blocked_frame_sp;
@@ -86,13 +86,13 @@ static struct {phys_clicks base,size;} mem[2]={{0,0},{UPDATER_BASE,UPDATER_PAGES
 static union {uint64_t align;unsigned char bytes[LARGE_PAGES<<CLICK_SHIFT];} heap;
 static unsigned char image[32768];
 static int fetched_byte=-1;static unsigned sync_count;
-static struct {enum cp32_launch_step step;unsigned value;} launch_events[8];
+static struct {enum launch_step step;unsigned value;} launch_events[8];
 static unsigned launch_event_count,exit_events,last_exit;
 static unsigned fork_slot;
 static void run_first_return(void);
 static int first_return_pending;
 
-void trace_launch(enum cp32_launch_step step,unsigned value){
+void trace_launch(enum launch_step step,unsigned value){
  if(step==LAUNCH_FORK){fork_slot=value;return;}
  if(step==LAUNCH_EXIT){exit_events++;last_exit=value;return;}
  if(step==LAUNCH_ACCEPT)launch_event_count=0;
@@ -102,7 +102,7 @@ void trace_launch(enum cp32_launch_step step,unsigned value){
 }
 void trace_swap_begin(void){assert(lock_depth);}
 void trace_swap_end(void){assert(lock_depth);}
-static void expect_event(unsigned index,enum cp32_launch_step step,unsigned value){
+static void expect_event(unsigned index,enum launch_step step,unsigned value){
  assert(index<launch_event_count && launch_events[index].step==step && launch_events[index].value==value);
 }
 static unsigned char *ram(unsigned base){
@@ -143,13 +143,13 @@ static int runtime_free(unsigned base,int owner){
 static int allocated_blocks(void){
  int count=0;
  for(int i=0;i<MAX_MEM_BLOCKS;i++)
-  if(cp32_mem_blocks[i].used && cp32_mem_blocks[i].owner==MM_PROC_NR)count++;
+  if(mem_blocks[i].used && mem_blocks[i].owner==MM_PROC_NR)count++;
  return count;
 }
 #define allocated allocated_blocks()
 unsigned application_window_busy(void){return pin_count;}
 struct proc *application_window_owner(void){return pin;}
-int shell_clone_launch(struct cp32_fproc *f,unsigned pid){if(fail_fs)return -24;f->pid=pid;f->fds[0]=1;f->lifecycle=0;refs++;return 0;}
+int shell_clone_launch(struct fproc *f,unsigned pid){if(fail_fs)return -24;f->pid=pid;f->fds[0]=1;f->lifecycle=0;refs++;return 0;}
 void runtime_select_fs(struct proc *p){(void)p;}
 int runtime_signal_request(struct proc *p,message *m,int *r){(void)p;(void)m;(void)r;return 0;}
 void runtime_signal_fork(struct proc *c,struct proc *p){memcpy(runtime_state(c)->handlers,runtime_state(p)->handlers,sizeof(runtime_state(c)->handlers));c->p_app_pending=0;}
@@ -157,10 +157,10 @@ void runtime_signal_exec(struct proc *p){memset(runtime_state(p)->handlers,0,siz
 void runtime_signal_return(struct proc *p){(void)p;}
 int _sendrec(int nr,message *m){assert(nr==FS_PROC_NR);int result=0;
  if(m->m_type==MM_FS_CLONE){struct proc *parent=procs+m->m1_i1,*child=procs+m->m1_i2;
-  if(fail_fs)result=-24;else {struct cp32_fork_state *s=child->p_files->lifecycle;*child->p_files=*parent->p_files;child->p_files->lifecycle=s;child->p_files->pid=child->p_pid;refs++;}}
+  if(fail_fs)result=-24;else {struct fork_state *s=child->p_files->lifecycle;*child->p_files=*parent->p_files;child->p_files->lifecycle=s;child->p_files->pid=child->p_pid;refs++;}}
  else if(m->m_type==MM_FS_EXIT){struct proc *p=procs+m->m1_i1;assert(refs && p->p_files->fds[0]);refs--;closed++;p->p_files->fds[0]=0;p->p_files->pid=0;}
  else if(m->m_type==MM_FS_READ){assert(runtime_read_pending() && !runtime_needs_tick());polls++;result=read_result;if(result>0)memset((void *)numap(m->m1_i1,(uintptr_t)m->m1_p1,result),'x',result);}
- else if(m->m_type==MM_FS_EXEC){struct cp32_runtime_exec *s=(void *)m->m1_p1;if(fail_fs)result=-8;else {memset(ram(s->backing),0x61,APP_IMAGE_BYTES);s->entry=APP_TEXT+4;s->sp=APP_TOP-32;s->heap=APP_DATA+512;strcpy(s->name,"new");}}
+ else if(m->m_type==MM_FS_EXEC){struct runtime_exec *s=(void *)m->m1_p1;if(fail_fs)result=-8;else {memset(ram(s->backing),0x61,APP_IMAGE_BYTES);s->entry=APP_TEXT+4;s->sp=APP_TOP-32;s->heap=APP_DATA+512;strcpy(s->name,"new");}}
  else assert(0);
  m->m_source=FS_PROC_NR;m->m_type=result;return 0;
 }
@@ -170,9 +170,9 @@ test=r'''
  * the process is published, before the FS launch reply. */
 static void run_first_return(void){
  assert(lock_depth && resident && resident->p_flags==0);
- assert(cp32_mem_blocks[0].owner==FS_PROC_NR && cp32_mem_blocks[0].used);
+ assert(mem_blocks[0].owner==FS_PROC_NR && mem_blocks[0].used);
  unsigned base=runtime_state(resident)->backing;
- assert(base==mem[1].base+2 && cp32_mem_blocks[1].base==base);
+ assert(base==mem[1].base+2 && mem_blocks[1].base==base);
  prepare_return(resident);
 }
 static void boot(void){
@@ -186,7 +186,7 @@ static message request(struct proc *p,int type,int op,int fd,char *buffer,unsign
  message m={type,p->p_nr,op,fd,(int)count,buffer};return m;
 }
 static struct proc *start(void){
- struct cp32_runtime_launch q={APP_TEXT,APP_TOP-32,APP_DATA+256,1234,"hello"};
+ struct runtime_launch q={APP_TEXT,APP_TOP-32,APP_DATA+256,1234,"hello"};
  unsigned before_sync=sync_count;fetched_byte=-1;
  memset((void *)APP_IMAGE_BASE,0x17,APP_IMAGE_BYTES);
  message m={MM_LAUNCH,FS_PROC_NR,0,0,0,(char *)&q};assert(runtime_dispatch(&m));
@@ -213,7 +213,7 @@ int main(int argc,char **argv){
  }
  assert(mem_alloc(2,FS_PROC_NR)==mem[1].base);
  boot();init_wait();assert(init_waiting);
- struct cp32_runtime_launch badlaunch={APP_TEXT,APP_TOP-32,APP_DATA+256,1234,"hello"};
+ struct runtime_launch badlaunch={APP_TEXT,APP_TOP-32,APP_DATA+256,1234,"hello"};
  message bad={MM_LAUNCH,FS_PROC_NR,0,0,0,(char *)&badlaunch};
  fail_alloc=1;assert(runtime_dispatch(&bad) && replies[1].m_type==-12 && !allocated && !refs);fail_alloc=0;
  assert(launch_event_count==3);expect_event(1,LAUNCH_ALLOC,0);expect_event(2,LAUNCH_REPLY,(unsigned)-12);
@@ -222,8 +222,8 @@ int main(int argc,char **argv){
 
  for(int round=0;round<8;round++) {
   struct proc *p=start();int pn=p->p_nr,pid=p->p_pid;
-  int verify_lock=lock_save();struct cp32_fork_state *state=runtime_state(p);
-  struct cp32_fproc *files=p->p_files;unsigned backing=state->backing;
+  int verify_lock=lock_save();struct fork_state *state=runtime_state(p);
+  struct fproc *files=p->p_files;unsigned backing=state->backing;
   p->p_files=0;assert(runtime_activate(p)==-22);p->p_files=files;
   state->owner=procs;assert(runtime_activate(p)==-22);state->owner=p;
   state->backing=0;assert(runtime_activate(p)==-22);
@@ -304,7 +304,7 @@ int main(int argc,char **argv){
  for(int i=0;i<max_children;i++){int pid=children[i]->p_pid;finish(children[i],i);message w=request(full,APP_FILE,APP_WAITPID,pid,0,0);assert(runtime_dispatch(&w) && replies[full->p_nr].m_type==pid);}
  finish(full,0);assert(!allocated && !refs);
  /* Failed exec preserves state; successful exec preserves PID and changes frame. */
- struct proc *p=start();int pid=p->p_pid;struct cp32_app_exec_request *q=(void *)app(2048);memset(q,0,sizeof(*q));strcpy(q->path,"/boot/hello");q->argc=1;
+ struct proc *p=start();int pid=p->p_pid;struct app_exec_request *q=(void *)app(2048);memset(q,0,sizeof(*q));strcpy(q->path,"/boot/hello");q->argc=1;
  fail_fs=1;message m=request(p,APP_FILE,APP_EXEC,0,(char *)(uintptr_t)(APP_DATA+2048),sizeof(*q));assert(runtime_dispatch(&m));assert(replies[p->p_nr].m_type==-8 && allocated==1 && p->p_pid==pid && p->p_reg.pc==APP_TEXT);fail_fs=0;
  m=request(p,APP_FILE,APP_EXEC,0,(char *)(uintptr_t)(APP_DATA+2048),sizeof(*q));assert(runtime_dispatch(&m));assert(p->p_pid==pid && p->p_reg.pc==APP_TEXT+4 && p->p_heap_floor==APP_DATA+512 && allocated==1);
  int saved=lock_save();unsigned before_sync=sync_count;

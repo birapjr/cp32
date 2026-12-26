@@ -13,13 +13,13 @@ static __attribute__((noinline)) int option(unsigned argc,char **argv,const char
 /* Retained exits reserve process capacity until wait collects them. Build
  * a narrow family with seven retained siblings per level, then release one
  * reservation at the capacity boundary and prove it can be reused. */
-static int slots_level(const struct cp32_app_services *s,unsigned depth)
+static int slots_level(const struct app_services *s,unsigned depth)
 {
   int pid,status,count=0;
   while(count<7) {
     pid=fork();
     if(pid<0) {
-      if(cp32_errno!=11 || depth<3 || !count)return 231;
+      if(errno!=11 || depth<3 || !count)return 231;
       if(wait(&status)<0 || status)return 232;
       count--;
       pid=fork();if(pid<0)return 233;
@@ -38,7 +38,7 @@ static int slots_level(const struct cp32_app_services *s,unsigned depth)
   while(count--)if(wait(&status)<0 || status)return 239;
   return 0;
 }
-int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_services *s)
+int app_main(unsigned argc,char **argv,char **envp,const struct app_services *s)
 {
   unsigned i,n;
   if(!s || s->version<1 || s->version>36 || !s->write || !s->exit || started)return 1;

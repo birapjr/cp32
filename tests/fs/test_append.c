@@ -27,7 +27,7 @@ static void reset(void)
 {memcpy(disk,start,sizeof(disk));writes=fail_at=after=0;cache_invalidate();}
 static void read_all(unsigned char *out,unsigned size)
 {
- struct cp32_minix_file f;assert(!minix_file_open(reader,sizeof(disk),"/readme",&f));
+ struct minix_file f;assert(!minix_file_open(reader,sizeof(disk),"/readme",&f));
  assert(f.size==size);unsigned done=0;while(done<size) {
    int n=minix_file_read(&f,(char *)out+done,size-done);assert(n>0);done+=n;
  }
@@ -52,7 +52,7 @@ static void prepare(unsigned size)
 }
 static void check(unsigned old,unsigned n,const char *text)
 {
- struct cp32_minix_file f;char buf[64];
+ struct minix_file f;char buf[64];
  cache_invalidate();assert(!minix_file_open(reader,sizeof(disk),"/readme",&f));
  assert(f.size==old || f.size==old+n);
  unsigned done=0;
@@ -78,7 +78,7 @@ static void run(void)
    assert(minix_append(reader,writer,sizeof(disk),"/readme",text,64)==64);
    unsigned steps=writes;assert(get32(4232)==size+64);check(size,64,text);
    if((size+64+1023)/1024>(size+1023)/1024) {
-     struct cp32_minix_file file;unsigned zone;
+     struct minix_file file;unsigned zone;
      assert(!minix_file_open(reader,sizeof(disk),"/readme",&file));
      assert(!fs_read_map(&file,(size+63)/1024,&zone) && zone);
      for(unsigned i=(size+64)%1024;i && i<1024;i++)assert(!disk[zone*1024+i]);
@@ -114,7 +114,7 @@ static void live_zone(unsigned zone)
 }
 static void check_shrink(unsigned old,unsigned length)
 {
- struct cp32_minix_file f;char buf[64];unsigned done=0;
+ struct minix_file f;char buf[64];unsigned done=0;
  cache_invalidate();assert(!minix_file_open(reader,sizeof(disk),"/readme",&f));
  assert(f.size==old || f.size==length);
  while(done<f.size) {
@@ -143,7 +143,7 @@ static void run_truncate(void)
      assert(allocated_zones()==4 && get32(4248)==9); /* lowest reclaimed zone */
    } else {
      assert(allocated_zones()<=count);
-     struct cp32_minix_file f;unsigned zone;
+     struct minix_file f;unsigned zone;
      assert(!minix_file_open(reader,sizeof(disk),"/readme",&f));
      assert(!fs_read_map(&f,(length-1)/1024,&zone));
      if(zone && old!=length)for(unsigned i=length%1024;i && i<1024;i++)assert(!disk[zone*1024+i]);

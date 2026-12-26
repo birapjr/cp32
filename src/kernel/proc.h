@@ -23,21 +23,21 @@ struct stackframe_s {           /* proc_ptr points here */
 };
 
 /* Keep the assembly contract explicit: a[16], pc, psw, sp are contiguous. */
-typedef char cp32_stackframe_layout_must_be_92[
+typedef char stackframe_layout_must_be_92[
   sizeof(struct stackframe_s) == PROC_FRAME_BYTES ? 1 : -1];
-typedef char cp32_stackframe_a0_offset_must_be_0[
+typedef char stackframe_a0_offset_must_be_0[
   __builtin_offsetof(struct stackframe_s, a[0]) == REG_A0_OFFSET ? 1 : -1];
-typedef char cp32_stackframe_a1_offset_must_be_4[
+typedef char stackframe_a1_offset_must_be_4[
   __builtin_offsetof(struct stackframe_s, a[1]) == REG_A1_OFFSET ? 1 : -1];
-typedef char cp32_stackframe_a15_offset_must_be_60[
+typedef char stackframe_a15_offset_must_be_60[
   __builtin_offsetof(struct stackframe_s, a[15]) == REG_A15_OFFSET ? 1 : -1];
-typedef char cp32_stackframe_pc_offset_must_be_64[
+typedef char stackframe_pc_offset_must_be_64[
   __builtin_offsetof(struct stackframe_s, pc) == REG_PC_OFFSET ? 1 : -1];
-typedef char cp32_stackframe_psw_offset_must_be_68[
+typedef char stackframe_psw_offset_must_be_68[
   __builtin_offsetof(struct stackframe_s, psw) == REG_PSW_OFFSET ? 1 : -1];
-typedef char cp32_stackframe_sp_offset_must_be_72[
+typedef char stackframe_sp_offset_must_be_72[
   __builtin_offsetof(struct stackframe_s, sp) == REG_SP_OFFSET ? 1 : -1];
-typedef char cp32_stackframe_special_offsets[
+typedef char stackframe_special_offsets[
   __builtin_offsetof(struct stackframe_s, sar) == REG_SAR_OFFSET &&
   __builtin_offsetof(struct stackframe_s, lbeg) == REG_LBEG_OFFSET &&
   __builtin_offsetof(struct stackframe_s, lend) == REG_LEND_OFFSET &&
@@ -49,7 +49,7 @@ struct proc {
 
   union {
     reg_t *p_stguard; /* task stack guard; applications use their FS record */
-    struct cp32_fproc *p_files;
+    struct fproc *p_files;
   };
   reg_t p_shadow;		/* CP32: MM backing base in clicks; zero for resident image */
 
@@ -157,7 +157,7 @@ EXTERN struct proc *pproc_addr[NR_TASKS + NR_PROCS];
    a multiplication with sizeof(struct proc) to determine the address */
 EXTERN struct proc *bill_ptr;	/* ptr to process to bill for clock ticks */
 /* Interrupted application with time left in its quantum, for IRQ requeue only. */
-EXTERN struct proc *cp32_partial_slice;
+EXTERN struct proc *partial_slice;
 EXTERN struct proc *rdy_head[NQ];	/* pointers to ready list headers */
 EXTERN struct proc *rdy_tail[NQ];	/* pointers to ready list tails */
 EXTERN int ready_queue_check(void);

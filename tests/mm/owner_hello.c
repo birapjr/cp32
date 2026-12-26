@@ -10,7 +10,7 @@ static __attribute__((noinline)) int option(unsigned argc,char **argv,const char
   while(name[i] && name[i]==argv[1][i]) i++;
   return !name[i] && !argv[1][i];
 }
-static int owner_exec(const struct cp32_app_services *s)
+static int owner_exec(const struct app_services *s)
 {
   unsigned pending,mask,zero=0;
   if(getpgrp()!=s->getpid() || sigpending(&pending) || pending!=SIGTERM_MASK ||
@@ -20,7 +20,7 @@ static int owner_exec(const struct cp32_app_services *s)
      sigpending(&pending) || pending || sigprocmask(2,&zero,0))return 232;
   return 0;
 }
-static int owner_test(const struct cp32_app_services *s)
+static int owner_test(const struct app_services *s)
 {
   unsigned mask=SIGTERM_MASK,zero=0,pending;
   int round,pid,status,group=getpgrp();
@@ -45,7 +45,7 @@ static int owner_test(const struct cp32_app_services *s)
   }
   return write(1,"Signal ownership OK\n",20)==20 ? 0:242;
 }
-int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_services *s)
+int app_main(unsigned argc,char **argv,char **envp,const struct app_services *s)
 {
   unsigned i,n;
   if(!s || s->version<1 || s->version>36 || !s->write || !s->exit || started)return 1;

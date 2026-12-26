@@ -38,7 +38,7 @@ static void write_reg(unsigned r,uint32_t v)
   }
   regs[r/4]=v;
 }
-static struct cp32_spi_fifo spi={read_reg,write_reg,ticks,100,0};
+static struct spi_fifo spi={read_reg,write_reg,ticks,100,0};
 static void reset(void)
 {
   memset(regs,0,sizeof(regs));starts=updates=pending=position=0;

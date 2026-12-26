@@ -7,7 +7,7 @@ code=r'''
 #include <string.h>
 #include <setjmp.h>
 #include "io.h"
-int app_main(unsigned,char **,char **,const struct cp32_app_services *);
+int app_main(unsigned,char **,char **,const struct app_services *);
 static int mode,child,writes;static unsigned mask,pending,ignored;static jmp_buf done;
 static int pid(void){return child ? 101:100;}
 static void quit(int n){(void)n;assert(0);}
@@ -26,7 +26,7 @@ static int file(unsigned op,int fd,void *p,unsigned n){
  }
 }
 int main(int argc,char **argv){
- cp32_sigset_t set;
+ sigset_t set;
  assert(sigemptyset(&set)==0 && set==0);
  for(int sig=1;sig<=15;sig++){
   assert(sigaddset(&set,sig)==0 && sigismember(&set,sig)==1);
@@ -35,22 +35,22 @@ int main(int argc,char **argv){
  assert(set==SIGNAL_MASK);
  int invalid[]={INT_MIN,-1,0,16,INT_MAX};
  for(unsigned i=0;i<sizeof(invalid)/sizeof(invalid[0]);i++){
-  assert(sigdelset(&set,invalid[i])==-1 && cp32_errno==EINVAL);
-  assert(sigaddset(&set,invalid[i])==-1 && cp32_errno==EINVAL);
-  assert(sigismember(&set,invalid[i])==-1 && cp32_errno==EINVAL);
+  assert(sigdelset(&set,invalid[i])==-1 && errno==EINVAL);
+  assert(sigaddset(&set,invalid[i])==-1 && errno==EINVAL);
+  assert(sigismember(&set,invalid[i])==-1 && errno==EINVAL);
   assert(set==SIGNAL_MASK);
  }
  for(int sig=15;sig>=1;sig--){
   assert(sigdelset(&set,sig)==0 && sigismember(&set,sig)==0);
  }
  assert(set==0 && sigfillset(&set)==0 && set==SIGNAL_MASK);
- assert(sigemptyset(0)==-1 && cp32_errno==EFAULT);
- assert(sigfillset(0)==-1 && cp32_errno==EFAULT);
- assert(sigaddset(0,1)==-1 && cp32_errno==EFAULT);
- assert(sigdelset(0,1)==-1 && cp32_errno==EFAULT);
- assert(sigismember(0,1)==-1 && cp32_errno==EFAULT);
+ assert(sigemptyset(0)==-1 && errno==EFAULT);
+ assert(sigfillset(0)==-1 && errno==EFAULT);
+ assert(sigaddset(0,1)==-1 && errno==EFAULT);
+ assert(sigdelset(0,1)==-1 && errno==EFAULT);
+ assert(sigismember(0,1)==-1 && errno==EFAULT);
  mode=argc>1 ? argv[1][0]-'0':0;
- struct cp32_app_services s={.version=mode==2 ? 32:33,.read=input,.write=output,.exit=quit,.file=file,.getpid=pid};
+ struct app_services s={.version=mode==2 ? 32:33,.read=input,.write=output,.exit=quit,.file=file,.getpid=pid};
  char *args[]={"hello","--signals",0};int signal=setjmp(done);
  if(!signal){int r=app_main(2,args,0,&s);if(mode==2)assert(r==90);else assert(!mode && !r && writes==1 && !ignored && mask==(SIGSET(10)|SIGSET(12)));}
  else assert(mode==1 && signal==10 && pending==SIGSET(10));

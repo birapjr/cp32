@@ -21,7 +21,7 @@ static unsigned long number(const char *p)
   unsigned long n=0;while(*p>='0' && *p<='9')n=n*10+*p++-'0';return n;
 }
 /* Process records must remain distinct while their images trade places. */
-static int state_test(const struct cp32_app_services *s)
+static int state_test(const struct app_services *s)
 {
   unsigned long original=(unsigned long)s->sbrk(0);
   unsigned parent=s->getpid();
@@ -47,7 +47,7 @@ static int state_test(const struct cp32_app_services *s)
   }
   return write(1,"Process state OK\n",17)==17 ? 0:251;
 }
-int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_services *s)
+int app_main(unsigned argc,char **argv,char **envp,const struct app_services *s)
 {
   unsigned i,n;
   if(!s || s->version<1 || s->version>36 || !s->write || !s->exit || started)return 1;

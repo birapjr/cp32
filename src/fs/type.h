@@ -1,8 +1,8 @@
 #ifndef FS_TYPE_H
 #define FS_TYPE_H
 /* Byte-oriented device reader: count/error result, offsets in bytes. */
-typedef int (*cp32_disk_reader)(unsigned offset, char *buffer, int count);
-typedef int (*cp32_disk_writer)(unsigned offset, const char *buffer, int count);
+typedef int (*disk_reader)(unsigned offset, char *buffer, int count);
+typedef int (*disk_writer)(unsigned offset, const char *buffer, int count);
 /* The linker places filesystem object function sections in extended internal IRAM.
  * Keep functions separate so --gc-sections can discard unreachable code. */
 #ifndef IRAM_EXT
@@ -13,7 +13,7 @@ typedef int (*cp32_disk_writer)(unsigned offset, const char *buffer, int count);
 #endif
 #endif
 #define FS_TEXT
-struct cp32_minix_space {unsigned zone_size,zones,free_zones,inodes,free_inodes,name_max;};
+struct minix_space {unsigned zone_size,zones,free_zones,inodes,free_inodes,name_max;};
 /* Bounded metadata result; not the complete MINIX struct stat ABI. */
 struct minix_stat {
   unsigned inode, mode, links, uid, gid, size, atime, mtime, ctime;

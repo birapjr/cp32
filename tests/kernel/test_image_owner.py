@@ -15,8 +15,8 @@ int main(void){
   active->p_flags=RECEIVING;active->p_getfrom=FS_PROC_NR;
   assert(procs[3].p_shadow==122 && !active->p_shadow && allocated==1);
   /* Generic activation has no FS/continuation side effects or allocations. */
-  struct cp32_fproc *selected=cp32_active_files;
-  struct cp32_fork_state *context=active_state;
+  struct fproc *selected=active_files;
+  struct fork_state *context=active_state;
   message continuation=context->resume;int allocations=allocs,releases=frees;
   live[0]=0x55;
   int irq=lock_save();
@@ -25,11 +25,11 @@ int main(void){
   assert(image_activate(0)==-22 && image_owner==active);
   assert(!image_activate(procs+3));
   assert(live[0]==original[0] && stage(123)[0]==0x55 && image_owner==procs+3);
-  assert(cp32_active_files==selected && active_state==context && !memcmp(&continuation,&context->resume,sizeof(continuation)));
+  assert(active_files==selected && active_state==context && !memcmp(&continuation,&context->resume,sizeof(continuation)));
   assert(allocs==allocations && frees==releases);
   assert(!image_activate(procs+3)); /* resident selection is a no-op */
   assert(!image_activate(active) && live[0]==0x55 && image_owner==active);
-  assert(cp32_active_files==selected && active_state==context && allocs==allocations && frees==releases);
+  assert(active_files==selected && active_state==context && allocs==allocations && frees==releases);
   restore_lock(irq);
   struct proc saved=procs[3];
   assert(proc_release(procs+3)==EINVAL && !memcmp(&saved,procs+3,sizeof(saved)));
@@ -66,7 +66,7 @@ app=r'''
 #include <string.h>
 #include <setjmp.h>
 #include "io.h"
-int app_main(unsigned,char **,char **,const struct cp32_app_services *);
+int app_main(unsigned,char **,char **,const struct app_services *);
 static unsigned char heap[128];static unsigned used;static int mode,forks,yields,waits,writes;static jmp_buf done;
 static void quit(int n){longjmp(done,n+1);}
 static int pid(void){return 100;}
@@ -77,12 +77,12 @@ static int file(unsigned op,int fd,void *p,unsigned n){
  (void)n;
  if(op==APP_FORK){forks++;return mode==1 ? 0:mode==3 ? -12:100+forks;}
  if(op==APP_YIELD){yields++;if(mode==2)heap[0]^=1;return 0;}
- if(op==APP_EXEC){struct cp32_app_exec_request *q=p;assert(!strcmp(q->path,"/boot/hello") && q->argc==2 && forks==2 && yields==6);longjmp(done,300);}
+ if(op==APP_EXEC){struct app_exec_request *q=p;assert(!strcmp(q->path,"/boot/hello") && q->argc==2 && forks==2 && yields==6);longjmp(done,300);}
  assert(op==APP_WAITPID);waits++;if(mode==5)return -10;*(int *)p=0;return fd;
 }
 int main(int argc,char **argv){
  mode=argc>1 ? argv[1][0]-'0':0;
- struct cp32_app_services s={.version=mode==4 ? 35:36,.read=input,.write=output,.exit=quit,.file=file,.getpid=pid,.sbrk=grow};
+ struct app_services s={.version=mode==4 ? 35:36,.read=input,.write=output,.exit=quit,.file=file,.getpid=pid,.sbrk=grow};
  char *args[]={"hello",mode==6 ? "--image-exec":"--image",0};int exited=setjmp(done);
  if(!exited){int r=app_main(2,args,0,&s);
   if(mode==4)assert(r==90 && !forks);

@@ -28,9 +28,9 @@ static message first, second;
 static int send_result, receive_result, receives;
 static char buffer[64];
 static int operation;
-static char cp32_shell_output[256], written[1024];
-static unsigned cp32_shell_output_len;
-static int cp32_shell_usb_only;
+static char shell_output[256], written[1024];
+static unsigned shell_output_len;
+static int shell_usb_only;
 static int batch_mode, writes, written_count;
 static void panic(const char *reason,int result) {
   (void)reason; (void)result; assert(!"unexpected shell panic");
@@ -38,7 +38,7 @@ static void panic(const char *reason,int result) {
 static int _sendrec(int dest, message *m) {
   if (batch_mode) {
     assert(dest==TTY_PROC_NR && m->m_type==DEV_WRITE && m->COUNT<=256);
-    assert(m->ADDRESS==cp32_shell_output && m->PROC_NR==FS_PROC_NR);
+    assert(m->ADDRESS==shell_output && m->PROC_NR==FS_PROC_NR);
     memcpy(written+written_count,m->ADDRESS,m->COUNT);
     written_count+=m->COUNT; writes++;
     m->m_source=TTY_PROC_NR; m->m_type=TASK_REPLY;
@@ -93,11 +93,11 @@ int main(void) {
   }
  }
   batch_mode=1;
-  shell_display("abc"); assert(!writes && cp32_shell_output_len==3);
+  shell_display("abc"); assert(!writes && shell_output_len==3);
   char large[601]; memset(large,'z',600); large[600]=0;
   shell_display(large);
-  assert(writes==2 && written_count==512 && cp32_shell_output_len==91);
-  shell_flush(); assert(writes==3 && written_count==603 && !cp32_shell_output_len);
+  assert(writes==2 && written_count==512 && shell_output_len==91);
+  shell_flush(); assert(writes==3 && written_count==603 && !shell_output_len);
   assert(!memcmp(written,"abc",3));
   for(int i=3;i<603;i++) assert(written[i]=='z');
   shell_flush(); assert(writes==3);

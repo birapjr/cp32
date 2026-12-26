@@ -2,33 +2,33 @@
 #define APP_IO_H
 #include "../hello/abi.h"
 /* Bootstrap standard streams: fd 0 reads console; 1/2 write console.
- * ABI v9 supplies readable/writable file descriptors 3..6. Errors set application-local cp32_errno. Return bytes transferred or -1; zero
+ * ABI v9 supplies readable/writable file descriptors 3..6. Errors set application-local errno. Return bytes transferred or -1; zero
  * count is a no-op for a valid stream. Read may return at most 64 bytes.
  * Writes collect short transfers and return progress if a later call fails. */
 /* Positive MINIX error numbers; scoped names avoid kernel _SIGN macros.
  * Success/EOF does not clear the previous error. Single-threaded runtime. */
-/* Return0 with a complete snapshot, or -1 with cp32_errno. */
-int times(struct cp32_app_times *times);
+/* Return0 with a complete snapshot, or -1 with errno. */
+int times(struct app_times *times);
 int getpgrp(void);
 int setsid(void);
 int yield(void);
 /* Positive PID, 0 caller group, -1 all applications, -pgrp.
  * Delivery is asynchronous at safe user returns; kernel services excluded. */
 int kill(int pid,int signal);
-typedef unsigned cp32_sigset_t;
-int sigemptyset(cp32_sigset_t *set);
-int sigfillset(cp32_sigset_t *set);
-int sigaddset(cp32_sigset_t *set, int signo);
-int sigdelset(cp32_sigset_t *set, int signo);
-int sigismember(const cp32_sigset_t *set, int signo);
+typedef unsigned sigset_t;
+int sigemptyset(sigset_t *set);
+int sigfillset(sigset_t *set);
+int sigaddset(sigset_t *set, int signo);
+int sigdelset(sigset_t *set, int signo);
+int sigismember(const sigset_t *set, int signo);
 int sigprocmask(int how,const unsigned *set,unsigned *old);
 int sigpending(unsigned *set);
 /* Returns previous disposition/address, or -1; signals1..15.
  * SIGKILL cannot change disposition. */
 int signal(int signal,unsigned disposition);
 /* v37: return previous disposition/address, or -1 with errno. */
-typedef void (*cp32_sighandler_t)(int);
-int signal_handler(int signal,cp32_sighandler_t handler);
+typedef void (*sighandler_t)(int);
+int signal_handler(int signal,sighandler_t handler);
 int fork(void);
 int wait(int *status);
 int waitpid(int pid,int *status,unsigned options);
@@ -54,7 +54,7 @@ int mkdir(const char *path,unsigned mode);
 /* Explicit offsets leave shared position unchanged; pwrite ignores APPEND. */
 int pread(int fd,void *buffer,unsigned count,int offset);
 int pwrite(int fd,const void *buffer,unsigned count,int offset);
-int fsinfo(struct cp32_app_fsinfo *info);
+int fsinfo(struct app_fsinfo *info);
 int fchmod(int fd,unsigned mode);
 int ftruncate(int fd,int length);
 int rmdir(const char *path);
@@ -97,8 +97,8 @@ int fcntl(int fd,int command,unsigned argument);
 #define EBADF 9
 #define EFAULT 14
 #define EINVAL 22
-extern int cp32_errno;
-int io_init(const struct cp32_app_services *services);
+extern int errno;
+int io_init(const struct app_services *services);
 int getuid(void);
 int geteuid(void);
 int getgid(void);
@@ -125,9 +125,9 @@ int dup2(int source,int target);
  * Records are unchanged on EOF/error. Close directories with close;
  * lseek(fd,0,0) rewinds. stat does not consume a descriptor. */
 int opendir(const char *path);
-int readdir(int fd,struct cp32_app_dirent *entry);
-int fstat(int fd,struct cp32_app_stat *info);
-int stat(const char *path,struct cp32_app_stat *info);
+int readdir(int fd,struct app_dirent *entry);
+int fstat(int fd,struct app_stat *info);
+int stat(const char *path,struct app_stat *info);
 int close(int fd);
 int lseek(int fd,int offset,int whence);
 int read(int fd,void *buffer,unsigned count);
@@ -139,7 +139,7 @@ int readline(char *buffer,unsigned capacity);
 
 int time(unsigned *seconds);
 int stime(unsigned seconds);
-int utime(const char *path,const struct cp32_utimbuf *times);
+int utime(const char *path,const struct utimbuf *times);
 int sync(void);
 int fsync(int fd);
 int rename(const char *,const char *);

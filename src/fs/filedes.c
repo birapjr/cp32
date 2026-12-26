@@ -5,9 +5,9 @@
 
 /* Backend indices/reference counts cannot exceed the eight-slot table.
  * Compact private metadata leaves SRAM for independent process records. */
-typedef char cp32_fd_index_bound[(OPEN_MAX<=255) ? 1:-1];
-typedef char cp32_fd_flags_bound[((O_APPEND|O_NONBLOCK|3)<=65535) ? 1:-1];
-static struct cp32_minix_file files[OPEN_MAX];
+typedef char fd_index_bound[(OPEN_MAX<=255) ? 1:-1];
+typedef char fd_flags_bound[((O_APPEND|O_NONBLOCK|3)<=65535) ? 1:-1];
+static struct minix_file files[OPEN_MAX];
 static unsigned char references[OPEN_MAX];
 static unsigned char directories[OPEN_MAX];
 /* Zero means closed; otherwise index+1 into the open-description table. */
@@ -26,21 +26,21 @@ static unsigned char pipe_data[PIPE_MAX][PIPE_BYTES];
 static unsigned short pipe_head[PIPE_MAX],pipe_tail[PIPE_MAX],pipe_count[PIPE_MAX];
 static unsigned char pipe_readers[PIPE_MAX],pipe_writers[PIPE_MAX];
 #if !ROOT_RAM
-static cp32_disk_writer writers[OPEN_MAX];
+static disk_writer writers[OPEN_MAX];
 static unsigned char pending_unlink[OPEN_MAX];
 #endif
 
-FS_TEXT static struct cp32_minix_file *get_file(int fd)
+FS_TEXT static struct minix_file *get_file(int fd)
 {
   if(fd<0 || fd>=OPEN_MAX || !descriptors[fd]) return 0;
   return &files[descriptors[fd]-1];
 }
 
-FS_TEXT int fd_open(cp32_disk_reader read,unsigned capacity,const char *path)
+FS_TEXT int fd_open(disk_reader read,unsigned capacity,const char *path)
 {
   unsigned fd, slot;
   unsigned number, i, directory = 0;
-  struct cp32_minix_super super;
+  struct minix_super super;
   int result;
   for(fd=0;fd<OPEN_MAX;fd++) if(!descriptors[fd]) break;
   if(fd==OPEN_MAX) return -FILE_LIMIT;
@@ -50,7 +50,7 @@ FS_TEXT int fd_open(cp32_disk_reader read,unsigned capacity,const char *path)
   if(result) return result;
   result=fs_file_inode(read,&super,number,&files[slot]);
   if(result==-FILE_IS_DIR) {
-    struct cp32_minix_dir dir;
+    struct minix_dir dir;
     result=fs_open_directory(read,&super,number,&dir);
     if(result) return result;
     /* MINIX common_open permits read-only directories. Reuse their strict
@@ -83,10 +83,10 @@ FS_TEXT int fd_open(cp32_disk_reader read,unsigned capacity,const char *path)
 /* Refresh inode content without replacing the shared open-file offset. */
 FS_TEXT static int refresh(int fd)
 {
-  struct cp32_minix_file *f=get_file(fd),next;unsigned position;int r;
+  struct minix_file *f=get_file(fd),next;unsigned position;int r;
   if(!f)return -FILE_BAD_FD;
   if(directories[descriptors[fd]-1]) {
-    struct cp32_minix_dir dir;unsigned i;
+    struct minix_dir dir;unsigned i;
     r=fs_open_directory(f->read,&f->super,f->inode,&dir);if(r)return r;
     f->size=dir.size;f->indirect=dir.indirect;
     for(i=0;i<7;i++)f->zones[i]=dir.zones[i];
@@ -97,7 +97,7 @@ FS_TEXT static int refresh(int fd)
     *f=next;f->position=position;f->exec_bulk=bulk;f->pipe_slot=ps;f->pipe_end=pe;}
   return r;
 }
-FS_TEXT int fd_open_mode(cp32_disk_reader read,cp32_disk_writer write,
+FS_TEXT int fd_open_mode(disk_reader read,disk_writer write,
     unsigned capacity,const char *path,unsigned flags,unsigned mode)
 {
 #if ROOT_RAM
@@ -134,7 +134,7 @@ FS_TEXT int fd_write(int fd,const char *bytes,unsigned count)
 #if ROOT_RAM
   return get_file(fd) ? -FILE_READONLY:-FILE_BAD_FD;
 #else
-  struct cp32_minix_file *f=get_file(fd);unsigned slot,position;int r;
+  struct minix_file *f=get_file(fd);unsigned slot,position;int r;
   if(!f)return -FILE_BAD_FD;
   if(f->pipe_slot) {
     unsigned id=f->pipe_slot-1,i,n;
@@ -160,7 +160,7 @@ FS_TEXT int fd_write(int fd,const char *bytes,unsigned count)
 
 FS_TEXT int fd_truncate(int fd,unsigned length)
 {
-  struct cp32_minix_file *f=get_file(fd);
+  struct minix_file *f=get_file(fd);
   if(!f)return -FILE_BAD_FD;
 #if ROOT_RAM
   (void)length;return -FILE_READONLY;
@@ -176,7 +176,7 @@ FS_TEXT int fd_truncate(int fd,unsigned length)
 /* Positional I/O never publishes a new shared offset. */
 FS_TEXT int fd_pread(int fd,char *bytes,unsigned count,unsigned offset)
 {
-  struct cp32_minix_file *f=get_file(fd),local;unsigned slot;int r;
+  struct minix_file *f=get_file(fd),local;unsigned slot;int r;
   if(!f)return -FILE_BAD_FD;
   slot=descriptors[fd]-1;
   if((status_flags[slot]&3)==O_WRONLY)return -FILE_BAD_FD;
@@ -187,7 +187,7 @@ FS_TEXT int fd_pread(int fd,char *bytes,unsigned count,unsigned offset)
 }
 FS_TEXT int fd_pwrite(int fd,const char *bytes,unsigned count,unsigned offset)
 {
-  struct cp32_minix_file *f=get_file(fd);
+  struct minix_file *f=get_file(fd);
   if(!f)return -FILE_BAD_FD;
 #if ROOT_RAM
   (void)bytes;(void)count;(void)offset;return -FILE_READONLY;
@@ -203,14 +203,14 @@ FS_TEXT int fd_pwrite(int fd,const char *bytes,unsigned count,unsigned offset)
 }
 
 /* Match a mounted reader and inode, not only a numeric inode. */
-FS_TEXT int fd_inode_open(cp32_disk_reader read,unsigned number)
+FS_TEXT int fd_inode_open(disk_reader read,unsigned number)
 {
   unsigned i,n=0;
   for(i=0;i<OPEN_MAX;i++)if(references[i] && files[i].read==read && files[i].inode==number)n+=references[i];
   return n;
 }
 #if !ROOT_RAM
-FS_TEXT int fd_defer_unlink(cp32_disk_reader read,cp32_disk_writer write,unsigned number)
+FS_TEXT int fd_defer_unlink(disk_reader read,disk_writer write,unsigned number)
 {
   unsigned i;int count=fd_inode_open(read,number);
   for(i=0;i<OPEN_MAX;i++)if(references[i] && files[i].read==read && files[i].inode==number) {
@@ -221,7 +221,7 @@ FS_TEXT int fd_defer_unlink(cp32_disk_reader read,cp32_disk_writer write,unsigne
 #endif
 FS_TEXT int fd_close(int fd)
 {
-  struct cp32_minix_file *f=get_file(fd);unsigned slot;int r=0;
+  struct minix_file *f=get_file(fd);unsigned slot;int r=0;
   if(!f)return -FILE_BAD_FD;
   slot=descriptors[fd]-1;
   if(f->exec_bulk)r=fs_data_time(f,1);
@@ -241,7 +241,7 @@ FS_TEXT int fd_close(int fd)
 
 FS_TEXT int fd_mark_exec(int fd)
 {
-  struct cp32_minix_file *file=get_file(fd);
+  struct minix_file *file=get_file(fd);
   if(!file || directories[descriptors[fd]-1])return -FILE_BAD_FD;
   file->exec_bulk=1;
   return 0;
@@ -249,7 +249,7 @@ FS_TEXT int fd_mark_exec(int fd)
 
 FS_TEXT int fd_make_pipe(int *readfd,int *writefd)
 {
-  unsigned id,rf,wf,rs,ws;struct cp32_minix_file *r,*w;
+  unsigned id,rf,wf,rs,ws;struct minix_file *r,*w;
   if(!readfd || !writefd)return -22;
   for(id=0;id<PIPE_MAX;id++)if(!pipe_readers[id]&&!pipe_writers[id])break;
   if(id==PIPE_MAX)return -24;
@@ -270,7 +270,7 @@ FS_TEXT int fd_make_pipe(int *readfd,int *writefd)
 
 FS_TEXT int fd_read(int fd,char *out,unsigned count)
 {
-  struct cp32_minix_file *file=get_file(fd);
+  struct minix_file *file=get_file(fd);
   int refreshed;
   if(!file || (status_flags[descriptors[fd]-1]&3)==O_WRONLY)return -FILE_BAD_FD;
   if(file->pipe_slot) {
@@ -300,8 +300,8 @@ FS_TEXT int fd_read(int fd,char *out,unsigned count)
  * validation in the existing decoder; this helper is not a new syscall. */
 FS_TEXT int fd_readdir(int fd,unsigned *inode,char name[15])
 {
-  struct cp32_minix_file *file=get_file(fd);
-  struct cp32_minix_dir dir;
+  struct minix_file *file=get_file(fd);
+  struct minix_dir dir;
   unsigned i,next_inode=0;char next_name[15]={0};
   int result;
   if(!file) return -FILE_BAD_FD;
@@ -327,7 +327,7 @@ FS_TEXT int fd_readdir(int fd,unsigned *inode,char name[15])
 
 FS_TEXT int fd_seek(int fd,long offset,int whence,unsigned *position)
 {
-  struct cp32_minix_file *file=get_file(fd);
+  struct minix_file *file=get_file(fd);
   int result;
   if(!file) return -FILE_BAD_FD;
   if(whence==2){result=refresh(fd);if(result)return result;}
@@ -390,7 +390,7 @@ FS_TEXT int fd_fcntl(int fd,int command,long argument)
 }
 
 /* Internal read-only view for inode-based descriptor operations. */
-FS_TEXT const struct cp32_minix_file *fd_file(int fd)
+FS_TEXT const struct minix_file *fd_file(int fd)
 {
   return get_file(fd);
 }

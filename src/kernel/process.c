@@ -5,8 +5,8 @@
 #include "proc.h"
 #include <minix/com.h>
 extern struct proc *current_proc, *held_head;
-extern volatile struct proc *cp32_irq_return_proc,*cp32_blocked_return_proc;
-extern volatile struct proc *cp32_irq_saved_owner;
+extern volatile struct proc *irq_return_proc,*blocked_return_proc;
+extern volatile struct proc *irq_saved_owner;
 
 IRAM_EXT static int process_detached(struct proc *p)
 {
@@ -111,9 +111,9 @@ IRAM_EXT int proc_release(struct proc *p)
     parent->child_stime+=p->sys_time+p->child_stime;
   }
   if(bill_ptr==p)bill_ptr=proc_addr(FS_PROC_NR);
-  if(cp32_irq_return_proc==p)cp32_irq_return_proc=NIL_PROC;
-  if(cp32_blocked_return_proc==p)cp32_blocked_return_proc=NIL_PROC;
-  if(cp32_irq_saved_owner==p)cp32_irq_saved_owner=NIL_PROC;
+  if(irq_return_proc==p)irq_return_proc=NIL_PROC;
+  if(blocked_return_proc==p)blocked_return_proc=NIL_PROC;
+  if(irq_saved_owner==p)irq_saved_owner=NIL_PROC;
   memset(p,0,sizeof(*p));p->p_nr=nr;p->p_flags=P_SLOT_FREE;
   return OK;
 }

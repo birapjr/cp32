@@ -17,9 +17,9 @@ static int root_pid,root_status,root_exited;
 static int init_waiting;
 static message init_request;
 
-IRAM_EXT struct cp32_fork_state *runtime_state(struct proc *p)
+IRAM_EXT struct fork_state *runtime_state(struct proc *p)
 {
-  struct cp32_fork_state *s;
+  struct fork_state *s;
   if(!p || p->p_nr<=LOW_USER || p->p_nr>=NR_PROCS ||
      proc_addr(p->p_nr)!=p || (p->p_flags&(P_SLOT_FREE|P_ZOMBIE)) || !p->p_files)return 0;
   s=p->p_files->lifecycle;
@@ -58,7 +58,7 @@ IRAM_EXT static void copy_application_image(void *destination, const void *sourc
 
 IRAM_EXT int runtime_activate(struct proc *p)
 {
-  struct cp32_fork_state *to=runtime_state(p),*from;
+  struct fork_state *to=runtime_state(p),*from;
   /* Slots above INIT can execute only with an owned application image.
    * Missing metadata must never silently reuse another process's window. */
   if(!to)return p && p->p_nr<=LOW_USER ? 0:-22;
@@ -114,18 +114,18 @@ IRAM_EXT static struct proc *by_pid(int pid)
   int n;for(n=0;n<NR_PROCS;n++)if(!(proc_addr(n)->p_flags&P_SLOT_FREE) && proc_addr(n)->p_pid==pid)return proc_addr(n);
   return NIL_PROC;
 }
-IRAM_EXT static struct cp32_fproc *files_at(unsigned base)
-{ return (struct cp32_fproc *)(uintptr_t)((base<<CLICK_SHIFT)+APP_IMAGE_BYTES); }
+IRAM_EXT static struct fproc *files_at(unsigned base)
+{ return (struct fproc *)(uintptr_t)((base<<CLICK_SHIFT)+APP_IMAGE_BYTES); }
 IRAM_EXT static unsigned process_allocate(void)
 {
-  unsigned base=allocate(APP_IMAGE_BYTES+sizeof(struct cp32_fproc)+sizeof(struct cp32_fork_state));
-  if(base)memset(files_at(base),0,sizeof(struct cp32_fproc)+sizeof(struct cp32_fork_state));
+  unsigned base=allocate(APP_IMAGE_BYTES+sizeof(struct fproc)+sizeof(struct fork_state));
+  if(base)memset(files_at(base),0,sizeof(struct fproc)+sizeof(struct fork_state));
   return base;
 }
 IRAM_EXT static void bind(struct proc *p,unsigned base)
 {
-  struct cp32_fproc *f=files_at(base);
-  struct cp32_fork_state *s=(struct cp32_fork_state *)(f+1);
+  struct fproc *f=files_at(base);
+  struct fork_state *s=(struct fork_state *)(f+1);
   p->p_files=f;f->lifecycle=s;s->owner=p;s->backing=base;
 }
 IRAM_EXT void runtime_reply(struct proc *p,int result)
@@ -148,7 +148,7 @@ IRAM_EXT static void map_image(struct proc *p)
 }
 IRAM_EXT static int launch(message *m)
 {
-  struct cp32_runtime_launch copy;struct proc *p;unsigned base;int pid,lock,r;
+  struct runtime_launch copy;struct proc *p;unsigned base;int pid,lock,r;
   phys_bytes address;
   if(m->m_source!=FS_PROC_NR || live_apps || root_pid)return -16;
   address=numap(FS_PROC_NR,(vir_bytes)m->m1_p1,sizeof(copy));if(!address)return -14;
@@ -167,7 +167,7 @@ IRAM_EXT static int launch(message *m)
   r=shell_clone_launch(p->p_files,(unsigned)pid);
   trace_launch(LAUNCH_FILES,r);
   /* FS cloning deliberately clears the private continuation pointer. */
-  p->p_files->lifecycle=(struct cp32_fork_state *)(p->p_files+1);
+  p->p_files->lifecycle=(struct fork_state *)(p->p_files+1);
   if(r) {lock=lock_save();proc_release(p);restore_lock(lock);release(base);return r;}
   lock=lock_save();
   p->p_parent_pid=proc_addr(FS_PROC_NR)->p_pid;p->p_app_group=p->p_parent_pid;
@@ -187,7 +187,7 @@ IRAM_EXT static int launch(message *m)
 
 IRAM_EXT static int fork_process(struct proc *parent)
 {
-  struct cp32_fork_state *ps=runtime_state(parent),*cs;
+  struct fork_state *ps=runtime_state(parent),*cs;
   struct proc *child=NIL_PROC;unsigned base;int n,pid,lock,r;
   if(!ps)return -22;
   base=process_allocate();if(!base)return -12;
@@ -204,7 +204,7 @@ IRAM_EXT static int fork_process(struct proc *parent)
   restore_lock(lock);
   if(!child){release(base);return -11;}
   r=fs_request(MM_FS_CLONE,parent->p_nr,child->p_nr,0);
-  child->p_files->lifecycle=(struct cp32_fork_state *)(child->p_files+1);
+  child->p_files->lifecycle=(struct fork_state *)(child->p_files+1);
   if(r) {
     lock=lock_save();child->p_shadow=0;child->p_flags=NO_MAP;
     if(proc_release(child)!=OK)panic("MM fork rollback",NO_NUM);
@@ -250,7 +250,7 @@ IRAM_EXT static int wait_result(struct proc *parent,message *request)
 }
 IRAM_EXT static void wake_waiters(void)
 {
-  int n,r;struct proc *p;struct cp32_fork_state *s;
+  int n,r;struct proc *p;struct fork_state *s;
   if(init_waiting) {
     p=proc_addr(LOW_USER);r=wait_result(p,&init_request);
     if(r!=-1000){init_waiting=0;runtime_reply(p,r);}
@@ -264,14 +264,14 @@ IRAM_EXT static void wake_waiters(void)
 }
 IRAM_EXT void runtime_interrupt(struct proc *p)
 {
-  struct cp32_fork_state *s=runtime_state(p);
+  struct fork_state *s=runtime_state(p);
   if(s && s->waiting) {
     if(s->waiting==RUNTIME_READ)read_waiters--;
     s->waiting=0;
     runtime_reply(p,-4);
   }
 }
-IRAM_EXT static int park(struct proc *p,struct cp32_fork_state *s,message *m,unsigned reason)
+IRAM_EXT static int park(struct proc *p,struct fork_state *s,message *m,unsigned reason)
 {
   int saved=lock_save();
   /* A signal may have arrived while this syscall was queued at MM. Its
@@ -296,7 +296,7 @@ IRAM_EXT static void job_complete(void)
 }
 IRAM_EXT static void exit_process(struct proc *p,int status)
 {
-  struct cp32_fork_state *s=runtime_state(p);struct proc *parent;
+  struct fork_state *s=runtime_state(p);struct proc *parent;
   unsigned base=s->backing;int n,lock,pid=p->p_pid,ppid=p->p_parent_pid,group=p->p_app_group;
   unsigned uid=p->p_files->uid,euid=p->p_files->euid;
   unsigned encoded=p->p_exitstatus ? p->p_exitstatus&127U:((unsigned)status&255U)<<8;
@@ -318,7 +318,7 @@ IRAM_EXT static void exit_process(struct proc *p,int status)
 
 IRAM_EXT static int exec_process(struct proc *p,message *request)
 {
-  struct cp32_runtime_exec stage;struct cp32_fork_state *s=runtime_state(p);
+  struct runtime_exec stage;struct fork_state *s=runtime_state(p);
   phys_bytes address;unsigned base;int lock,r;
   if((unsigned)request->m1_i3!=sizeof(stage.request))return -22;
   lock=lock_save();address=numap(p->p_nr,(vir_bytes)request->m1_p1,sizeof(stage.request));
@@ -353,7 +353,7 @@ IRAM_EXT static int process_break(struct proc *p,int increment,message *request)
 }
 IRAM_EXT static int process_times(struct proc *p,message *request)
 {
-  struct cp32_app_times t;phys_bytes address;int lock;
+  struct app_times t;phys_bytes address;int lock;
   if(request->m1_i2 || (unsigned)request->m1_i3!=sizeof(t))return -22;
   lock=lock_save();address=numap(p->p_nr,(vir_bytes)request->m1_p1,sizeof(t));
   if(!address){restore_lock(lock);return -14;}
@@ -366,7 +366,7 @@ IRAM_EXT int runtime_read_pending(void)
 { return read_waiters!=0; }
 IRAM_EXT void runtime_tick(void)
 {
-  int n,r;struct proc *p;struct cp32_fork_state *s;
+  int n,r;struct proc *p;struct fork_state *s;
   /* An MM poll can block in FS for several ticks. Keep the next MM receive
    * available for queued callers instead of accumulating a retry in flight. */
   read_poll_active=1;
@@ -380,7 +380,7 @@ IRAM_EXT void runtime_tick(void)
 }
 IRAM_EXT int runtime_dispatch(message *m)
 {
-  struct proc *p;struct cp32_fork_state *s;int r=-22,handled;
+  struct proc *p;struct fork_state *s;int r=-22,handled;
   if(m->m_type==MM_LAUNCH) {
     r=launch(m);m->m_type=r;
     trace_launch(LAUNCH_REPLY,r);

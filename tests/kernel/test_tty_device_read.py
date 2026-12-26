@@ -52,7 +52,7 @@ struct winsize {unsigned short ws_row,ws_col,ws_xpixel,ws_ypixel;};
 #define tty_addr(n) (tty_table+(n))
 enum {OK=0,EFAULT=-14,EINVAL=-22,EIO=-5,EAGAIN=-11,SUSPEND=-998,TASK_REPLY=100,REVIVE=101,TTY=-9};
 typedef struct {int m_source,PROC_NR,COUNT,TTY_FLAGS; char *ADDRESS;} message;
-static volatile int cp32_console_ready;
+static volatile int console_ready;
 static int cursor_calls,cursor_enabled,runtime_read_pending;
 static int runtime_read_pending(void){return runtime_read_pending;}
 static unsigned get_uptime(void) {return 123;}
@@ -119,8 +119,8 @@ int main(void) {
  assert(t->tty_termios.c_cc[VEOF]==4 && t->tty_termios.c_cc[VMIN]==1);
  assert(t->tty_termios.c_cc[VTIME]==0 && t->tty_termios.c_cc[VKILL]==21);
  assert(t->tty_termios.c_cc[VINTR]==3 && t->tty_termios.c_cc[VERASE]==127);
- cp32_console_ready=0; tty_poll_tick(); assert(!notifications);
- cp32_console_ready=1; tty_poll_tick();assert(notifications==1 && t->tty_events);
+ console_ready=0; tty_poll_tick(); assert(!notifications);
+ console_ready=1; tty_poll_tick();assert(notifications==1 && t->tty_events);
  assert(!cursor_calls); /* clock notification alone never performs display I/O */
  read_request(t,64,0); assert(replies==1 && statuses[0]==SUSPEND);
  assert(cursor_calls && cursor_enabled);

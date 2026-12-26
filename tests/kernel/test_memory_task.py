@@ -54,8 +54,8 @@ static unsigned user_size=1024, copies,max_copy;
 static int shell_mode, requests, fail_request, partial_write, corrupt_reply;
 static int receives,sends,traces,panic_mode;
 static char console[10000];
-static char cp32_shell_cwd[256]="/";
-static char cp32_shell_previous[256];
+static char shell_cwd[256]="/";
+static char shell_previous[256];
 static void shell_print(const char *text) {
   assert(strlen(console)+strlen(text)<sizeof(console)); strcat(console,text);
 }
@@ -175,7 +175,7 @@ int main(void) {
   shell_mode=1;
   /* Read-only superblock recognition goes through the real client/driver.
    * This blank RAM disk must remain byte-for-byte unchanged. */
-  struct cp32_minix_super super;
+  struct minix_super super;
   requests=0;
   assert(minix_super_read(shell_disk_read,capacity,&super)==SUPER_ABSENT);
   assert(requests==1);
@@ -206,7 +206,7 @@ int main(void) {
   assert(minix_super_read(shell_disk_read,capacity,&super)==0);
   assert(super.ninodes==32 && super.zones==63);
   assert(super.zones*1024 <= capacity-512);
-  struct cp32_minix_dir dir;
+  struct minix_dir dir;
   char name[15]; unsigned number;
   const char *names[]={".","..","boot","readme"};
   const unsigned numbers[]={1,1,2,3};
@@ -260,32 +260,32 @@ int main(void) {
   assert(!strcmp(console,"file inode=3 size=61 links=3\r\nuid=0 gid=0 atime=0 ctime=0 mtime=0\r\n"));
   console[0]=0; shell_stat("boot");
   assert(!strcmp(console,"directory inode=2 size=96 links=3\r\nuid=0 gid=0 atime=0 ctime=0 mtime=0\r\n"));
-  assert(minix_chdir(shell_disk_read,capacity,cp32_shell_cwd,"boot")==0);
-  assert(!strcmp(cp32_shell_cwd,"/boot"));
+  assert(minix_chdir(shell_disk_read,capacity,shell_cwd,"boot")==0);
+  assert(!strcmp(shell_cwd,"/boot"));
   console[0]=0; shell_stat("double");
   assert(strstr(console,"file inode=5 size=269576 links=1")!=0);
   console[0]=0; shell_cat("readme");
   assert(strstr(console,"CP32 MINIX V2 RAM filesystem.")!=0);
-  assert(minix_chdir(shell_disk_read,capacity,cp32_shell_cwd,"readme/..")==-8);
-  assert(!strcmp(cp32_shell_cwd,"/boot"));
-  assert(minix_chdir(shell_disk_read,capacity,cp32_shell_cwd,"..")==0);
-  assert(!strcmp(cp32_shell_cwd,"/"));
+  assert(minix_chdir(shell_disk_read,capacity,shell_cwd,"readme/..")==-8);
+  assert(!strcmp(shell_cwd,"/boot"));
+  assert(minix_chdir(shell_disk_read,capacity,shell_cwd,"..")==0);
+  assert(!strcmp(shell_cwd,"/"));
   console[0]=0; shell_cd("-");
   assert(!strcmp(console,"No previous directory\r\n"));
-  assert(!strcmp(cp32_shell_cwd,"/") && !cp32_shell_previous[0]);
+  assert(!strcmp(shell_cwd,"/") && !shell_previous[0]);
   console[0]=0; shell_cd("boot");
-  assert(!console[0] && !strcmp(cp32_shell_cwd,"/boot"));
-  assert(!strcmp(cp32_shell_previous,"/"));
+  assert(!console[0] && !strcmp(shell_cwd,"/boot"));
+  assert(!strcmp(shell_previous,"/"));
   console[0]=0; shell_cd("readme");
   assert(!strcmp(console,"Directory change failed: 8\r\n"));
-  assert(!strcmp(cp32_shell_cwd,"/boot") && !strcmp(cp32_shell_previous,"/"));
+  assert(!strcmp(shell_cwd,"/boot") && !strcmp(shell_previous,"/"));
   console[0]=0; shell_cd("-");
-  assert(!strcmp(console,"/\r\n") && !strcmp(cp32_shell_previous,"/boot"));
+  assert(!strcmp(console,"/\r\n") && !strcmp(shell_previous,"/boot"));
   console[0]=0; shell_cd("-");
-  assert(!strcmp(console,"/boot\r\n") && !strcmp(cp32_shell_previous,"/"));
+  assert(!strcmp(console,"/boot\r\n") && !strcmp(shell_previous,"/"));
   cache_invalidate(); requests=0; fail_request=1; console[0]=0; shell_cd("-");
   assert(!strcmp(console,"Directory change failed: 4\r\n"));
-  assert(!strcmp(cp32_shell_cwd,"/boot") && !strcmp(cp32_shell_previous,"/"));
+  assert(!strcmp(shell_cwd,"/boot") && !strcmp(shell_previous,"/"));
   fail_request=0;
   shell_cd("/");
   console[0]=0; shell_ls("boot/large");

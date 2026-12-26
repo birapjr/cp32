@@ -15,7 +15,7 @@ int main(void)
   memset(disk+2048,255,2048);
   p16(2048,3,swap);p16(2050,0xfffc,swap);
   p16(3072,3,swap);p16(3074,0xf800,swap);
-  struct cp32_minix_space info,old;reads=fail=0;
+  struct minix_space info,old;reads=fail=0;
   assert(!minix_space_read(rd,sizeof(disk),&info));unsigned steps=reads;
   assert(info.zone_size==(1024U<<scale) && info.zones==26 && info.free_zones==25);
   assert(info.inodes==17 && info.free_inodes==16 && info.name_max==14);

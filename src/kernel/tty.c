@@ -66,8 +66,8 @@
 /* MM owns blocked application reads; nonblocking TTY polls must keep the
  * visible cursor active between polls until completion or interruption. */
 extern int runtime_read_pending(void);
-static unsigned cp32_tty_read_reports;
-static volatile int cp32_console_ready;
+static unsigned tty_read_reports;
+static volatile int console_ready;
 FORWARD _PROTOTYPE( void in_transfer, (tty_t *tp) );
 IRAM_EXT static int read_keyboard_event(unsigned char *event)
 {
@@ -115,7 +115,7 @@ IRAM_EXT static int cardputer_key(unsigned char event, char *ch)
  * processing and replies; no device transaction runs on an interrupt stack. */
 IRAM_EXT PUBLIC void tty_poll_tick(void)
 {
-  if (!cp32_console_ready) return;
+  if (!console_ready) return;
   tty_table[0].tty_events = 1;
   interrupt(TTY);
 }
@@ -164,10 +164,10 @@ FORWARD _PROTOTYPE( int in_process, (tty_t *tp, char *buf, int count)	);
 #endif
 IRAM_EXT static void trace_tty_read(unsigned count)
 {
-	if (++cp32_tty_read_reports == 1 ||
-	    (cp32_tty_read_reports % 500) == 0) {
+	if (++tty_read_reports == 1 ||
+	    (tty_read_reports % 500) == 0) {
 		usbj_print("[TTY READ V46 count="); usbj_print_u32(count);
-		usbj_print(" replies="); usbj_print_u32(cp32_tty_read_reports);
+		usbj_print(" replies="); usbj_print_u32(tty_read_reports);
 		usbj_print("]\r\n");
 	}
 }
@@ -229,7 +229,7 @@ IRAM_EXT PUBLIC void tty_task()
 
   /* Initialize the terminal lines. */
   for (tp = FIRST_TTY; tp < END_TTY; tp++) tty_init(tp);
-  cp32_console_ready = 1;
+  console_ready = 1;
 
   while (TRUE) {
 	/* Handle any events on any of the ttys. */

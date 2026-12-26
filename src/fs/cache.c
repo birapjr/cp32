@@ -7,7 +7,7 @@ static struct {
   char bytes[1024];
 } blocks[4];
 static unsigned victim, device_capacity;
-static cp32_disk_reader device_reader;
+static disk_reader device_reader;
 
 FS_TEXT void cache_invalidate(void)
 {
@@ -19,7 +19,7 @@ FS_TEXT void cache_invalidate(void)
 /* Parser transfers are at most 64 bytes. Stage even cross-block reads so
  * an I/O failure never publishes partial output or a partially filled block.
  * The backing reader must be uncached and must not reenter this cache. */
-FS_TEXT int cache_read(cp32_disk_reader read, unsigned capacity,
+FS_TEXT int cache_read(disk_reader read, unsigned capacity,
                                  unsigned offset, char *out, int count)
 {
   char staged[64];

@@ -7,10 +7,10 @@ IRAM_EXT int minix_demo_init(void)
   ramdisk_reset();
   unsigned i, position=0;
   int result;
-  for(i=0;i<sizeof(cp32_demo_runs)/sizeof(cp32_demo_runs[0]);i++) {
-    unsigned count=cp32_demo_runs[i][1];
-    result=ramdisk_write_bytes(cp32_demo_runs[i][0],
-                                    cp32_demo_bytes+position,count);
+  for(i=0;i<sizeof(demo_runs)/sizeof(demo_runs[0]);i++) {
+    unsigned count=demo_runs[i][1];
+    result=ramdisk_write_bytes(demo_runs[i][0],
+                                    demo_bytes+position,count);
     if(result) return result;
     position+=count;
   }

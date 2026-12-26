@@ -15,7 +15,7 @@ static int output(const char *p,unsigned n) {
   memcpy(written+used,p,n);used+=n;return n;
 }
 int main(void) {
-  struct cp32_app_services api={5,output,0,0,0,0,input,0};
+  struct app_services api={5,output,0,0,0,0,input,0};
   struct output s;
   assert(!io_init(&api));
   assert(!output_init(&s,1));
@@ -30,7 +30,7 @@ int main(void) {
   used=calls=0;fail=1;limit=5;
   for(unsigned i=0;i<12;i++)assert(putc(i,&s)==(int)i);
   assert(flush(&s)==-1 && used==5 && s.used==7);
-  assert(output_error(&s) && cp32_errno==EIO);
+  assert(output_error(&s) && errno==EIO);
   oldcalls=calls;
   assert(putc(99,&s)==-1 && flush(&s)==-1 && calls==oldcalls);
   fail=0;output_clearerr(&s);
@@ -38,10 +38,10 @@ int main(void) {
   assert(used==12);for(unsigned i=0;i<12;i++)assert(written[i]==i);
   assert(!output_init(&s,2));zero=1;
   assert(putc('x',&s)=='x' && flush(&s)==-1 && s.used==1);
-  assert(cp32_errno==EIO);
+  assert(errno==EIO);
   zero=0;output_clearerr(&s);assert(!flush(&s));
   assert(written[12]=='x');
-  assert(output_init(&s,0)==-1 && cp32_errno==EBADF);
+  assert(output_init(&s,0)==-1 && errno==EBADF);
   assert(putc('x',&s)==-1);
   assert(!output_init(&s,1));
   for(unsigned i=0;i<64;i++)assert(putc('a',&s)=='a');

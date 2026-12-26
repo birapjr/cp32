@@ -61,7 +61,7 @@ int main(int argc,char **argv) {
  assert(fd_read(fd,(char *)buf,5)==5 && !memcmp(buf,"CP32 ",5));assert(!fd_close(fd));
  /* The production FS patch -> root -> SD sector path, with a warm cache. */
  unsigned char *snapshot=malloc(size);assert(snapshot);memcpy(snapshot,disk,size);
- struct cp32_minix_file file;
+ struct minix_file file;
  assert(!minix_file_open(cached_reader,65536,"/readme",&file));
  assert(minix_file_read(&file,(char *)buf,5)==5 && !memcmp(buf,"CP32 ",5));
  assert(minix_patch(cached_reader,writer,65536,"/readme",0,"SD125",5)==5);
@@ -245,7 +245,7 @@ int main(int argc,char **argv) {
  assert(fd_read(fd,(char *)buf,7)==7 && !memcmp(buf,"persist",7));
  assert(!fd_close(fd));assert(!root_init());cache_invalidate();
  assert(minix_stat(cached_reader,65536,"/wtest",&orphan)==-FILE_NOT_FOUND);
- static unsigned char text[16384],data[12288];struct cp32_image image;
+ static unsigned char text[16384],data[12288];struct image image;
  const char *names[]={"hello","echo","cat","wc","ls","exec"};
  for(unsigned i=0;i<6;i++) {
   char path[32];snprintf(path,sizeof(path),"/boot/%s",names[i]);

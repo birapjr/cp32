@@ -71,7 +71,7 @@ static int reader(unsigned off,char *p,int n) {
 __PRODUCTION_READER__
 int main(int argc,char **argv) {
   unsigned char text[16384],data[12288], expected[32769], actual[32769];
-  struct cp32_image image;
+  struct image image;
   struct minix_stat stat;
   FILE *f; unsigned size, done=0;
   assert(argc==6);

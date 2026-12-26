@@ -46,7 +46,7 @@ static long boot_time;
 static clock_t realtime, pending_ticks, next_alarm;
 static int sched_ticks, watchdog_proc;
 static void (*watch_dog[NR_TASKS+NR_PROCS])(void);
-static unsigned cp32_clock_alarm_expiries, cp32_clock_dispatch_count;
+static unsigned clock_alarm_expiries, clock_dispatch_count;
 static message mc;
 static int mask=3, receives, sends, traces, schedules, signals, watchdogs;
 static jmp_buf stop;
@@ -79,7 +79,7 @@ int main(void) {
   bill_ptr=prev_ptr=current_proc=&proc[NR_TASKS+1];
   realtime=100; pending_ticks=7; next_alarm=LONG_MAX; sched_ticks=1;
   if (!setjmp(stop)) clock_task();
-  assert(receives==3 && traces==2 && sends==1 && cp32_clock_dispatch_count==2);
+  assert(receives==3 && traces==2 && sends==1 && clock_dispatch_count==2);
   assert(realtime==114 && pending_ticks==0 && sched_ticks==SCHED_RATE);
   assert(current_proc==bill_ptr && schedules==0 && mask==3);
   /* Uptime includes undrained ticks without consuming them or changing PS. */
@@ -90,7 +90,7 @@ int main(void) {
   next_alarm=119;
   assert(clock_task_dispatch(HARD_INT)==0);
   assert(realtime==122 && pending_ticks==0 && next_alarm==200);
-  assert(signals==1 && watchdogs==1 && cp32_clock_alarm_expiries==2);
+  assert(signals==1 && watchdogs==1 && clock_alarm_expiries==2);
   assert(current_proc==bill_ptr && mask==3);
   assert(clock_task_dispatch(HARD_INT)==0);
   assert(signals==1 && watchdogs==1);
@@ -111,4 +111,4 @@ with tempfile.TemporaryDirectory(prefix='cp32-clock-task-') as folder:
 
 # A pending scheduling quantum cannot authorize an unsafe context handoff.
 clock_source=(Path(__file__).resolve().parents[1]/"src/kernel/clock.c").read_text()
-assert "cp32_quantum_expired || cp32_context_handoff_gate" not in clock_source
+assert "quantum_expired || context_handoff_gate" not in clock_source

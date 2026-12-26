@@ -50,11 +50,11 @@ struct proc {
 static unsigned char disk[65536],live_text[16384],live_data[16384],staging[32768];
 static unsigned char old_text[16384],old_data[16384];
 #include "fproc.h"
-static char cp32_shell_previous[256];
-static struct cp32_fproc cp32_shell_state={.pid=1,.root_inode=1,.cwd="/"};
-static struct cp32_fproc app_state={.pid=123,.root_inode=1,.mask=0022,.cwd="/"};
+static char shell_previous[256];
+static struct fproc shell_state={.pid=1,.root_inode=1,.cwd="/"};
+static struct fproc app_state={.pid=123,.root_inode=1,.mask=0022,.cwd="/"};
 
-#define cp32_shell_cwd app_state.cwd
+#define shell_cwd app_state.cwd
 #define DEV_SYNC 11
 #ifndef OK
 #define OK 0
@@ -121,7 +121,7 @@ static void setup(void) {
  memset(live_text,0xa5,sizeof(live_text));memset(live_data,0x5a,sizeof(live_data));
  floor_value=APP_DATA+64;break_value=floor_value+128;syncs=publishes=read_count=0;
 }
-static int attempt(struct cp32_app_exec_request *q,int expected) {
+static int attempt(struct app_exec_request *q,int expected) {
  memcpy(live_data,q,sizeof(*q));memcpy(old_data,live_data,sizeof(old_data));memcpy(old_text,live_text,sizeof(old_text));
  struct proc old=child;uint32_t f=floor_value,b=break_value;
  message m={.m1_i3=sizeof(*q),.m1_p1=(char *)APP_DATA};
@@ -145,14 +145,14 @@ static int attempt(struct cp32_app_exec_request *q,int expected) {
 }
 static int bridge(unsigned op,int fd,void *buffer,unsigned n) {
  if(op!=APP_EXEC)return shell_app_file(op,fd,buffer,n);
- assert(n==sizeof(struct cp32_app_exec_request));
+ assert(n==sizeof(struct app_exec_request));
  return attempt(buffer,-2);
 }
 static int put(const char *p,unsigned n) {(void)p;return n;}
 static int get(char *p,unsigned n) {(void)p;(void)n;return 0;}
 int main(int argc,char **argv) {
  assert(argc==2);FILE *f=fopen(argv[1],"rb");assert(f);assert(fread(disk,1,sizeof(disk),f)==sizeof(disk));fclose(f);
- struct cp32_app_exec_request q={"/boot/hello","alias\0argument",2};
+ struct app_exec_request q={"/boot/hello","alias\0argument",2};
  setup();
  /* Full application handle table must still permit the loader's private fd. */
  for(int i=0;i<4;i++)assert(shell_app_file(APP_OPEN,0,"/readme",8)==i+3);
@@ -189,18 +189,18 @@ int main(int argc,char **argv) {
  assert(failed>5);assert(!shell_app_file(APP_SETFD,6,0,0));
  for(int i=0;i<40;i++) {setup();attempt(&q,0);assert(shell_app_file(APP_SEEK_CUR,3,0,0)==5);}
  assert(allocs==releases+1);
- setup();struct cp32_app_services api={8,put,0,0,0,0,get,bridge};assert(!io_init(&api));
+ setup();struct app_services api={8,put,0,0,0,0,get,bridge};assert(!io_init(&api));
  const char *args[]={"alias","argument",0};
- assert(execv("/missing",args)==-1 && cp32_errno==ENOENT);
- assert(execv(0,args)==-1 && cp32_errno==EFAULT);
- const char *empty[]={0};assert(execv("/boot/hello",empty)==-1 && cp32_errno==E2BIG);
+ assert(execv("/missing",args)==-1 && errno==ENOENT);
+ assert(execv(0,args)==-1 && errno==EFAULT);
+ const char *empty[]={0};assert(execv("/boot/hello",empty)==-1 && errno==E2BIG);
  const char *many[]={"a","b","c","d","e","f","g","h","i","j",0};
- assert(execv("/boot/hello",many)==-1 && cp32_errno==E2BIG);
+ assert(execv("/boot/hello",many)==-1 && errno==E2BIG);
  char big[257];memset(big,'a',256);big[256]=0;const char *large[]={big,0};
- assert(execv("/boot/hello",large)==-1 && cp32_errno==E2BIG);
- assert(execv(big,args)==-1 && cp32_errno==ENAMETOOLONG);
+ assert(execv("/boot/hello",large)==-1 && errno==E2BIG);
+ assert(execv(big,args)==-1 && errno==ENAMETOOLONG);
  shell_app_files_reset();app_state.pid=123;
- struct cp32_app_open_request w={"/wexec",O_RDWR|O_CREAT|O_EXCL,0600};
+ struct app_open_request w={"/wexec",O_RDWR|O_CREAT|O_EXCL,0600};
  assert(shell_app_file(APP_OPEN_MODE,0,&w,sizeof(w))==3);
  assert(shell_app_file(APP_WRITE,3,"before",6)==6);
  assert(shell_app_file(APP_DUP,3,0,0)==4);

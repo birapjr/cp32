@@ -14,7 +14,7 @@ app=r'''
 #include <string.h>
 #include <setjmp.h>
 #include "io.h"
-int app_main(unsigned,char **,char **,const struct cp32_app_services *);
+int app_main(unsigned,char **,char **,const struct app_services *);
 static unsigned char heap[128];static unsigned used;static int mode,forks,waits,writes;static jmp_buf done;
 static void quit(int n){longjmp(done,n+1);}
 void simulated_fault(int kind){assert((mode==1 && kind==0) || (mode==6 && kind==1));longjmp(done,100+kind);}
@@ -29,7 +29,7 @@ static int file(unsigned op,int fd,void *p,unsigned n){
 }
 int main(int argc,char **argv){
  mode=argc>1 ? argv[1][0]-'0':0;
- struct cp32_app_services s={.version=mode==3 ? 35:36,.read=input,.write=output,.exit=quit,.file=file,.sbrk=grow};
+ struct app_services s={.version=mode==3 ? 35:36,.read=input,.write=output,.exit=quit,.file=file,.sbrk=grow};
  char *args[]={"hello","--fault-owner",0};int exited=setjmp(done);
  if(!exited){int r=app_main(2,args,0,&s);
   if(mode==3)assert(r==90 && !forks);

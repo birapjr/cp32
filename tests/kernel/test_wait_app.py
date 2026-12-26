@@ -11,7 +11,7 @@ test = r'''
 #include <string.h>
 #include <setjmp.h>
 #include "abi.h"
-int app_main(unsigned,char **,char **,const struct cp32_app_services *);
+int app_main(unsigned,char **,char **,const struct app_services *);
 static int calls, ids[8], codes[8], writes,tree_mode,exited,group=1;
 static jmp_buf done;
 static int file(unsigned op,int fd,void *buffer,unsigned arg){
@@ -49,7 +49,7 @@ static int getpid(void){return 99;}
 static int input(char *p,unsigned n){(void)p;(void)n;assert(0);return -1;}
 static void child_exit(int n){assert(tree_mode>1);exited=n;longjmp(done,1);}
 int main(int argc,char **argv){
- struct cp32_app_services s={0};
+ struct app_services s={0};
  s.version=27;s.getpid=getpid;s.read=input;s.write=output;s.exit=child_exit;s.file=file;
  char *args[]={"hello","--wait",0};
  if(argc>1){

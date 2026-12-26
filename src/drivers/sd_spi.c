@@ -2,11 +2,11 @@
  * MINIX disk-driver boundary: fixed blocks with bounded device errors, not FS
  * pathname operations. Supports SD v1/v2 SDSC and block-addressed SDHC/SDXC. */
 #include "sd_spi.h"
-IRAM_EXT static int bus_error(struct cp32_sd *s)
+IRAM_EXT static int bus_error(struct sd *s)
 { return s->bus->error && s->bus->error(); }
-IRAM_EXT static void finish(struct cp32_sd *s)
+IRAM_EXT static void finish(struct sd *s)
 { s->bus->select(0); s->bus->transfer(0xff); }
-IRAM_EXT static int command(struct cp32_sd *s,unsigned cmd,uint32_t arg)
+IRAM_EXT static int command(struct sd *s,unsigned cmd,uint32_t arg)
 {
   unsigned i,j;uint8_t packet[5],crc=0,r;
   if(bus_error(s))return SD_IO;
@@ -24,7 +24,7 @@ IRAM_EXT static int command(struct cp32_sd *s,unsigned cmd,uint32_t arg)
   for(i=0;i<16;i++) {r=s->bus->transfer(0xff);if(bus_error(s))return SD_IO;if(!(r&0x80))return r;}
   return SD_TIMEOUT;
 }
-IRAM_EXT static int data(struct cp32_sd *s,unsigned char *p,unsigned n)
+IRAM_EXT static int data(struct sd *s,unsigned char *p,unsigned n)
 {
   unsigned i,j;uint8_t r;uint16_t crc=0,wire;
   /* At any bus speed allow at least 256ms for a read token. Delays only
@@ -47,7 +47,7 @@ IRAM_EXT static int data(struct cp32_sd *s,unsigned char *p,unsigned n)
   if(bus_error(s))return SD_IO;
   return crc==wire ? 0:SD_CRC;
 }
-IRAM_EXT int sd_init(struct cp32_sd *s,const struct cp32_sd_bus *bus)
+IRAM_EXT int sd_init(struct sd *s,const struct sd_bus *bus)
 {
   unsigned i,v2=0;int r=SD_IO;uint32_t ocr;unsigned char csd[16],r7[4];
   if(!s || !bus || !bus->transfer || !bus->select || !bus->delay_ms)return SD_IO;
@@ -91,7 +91,7 @@ IRAM_EXT int sd_init(struct cp32_sd *s,const struct cp32_sd_bus *bus)
 fail:
   finish(s);s->sectors=0;s->ready=0;return r<0 ? r:SD_IO;
 }
-IRAM_EXT int sd_read(struct cp32_sd *s,uint32_t lba,unsigned char p[512])
+IRAM_EXT int sd_read(struct sd *s,uint32_t lba,unsigned char p[512])
 {
   int r;
   if(!s || !s->ready || !p || (uint64_t)lba>=s->sectors ||
@@ -103,7 +103,7 @@ IRAM_EXT int sd_read(struct cp32_sd *s,uint32_t lba,unsigned char p[512])
 
 /* CMD24 single-block write. Completion means accepted data, released busy
  * and clean CMD13 R2 status; it does not imply power-loss atomicity. */
-IRAM_EXT int sd_write(struct cp32_sd *s,uint32_t lba,const unsigned char p[512])
+IRAM_EXT int sd_write(struct sd *s,uint32_t lba,const unsigned char p[512])
 {
   unsigned i,j;uint16_t crc=0;int r;uint8_t token;
   if(!s || !s->ready || !p || (uint64_t)lba>=s->sectors ||
@@ -137,7 +137,7 @@ done:
 
 /* No host-side dirty buffers: wait for readiness and inspect card R2 status.
  * Uses the same CMD13 completion contract as verified single-block writes. */
-IRAM_EXT int sd_sync(struct cp32_sd *s)
+IRAM_EXT int sd_sync(struct sd *s)
 {
   int r;
   if(!s || !s->ready || !s->bus)return SD_IO;

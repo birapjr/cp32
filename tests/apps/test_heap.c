@@ -15,7 +15,7 @@ static void *grow(int n) {
  void *p=arena+used; used+=(unsigned)n; return p;
 }
 int main(void) {
- struct cp32_app_services s={4,0,0,0,0,grow,0,0};
+ struct app_services s={4,0,0,0,0,grow,0,0};
  assert(!malloc(8)); assert(heap_init(0)==-1);
  assert(!heap_init(&s)); assert(heap_init(&s)==-1);
  unsigned char *a=malloc(100),*b=malloc(80),*c=malloc(33);

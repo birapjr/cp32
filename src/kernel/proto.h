@@ -7,7 +7,7 @@
 struct dpeth;
 struct proc;
 struct tty;
-typedef struct cp32_irq_frame cp32_irq_frame_t;
+typedef struct irq_frame irq_frame_t;
 
 /* main.c */
 _PROTOTYPE( void main, (void)						);
@@ -65,10 +65,10 @@ _PROTOTYPE( void clock_task, (void)					);
 _PROTOTYPE( void clock_stop, (void)					);
 _PROTOTYPE( clock_t get_uptime, (void)					);
 _PROTOTYPE( void systimer_irq_start, (void)			);
-_PROTOTYPE( void timer_irq_dispatch, (cp32_irq_frame_t *frame) );
+_PROTOTYPE( void timer_irq_dispatch, (irq_frame_t *frame) );
 _PROTOTYPE( void trace_exception_stack, (unsigned kind) );
 _PROTOTYPE( void prepare_return, (struct proc *rp) );
-_PROTOTYPE( void irq_dispatch, (cp32_irq_frame_t *frame, uint32_t pending) );
+_PROTOTYPE( void irq_dispatch, (irq_frame_t *frame, uint32_t pending) );
 _PROTOTYPE( void syn_alrm_task, (void)					);
 
 /* memory.c: MINIX /dev/ram task at MEM. */

@@ -3,9 +3,9 @@
 #include "dirent.h"
 #include "../../fs/fs.h"
 
-IRAM_EXT int readdir(struct cp32_dir *dir,struct cp32_dirent *entry)
+IRAM_EXT int readdir(struct dir *dir,struct dirent *entry)
 {
-  struct cp32_dirent next = {0,{0}};
+  struct dirent next = {0,{0}};
   int result;
   if(!dir || dir->fd<0) return -FILE_BAD_FD;
   if(!entry) return -SUPER_INVALID;

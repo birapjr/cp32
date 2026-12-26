@@ -13,12 +13,12 @@ timer=__import__('re').sub(r'  extern [^;]+;\n','',timer)
 pre+=r'''
 #define VERBOSE_DIAGNOSTICS 1
 #define TIMER_TRACE_INTERVAL 1000
-typedef cp32_user_frame_t cp32_irq_frame_t;
+typedef user_frame_t irq_frame_t;
 static char _stack_bottom[1],_stack_top[1];
 static unsigned hardware_ticks,trace_ticks;
 #define SCHED_RATE 6
-static struct proc *cp32_irq_saved_owner;
-static unsigned cp32_clock_accounted_ticks;
+static struct proc *irq_saved_owner;
+static unsigned clock_accounted_ticks;
 static void clock_charge(unsigned ticks);
 static void trace_launch_tick(void){assert(trace_ticks==hardware_ticks);trace_ticks++;}
 static int clock_handler(int irq){assert(irq==0 && trace_ticks==hardware_ticks+1);hardware_ticks++;clock_charge(1);return 1;}
@@ -37,15 +37,15 @@ static void runnable_apps(void){
   ready(p);
  }
  ready(proc_addr(FS_PROC_NR));ready(proc_addr(TTY_PROC_NR));
- cp32_clock_irq_bridge_enabled=1;
+ clock_irq_bridge_enabled=1;
 }
 static void rounds(unsigned *counts,int n){
- cp32_irq_frame_t frame={0};
+ irq_frame_t frame={0};
  for(int k=0;k<n;k++) {
-  cp32_irq_saved_owner=current_proc;
+  irq_saved_owner=current_proc;
   k_reenter=1;timer_irq_dispatch(&frame);k_reenter=0;
   assert(current_proc==proc_ptr && !proc_ptr->p_flags);
-  assert(cp32_irq_return_proc==proc_ptr);
+  assert(irq_return_proc==proc_ptr);
   counts[proc_ptr->p_nr+NR_TASKS]++;
   assert(ready_queue_check());
  }
@@ -101,7 +101,7 @@ int main(void){
   * never a stale runnable-but-pinned application selected on an earlier IRQ. */
  runnable_apps();unready(proc_addr(FS_PROC_NR));unready(proc_addr(TTY_PROC_NR));
  proc_addr(FS_PROC_NR)->p_flags=RECEIVING;proc_addr(TTY_PROC_NR)->p_flags=RECEIVING;
- cp32_last_selected_fs=NIL_PROC;runtime_pin=proc_addr(7);cp32_irq_return_proc=proc_addr(3);
+ last_selected_fs=NIL_PROC;runtime_pin=proc_addr(7);irq_return_proc=proc_addr(3);
  memset(counts,0,sizeof(counts));rounds(counts,10);assert(counts[IDLE+NR_TASKS]==10);
  assert(hardware_ticks==2000);
  fork_return_progress();
@@ -165,7 +165,7 @@ static void runtime_signal_return(struct proc *p){
  if(signal_pc)p->p_reg.pc=signal_pc;
  stage=2;
 }
-void trace_launch(enum cp32_launch_step step,unsigned value){
+void trace_launch(enum launch_step step,unsigned value){
  assert(step==LAUNCH_RETURN && stage==2);return_pc=value;stage=3;
 }
 '''

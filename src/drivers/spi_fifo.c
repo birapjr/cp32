@@ -1,6 +1,6 @@
 #include "spi_fifo.h"
 #include <esp32s3/sd_spi2.h>
-IRAM_EXT static int wait_idle(struct cp32_spi_fifo *s,uint32_t mask)
+IRAM_EXT static int wait_idle(struct spi_fifo *s,uint32_t mask)
 {
   uint32_t start=s->ticks();
   while(s->read(SD_SPI2_CMD)&mask) {
@@ -10,7 +10,7 @@ IRAM_EXT static int wait_idle(struct cp32_spi_fifo *s,uint32_t mask)
   }
   return 0;
 }
-IRAM_EXT void spi_fifo_init(struct cp32_spi_fifo *s)
+IRAM_EXT void spi_fifo_init(struct spi_fifo *s)
 {
   s->failed=0;
   s->write(SD_SPI2_GATE,3); /* XTAL, master clock active, clock enabled */
@@ -23,7 +23,7 @@ IRAM_EXT void spi_fifo_init(struct cp32_spi_fifo *s)
   s->write(SD_SPI2_DMA,SD_SPI2_DMA_IDLE);
   s->write(SD_SPI2_CLOCK,SD_SPI2_SLOW);
 }
-IRAM_EXT int spi_fifo_transfer(struct cp32_spi_fifo *s,
+IRAM_EXT int spi_fifo_transfer(struct spi_fifo *s,
   const uint8_t *tx,uint8_t *rx,unsigned length)
 {
   unsigned n,i,j;uint32_t word;

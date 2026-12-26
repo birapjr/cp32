@@ -11,12 +11,12 @@ static int input(char *p,unsigned n) {
   memcpy(p,data+pos,n);pos+=n;return n;
 }
 static int output(const char *p,unsigned n) {(void)p;return n;}
-static void reset(struct cp32_input *s,const unsigned char *p,unsigned n) {
+static void reset(struct input *s,const unsigned char *p,unsigned n) {
   data=p;size=n;pos=calls=0;fail=0;input_init(s);
 }
 int main(void) {
-  struct cp32_app_services api={5,output,0,0,0,0,input,0};
-  struct cp32_input s;char line[8];unsigned char all[130];
+  struct app_services api={5,output,0,0,0,0,input,0};
+  struct input s;char line[8];unsigned char all[130];
   assert(!io_init(&api));
   for(unsigned i=0;i<sizeof(all);i++)all[i]=(unsigned char)(i+128);
   reset(&s,all,sizeof(all));
@@ -33,10 +33,10 @@ int main(void) {
   assert(feof(&s) && !fgets(line,sizeof(line),&s));
   reset(&s,all,1);fail=1;
   assert(getc(&s)==EOF && ferror(&s) && !feof(&s));
-  assert(cp32_errno==EIO);
+  assert(errno==EIO);
   fail=0;assert(getc(&s)==EOF && calls==1);
   clearerr(&s);assert(getc(&s)==128);
-  assert(!fgets(line,1,&s) && cp32_errno==EINVAL);
+  assert(!fgets(line,1,&s) && errno==EINVAL);
   reset(&s,(const unsigned char *)"ab",2);
   assert(getc(&s)=='a');fail=1;
   assert(!fgets(line,sizeof(line),&s) && !strcmp(line,"b"));

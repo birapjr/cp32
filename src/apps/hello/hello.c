@@ -31,7 +31,7 @@ static void burn(unsigned count)
 static int collect(int pid,int expected)
 {
   int status,r;
-  do {r=waitpid(pid,&status,0);} while(r<0 && cp32_errno==EINTR);
+  do {r=waitpid(pid,&status,0);} while(r<0 && errno==EINTR);
   return r==pid && status==expected ? 0:-1;
 }
 static int wait_signal(volatile unsigned *value)
@@ -41,10 +41,10 @@ static int wait_signal(volatile unsigned *value)
   while(!*value)if(++spins==100000000U)return -1;
   return 0;
 }
-static int process_test(const struct cp32_app_services *s)
+static int process_test(const struct app_services *s)
 {
   int children[8],n,pid,i,round,error,capacity=-1,parent=s->getpid();
-  struct cp32_app_times begin,end;
+  struct app_times begin,end;
   volatile unsigned canary=0x13579bdfU;
   if(handlers() || times(&begin))return 210;
   pid=fork();if(pid<0)return 211;
@@ -69,22 +69,22 @@ static int process_test(const struct cp32_app_services *s)
       if(!pid){for(;;)burn(10000);}
       children[n]=pid;
     }
-    error=n<2 || (n<8 && cp32_errno!=ENOMEM && cp32_errno!=EAGAIN) ? 213:0;
+    error=n<2 || (n<8 && errno!=ENOMEM && errno!=EAGAIN) ? 213:0;
     if(capacity>=0 && capacity!=n)error=214;
     capacity=n;
     for(i=0;i<n;i++)if(waitpid(children[i],0,WNOHANG)!=0)error=215;
     for(i=0;i<n;i++)if(kill(children[i],SIGKILL))error=216;
     for(i=n-1;i>=0;i--)if(collect(children[i],SIGKILL))error=217;
     if(error)return error;
-    if(waitpid(-1,0,WNOHANG)!=-1 || cp32_errno!=ECHILD)return 218;
+    if(waitpid(-1,0,WNOHANG)!=-1 || errno!=ECHILD)return 218;
   }
   pid=fork();if(pid<0)return 219;if(!pid)s->exit(8);
   if(collect(pid,8<<8))return 220;
   return write(1,"Concurrent process OK\n",22)==22 ? 0:221;
 }
-static int signal_sender(const struct cp32_app_services *s,int parent)
+static int signal_sender(const struct app_services *s,int parent)
 {
-  struct cp32_app_times begin,now;
+  struct app_times begin,now;
   acknowledged=0;
   if(times(&begin))s->exit(1);
   do {
@@ -95,7 +95,7 @@ static int signal_sender(const struct cp32_app_services *s,int parent)
   } while(!acknowledged);
   s->exit(0);return 0;
 }
-static int signal_test(const struct cp32_app_services *s)
+static int signal_test(const struct app_services *s)
 {
   unsigned mask=SIGSET(SIGUSR1),pending,previous;
   int pid,status,parent=s->getpid();char byte;
@@ -107,17 +107,17 @@ static int signal_test(const struct cp32_app_services *s)
   if(signal(SIGUSR1,SIG_IGN)<0 || kill(parent,SIGUSR1) ||
      sigpending(&pending) || (pending&mask) || received!=1 ||
      signal_handler(SIGUSR1,receive_signal)<0)return 225;
-  if(signal(SIGKILL,SIG_IGN)!=-1 || cp32_errno!=EINVAL)return 226;
+  if(signal(SIGKILL,SIG_IGN)!=-1 || errno!=EINVAL)return 226;
   /* Child keeps signaling until acknowledgement, avoiding a read/kill race. */
   pid=fork();if(pid<0)return 227;if(!pid)return signal_sender(s,parent);
-  if(read(0,&byte,1)!=-1 || cp32_errno!=EINTR)return 228;
+  if(read(0,&byte,1)!=-1 || errno!=EINTR)return 228;
   if(kill(pid,SIGUSR2) || collect(pid,0))return 229;
   pid=fork();if(pid<0)return 230;if(!pid)return signal_sender(s,parent);
-  if(waitpid(pid,&status,0)!=-1 || cp32_errno!=EINTR)return 231;
+  if(waitpid(pid,&status,0)!=-1 || errno!=EINTR)return 231;
   if(kill(pid,SIGUSR2) || collect(pid,0) || canary!=0x12345678U)return 232;
   return write(1,"Async signals OK\n",17)==17 ? 0:233;
 }
-static int orphan_test(const struct cp32_app_services *s)
+static int orphan_test(const struct app_services *s)
 {
   int root=s->getpid(),pid,grandchild,ppid;unsigned spins=0;
   if(handlers())return 234;
@@ -130,7 +130,7 @@ static int orphan_test(const struct cp32_app_services *s)
     s->exit(9);
   }
   if(collect(pid,3<<8) || wait_signal(&received))return 236;
-  if(waitpid(-1,0,WNOHANG)!=-1 || cp32_errno!=ECHILD)return 237;
+  if(waitpid(-1,0,WNOHANG)!=-1 || errno!=ECHILD)return 237;
   return write(1,"INIT adoption OK\n",17)==17 ? 0:238;
 }
 static void decimal(char *text,unsigned value)
@@ -151,7 +151,7 @@ static int number(const char *text)
   }
   return (int)value;
 }
-static int exec_child(const struct cp32_app_services *s,char **argv)
+static int exec_child(const struct app_services *s,char **argv)
 {
   int fd=number(argv[2]),pid=number(argv[3]),parent=number(argv[4]);char a,b;
   if(fd<3 || fd>6 || pid!=s->getpid() || parent!=s->getppid() ||
@@ -162,7 +162,7 @@ static int exec_child(const struct cp32_app_services *s,char **argv)
      close(fd) || kill(parent,SIGUSR1))return 249;
   return 0;
 }
-static int io_exec_test(const struct cp32_app_services *s)
+static int io_exec_test(const struct app_services *s)
 {
   char original[64],buffer[64],cwd[16],fdtext[12],pidtext[12],parenttext[12];
   const char *args[]={"hello","--exec-child",fdtext,pidtext,parenttext,0};
@@ -188,7 +188,7 @@ static int io_exec_test(const struct cp32_app_services *s)
     decimal(fdtext,(unsigned)fd);decimal(pidtext,(unsigned)s->getpid());
     decimal(parenttext,(unsigned)parent);
     if(canary!=0x5e6f7081U || !getcwd(cwd,sizeof(cwd)) || cwd[1]!='b' ||
-       execv("/boot/.cp32-noexec",args)!=-1 || cp32_errno!=ENOENT)return 244;
+       execv("/boot/.cp32-noexec",args)!=-1 || errno!=ENOENT)return 244;
     if(signal(SIGUSR2,SIG_IGN)<0)return 245;
     execv("/boot/hello",args);return 246;
   }
@@ -208,7 +208,7 @@ static int pipe_test(void)
      close(fds[0]))return 252;
   return write(1,"Pipe OK\n",8)==8 ? 0:253;
 }
-int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_services *s)
+int app_main(unsigned argc,char **argv,char **envp,const struct app_services *s)
 {
   unsigned i,n;
   if(!s || s->version<1 || s->version>38 || !s->write || !s->exit || started)return 1;
@@ -222,7 +222,7 @@ int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_service
     if(io_init(s) || s->version<38)return 90;
     if(getuid()!=0 || geteuid()!=0 || getgid()!=0 || getegid()!=0 ||
        setgid(2) || setuid(1) || getuid()!=1 || geteuid()!=1 ||
-       getgid()!=2 || getegid()!=2 || setuid(3)!=-1 || cp32_errno!=EPERM)return 254;
+       getgid()!=2 || getegid()!=2 || setuid(3)!=-1 || errno!=EPERM)return 254;
     return write(1,"IDs OK\n",7)==7 ? 0:255;
   }
   if(option(argc,argv,"--process") || option(argc,argv,"--signals") || option(argc,argv,"--orphan") ||

@@ -59,7 +59,7 @@ static unsigned application_fault_take(struct proc *p){(void)p;return 0;}
 #define NO_NUM 0
 #define NIL_PROC ((struct proc *)0)
 typedef uintptr_t reg_t;
-typedef void (*cp32_app_output)(const char *,unsigned);
+typedef void (*app_output)(const char *,unsigned);
 typedef struct {int m_type,m1_i1,m1_i2,m1_i3; char *m1_p1;} message;
 struct proc {
  unsigned short p_app_group,p_app_sigmask,p_app_pending,p_app_ignore;
@@ -67,7 +67,7 @@ struct proc {
  int p_nr,p_pid,p_flags,p_getfrom;
  unsigned user_time,sys_time,child_utime,child_stime;
  int p_alarm,p_pending,p_pendcount,p_blocked_frame_result;
- union {void *p_stguard;struct cp32_fproc *p_files;};unsigned p_shadow;message *p_messbuf;
+ union {void *p_stguard;struct fproc *p_files;};unsigned p_shadow;message *p_messbuf;
  struct {reg_t pc,psw,sp,a[16];} p_reg;
  struct {uint32_t mem_vir,mem_phys,mem_len;} p_map[3];
  struct proc *p_callerq,*p_sendlink,*p_nextready,*p_nextheld;
@@ -76,7 +76,7 @@ struct proc {
 };
 static struct proc procs[5], *current_proc=procs+1, *proc_ptr=procs+1, *bill_ptr;
 static struct proc *rdy_head[NQ], *held_head;
-static volatile struct proc *cp32_irq_return_proc,*cp32_blocked_return_proc,*cp32_irq_saved_owner;
+static volatile struct proc *irq_return_proc,*blocked_return_proc,*irq_saved_owner;
 #define proc_addr(n) (procs+(n))
 static const char *args[]={"hello","one","two"};
 static int requested_status;
@@ -96,8 +96,8 @@ static void lock_ready(struct proc *p) {
  assert(p->p_pid==103+publishes);
  publishes++; bill_ptr=p;
 }
-int image_load(cp32_image_reader r,void *c,uint32_t sz,unsigned char *t,
- unsigned char *d,struct cp32_image *out) {
+int image_load(image_reader r,void *c,uint32_t sz,unsigned char *t,
+ unsigned char *d,struct image *out) {
  (void)r;(void)c;(void)sz; assert((uintptr_t)t==APP_TEXT_DATA && (uintptr_t)d==APP_DATA);
  if(loading) return -2; memset(heap,0xa5,sizeof(heap)); out->entry=APP_TEXT;out->data.memsz=128; return 0;
 }
@@ -229,10 +229,10 @@ int main(void) {
  assert(procs[1].child_utime==140 && procs[1].child_stime==200);
  p->p_flags=RECEIVING;p->p_getfrom=2;assert(proc_release(p)==EINVAL);
  p->p_getfrom=FS_PROC_NR;
- cp32_irq_return_proc=cp32_blocked_return_proc=cp32_irq_saved_owner=p;
+ irq_return_proc=blocked_return_proc=irq_saved_owner=p;
  p->p_shadow=123;assert(proc_release(p)==EINVAL);p->p_shadow=0;
  assert(!proc_release(p));
- assert(!cp32_irq_return_proc && !cp32_blocked_return_proc && !cp32_irq_saved_owner);
+ assert(!irq_return_proc && !blocked_return_proc && !irq_saved_owner);
  assert(proc_release(p)==EINVAL); /* Double release is rejected. */
  assert(procs[1].child_utime==140 && procs[1].child_stime==200);
  fs_fail=1;

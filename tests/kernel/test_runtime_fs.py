@@ -17,23 +17,23 @@ pre=r'''
 #include "image.h"
 #define IRAM_EXT
 #define NO_NUM 0
-struct cp32_fork_state {unsigned tag;};
-struct cp32_fproc {unsigned pid,input,mask;int fd;struct cp32_fproc *suspended;struct cp32_fork_state *lifecycle;};
-struct proc {int p_pid;struct cp32_fproc *p_files;};
-struct cp32_runtime_exec {struct proc *caller;struct cp32_app_exec_request request;unsigned backing,entry,sp,heap;char name[16];};
-static struct cp32_fproc cp32_shell_state={.pid=2},cp32_root_files,*cp32_active_files=&cp32_root_files,*cp32_fproc_suspended;
-static int cp32_shell_input_fd=4,clone_failure,clones,closes,closed_exec,open_error,read_error,stack_error,exec_cloexec;
+struct fork_state {unsigned tag;};
+struct fproc {unsigned pid,input,mask;int fd;struct fproc *suspended;struct fork_state *lifecycle;};
+struct proc {int p_pid;struct fproc *p_files;};
+struct runtime_exec {struct proc *caller;struct app_exec_request request;unsigned backing,entry,sp,heap;char name[16];};
+static struct fproc shell_state={.pid=2},root_files,*active_files=&root_files,*fproc_suspended;
+static int shell_input_fd=4,clone_failure,clones,closes,closed_exec,open_error,read_error,stack_error,exec_cloexec;
 static unsigned char stage_memory[32768];
 static void panic(const char *s,int n){(void)s;(void)n;assert(0);}
 static int fs_errno(int r){return r;}
-static int fproc_clone(struct cp32_fproc *dst,const struct cp32_fproc *src,unsigned pid){
+static int fproc_clone(struct fproc *dst,const struct fproc *src,unsigned pid){
  assert(dst!=src);if(clone_failure)return -24;*dst=*src;dst->pid=pid;dst->lifecycle=0;dst->suspended=0;clones++;return 0;
 }
-static void fproc_exit(struct cp32_fproc *p){assert(p->pid);p->pid=0;p->fd=-1;closes++;}
+static void fproc_exit(struct fproc *p){assert(p->pid);p->pid=0;p->fd=-1;closes++;}
 static int shell_exec_open(const char *path,unsigned *size){assert(!strcmp(path,"/boot/hello"));*size=99;return open_error ? open_error:7;}
 static void shell_exec_close(int fd){assert(fd==7);closed_exec++;}
 static int shell_app_read(void *context,uint32_t off,unsigned char *dst,unsigned n){(void)context;(void)off;(void)dst;(void)n;return 0;}
-int image_load(cp32_image_reader reader,void *context,uint32_t size,unsigned char *text,unsigned char *data,struct cp32_image *out){
+int image_load(image_reader reader,void *context,uint32_t size,unsigned char *text,unsigned char *data,struct image *out){
  assert(reader==shell_app_read && *(int *)context==7 && size==99 && text==stage_memory && data==stage_memory+16384);
  if(read_error)return read_error;memset(text,0x4d,28672);out->entry=APP_TEXT+4;out->data.memsz=99;return 0;
 }
@@ -47,22 +47,22 @@ static void shell_app_files_exec(void){exec_cloexec++;}
 '''
 test=r'''
 int main(void){
- struct cp32_fproc files[3]={0};struct cp32_fork_state states[3]={{1},{2},{3}};
+ struct fproc files[3]={0};struct fork_state states[3]={{1},{2},{3}};
  struct proc p[3]={{100,files},{101,files+1},{102,files+2}};
- assert(!shell_clone_launch(files,100) && files->input==5 && !cp32_shell_state.input);
+ assert(!shell_clone_launch(files,100) && files->input==5 && !shell_state.input);
  files->lifecycle=states;files[1].lifecycle=states+1;files[2].lifecycle=states+2;
  assert(!shell_clone_process(p,p+1) && files[1].lifecycle==states+1);
  assert(!shell_clone_process(p,p+2) && files[2].lifecycle==states+2);
  for(int n=0;n<30;n++){
-  struct cp32_fproc *seen[3];int count=0;runtime_select_fs(p+n%3);
-  assert(cp32_active_files==files+n%3 && !cp32_active_files->suspended);
-  for(struct cp32_fproc *f=cp32_fproc_suspended;f;f=f->suspended){assert(count<2 && f!=cp32_active_files);seen[count++]=f;}
+  struct fproc *seen[3];int count=0;runtime_select_fs(p+n%3);
+  assert(active_files==files+n%3 && !active_files->suspended);
+  for(struct fproc *f=fproc_suspended;f;f=f->suspended){assert(count<2 && f!=active_files);seen[count++]=f;}
   assert(count==2 && seen[0]!=seen[1]);
  }
  shell_drop_process(p);shell_drop_process(p+2);shell_drop_process(p+1);
- assert(!cp32_fproc_suspended && cp32_active_files==&cp32_root_files && closes==3);
- clone_failure=1;files->pid=0;assert(shell_clone_launch(files,103)==-24 && !cp32_fproc_suspended && !cp32_shell_state.input);
- struct cp32_runtime_exec q={0};q.request.argc=2;strcpy(q.request.path,"/boot/hello");memcpy(q.request.args,"hello\0--child\0",14);
+ assert(!fproc_suspended && active_files==&root_files && closes==3);
+ clone_failure=1;files->pid=0;assert(shell_clone_launch(files,103)==-24 && !fproc_suspended && !shell_state.input);
+ struct runtime_exec q={0};q.request.argc=2;strcpy(q.request.path,"/boot/hello");memcpy(q.request.args,"hello\0--child\0",14);
  open_error=-2;assert(application_stage(&q)==-2 && !closed_exec && !exec_cloexec);open_error=0;
  read_error=-1;assert(application_stage(&q)==-8 && closed_exec==1 && !exec_cloexec);read_error=-2;
  assert(application_stage(&q)==-5 && closed_exec==2 && !exec_cloexec);read_error=0;stack_error=1;

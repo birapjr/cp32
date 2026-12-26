@@ -3,8 +3,8 @@
 #include "dirent.h"
 #include "../../fs/fs.h"
 
-IRAM_EXT int opendir(cp32_disk_reader read,unsigned capacity,
-                               const char *path,struct cp32_dir *dir)
+IRAM_EXT int opendir(disk_reader read,unsigned capacity,
+                               const char *path,struct dir *dir)
 {
   struct minix_stat info;
   int fd,result,flags;

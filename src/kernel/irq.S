@@ -74,7 +74,7 @@ irq_level2:
     movi    a2, 0x6002306C
     movi    a3, 1
     s32i    a3, a2, 0
-    movi    a2, cp32_timer_irq_ticks
+    movi    a2, timer_irq_ticks
     l32i    a3, a2, 0
     addi    a3, a3, 1
     s32i    a3, a2, 0
@@ -156,7 +156,7 @@ irq_kernel:
     beqi    a0, 4, irq_level1
     beqi    a0, 1, .Luser_saved_a0
     bnez    a0, .Lapp_fault
-    movi    a0, cp32_user_probe_mode
+    movi    a0, user_probe_mode
     l32i    a0, a0, 0
     bnez    a0, .Luser_saved_a0
 .Lapp_fault:
@@ -237,7 +237,7 @@ irq_level1:
     /* 2. Now load the base pointer to p_reg */
     movi    a2, proc_ptr
     l32i    a2, a2, 0          /* a2 = &proc[current].p_reg */
-    movi    a3, cp32_irq_saved_owner
+    movi    a3, irq_saved_owner
     s32i    a2, a3, 0          /* preserve interrupted owner across dispatch */
     
     /* 3. Copy from stack frame to p_reg */
@@ -328,13 +328,13 @@ irq_level1:
     /* Select one authoritative frame for every register, including PS/PC.
      * With handoff disabled, even a changed scheduler pointer must not alter
      * the interrupted context. */
-    movi    a3, cp32_context_handoff_gate
+    movi    a3, context_handoff_gate
     l32i    a3, a3, 0
     beqz    a3, .Lirq_restore_owner
-    movi    a15, cp32_irq_return_proc
+    movi    a15, irq_return_proc
     j       .Lirq_restore_selected
 .Lirq_restore_owner:
-    movi    a15, cp32_irq_saved_owner
+    movi    a15, irq_saved_owner
 .Lirq_restore_selected:
     l32i    a15, a15, 0
     j       .Lrestore_process_frame
@@ -353,7 +353,7 @@ irq_user:
     rsr     a0, exccause
     beqi    a0, 4, irq_level1
     beqi    a0, 1, .Luser_frame
-    movi    a0, cp32_user_probe_mode
+    movi    a0, user_probe_mode
     l32i    a0, a0, 0
     beqz    a0, .Lapp_fault
 .Luser_frame:
@@ -411,7 +411,7 @@ irq_user:
     call0   user_trap_dispatch
     mov     a1, a15
 
-    movi    a3, cp32_user_dispatch_blocked
+    movi    a3, user_dispatch_blocked
     l32i    a3, a3, 0
     beqz    a3, 2f
 
@@ -441,19 +441,19 @@ irq_user:
     /* Restore the authoritative process frame.  The C syscall dispatcher
      * advances FS->p_reg.pc and records the syscall result there; restoring
      * the stale trap frame loses that progress after the first read. */
-    movi    a15, cp32_irq_return_proc
+    movi    a15, irq_return_proc
     l32i    a15, a15, 0
     /* Record return diagnostics before restoring any live register. */
     l32i    a2, a15, 64
-    movi    a3, cp32_user_rfe_epc
+    movi    a3, user_rfe_epc
     s32i    a2, a3, 0
     l32i    a2, a15, 68
-    movi    a3, cp32_user_rfe_ps
+    movi    a3, user_rfe_ps
     s32i    a2, a3, 0
     l32i    a2, a15, 72
-    movi    a3, cp32_user_rfe_sp
+    movi    a3, user_rfe_sp
     s32i    a2, a3, 0
-    movi    a3, cp32_user_rfe_count
+    movi    a3, user_rfe_count
     l32i    a2, a3, 0
     addi    a2, a2, 1
     s32i    a2, a3, 0

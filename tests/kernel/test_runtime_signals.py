@@ -30,7 +30,7 @@ pre=r'''
 typedef uintptr_t reg_t;
 typedef struct {int m_type,m1_i1,m1_i2,m1_i3;char *m1_p1;} message;
 struct stackframe_s {reg_t a[16],pc,psw,sp,sar,lbeg,lend,lcount;};
-struct cp32_fproc {unsigned uid,euid;};
+struct fproc {unsigned uid,euid;};
 struct proc {
  struct stackframe_s p_reg;
  int p_nr,p_pid,p_flags,p_app_group,p_getfrom,p_sendto;
@@ -38,20 +38,20 @@ struct proc {
  int p_blocked_frame_valid,p_blocked_frame_result;
  unsigned p_blocked_frame_pc,p_blocked_frame_psw,p_blocked_frame_sp;
  message *p_messbuf;
- struct cp32_fproc *p_files;
+ struct fproc *p_files;
  unsigned p_zombie_uid,p_zombie_euid;
 };
-struct cp32_fork_state {struct proc *owner;unsigned handlers[16];struct stackframe_s signal_frame;unsigned signal_mask,signal_active;};
-static struct proc procs[NR_PROCS];static struct cp32_fork_state states[NR_PROCS];
-static struct cp32_fproc files[NR_PROCS];
+struct fork_state {struct proc *owner;unsigned handlers[16];struct stackframe_s signal_frame;unsigned signal_mask,signal_active;};
+static struct proc procs[NR_PROCS];static struct fork_state states[NR_PROCS];
+static struct fproc files[NR_PROCS];
 static unsigned wakes[NR_PROCS],ready,locked;
 static unsigned caught_signal,restored_pc;
-void trace_launch(enum cp32_launch_step step,unsigned value){
+void trace_launch(enum launch_step step,unsigned value){
  if(step==LAUNCH_SIGNAL)caught_signal=value;
  else{assert(step==LAUNCH_SIGRETURN && locked);restored_pc=value;}
 }
 #define proc_addr(n) (procs+(n))
-static struct cp32_fork_state *runtime_state(struct proc *p){return p && p->p_nr>LOW_USER && p->p_nr<NR_PROCS && states[p->p_nr].owner==p ? states+p->p_nr:0;}
+static struct fork_state *runtime_state(struct proc *p){return p && p->p_nr>LOW_USER && p->p_nr<NR_PROCS && states[p->p_nr].owner==p ? states+p->p_nr:0;}
 static int runtime_is_app(struct proc *p){return runtime_state(p)!=0 && !(p->p_flags&(P_SLOT_FREE|P_ZOMBIE));}
 static void runtime_interrupt(struct proc *p){assert(!locked);wakes[p->p_nr]++;}
 static int lock_save(void){locked++;return 0;}
@@ -73,7 +73,7 @@ static void setup(void){memset(procs,0,sizeof(procs));memset(states,0,sizeof(sta
  procs[5].p_flags=P_ZOMBIE;procs[5].p_pid=105;procs[5].p_app_group=103;
 }
 static int request(struct proc *p,unsigned op,int selector,unsigned arg){message m={APP_FILE,(int)op,selector,(int)arg,0};int r=999;assert(runtime_signal_request(p,&m,&r)==1);return r;}
-int main(void){setup();struct proc *p=procs+3,*c=procs+4;struct cp32_fork_state *s=states+3,*cs=states+4;
+int main(void){setup();struct proc *p=procs+3,*c=procs+4;struct fork_state *s=states+3,*cs=states+4;
  unsigned bit=SIGSET(SIGUSR1);
  assert(request(p,APP_SIGNAL,9,1)==-22);
  assert(request(p,APP_SIGNAL,10,APP_TEXT-1)==-22);

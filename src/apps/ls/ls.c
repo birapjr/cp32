@@ -13,7 +13,7 @@ static int number(struct output *out,unsigned n)
   while(i<10)if(putc(digits[i++],out)<0)return -1;
   return putc(' ',out)<0 ? -1 : 0;
 }
-static int show(struct output *out,const char *name,const struct cp32_app_stat *s,int flags)
+static int show(struct output *out,const char *name,const struct app_stat *s,int flags)
 {
   if(flags&2) {
     const char *rwx="rwx";unsigned i;
@@ -33,8 +33,8 @@ static int show(struct output *out,const char *name,const struct cp32_app_stat *
 }
 static int list(struct output *out,const char *path,int flags)
 {
-  struct cp32_app_stat info;
-  struct cp32_app_dirent entry;
+  struct app_stat info;
+  struct app_dirent entry;
   int fd,r,failed=0;
   if(stat(path,&info))return -1;
   if((info.mode & 0170000)!=0040000 || (flags&4))return show(out,path,&info,flags);
@@ -60,7 +60,7 @@ static int list(struct output *out,const char *path,int flags)
   if(close(fd))failed=1;
   return failed ? -1:0;
 }
-int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_services *api)
+int app_main(unsigned argc,char **argv,char **envp,const struct app_services *api)
 {
   struct output out;unsigned i=1,j,first;int flags=0,failed=0;
   (void)envp;

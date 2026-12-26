@@ -2,11 +2,11 @@
  * CP32 currently recognizes V2 and reads allocation bits; no allocator yet. */
 #include "fs.h"
 
-FS_TEXT int minix_super_read(cp32_disk_reader read,
-    unsigned capacity, struct cp32_minix_super *out)
+FS_TEXT int minix_super_read(disk_reader read,
+    unsigned capacity, struct minix_super *out)
 {
   unsigned char bytes[24];
-  struct cp32_minix_super s;
+  struct minix_super s;
   unsigned magic, metadata_blocks, zone_blocks;
   if (!read || !out || capacity < 2048) return SUPER_INVALID;
   if (read(1024, (char *)bytes, sizeof(bytes)) != sizeof(bytes))
@@ -41,7 +41,7 @@ FS_TEXT int minix_super_read(cp32_disk_reader read,
   return SUPER_OK;
 }
 
-FS_TEXT int fs_allocated(cp32_disk_reader read, unsigned map,
+FS_TEXT int fs_allocated(disk_reader read, unsigned map,
                                    unsigned bit, unsigned swap)
 {
   unsigned char word[2];
@@ -52,7 +52,7 @@ FS_TEXT int fs_allocated(cp32_disk_reader read, unsigned map,
 
 /* MINIX df scans endian-converted allocation maps. Exclude reserved bit0
  * and padding; publish no partial result on an I/O or geometry failure. */
-FS_TEXT static int count_free(cp32_disk_reader read,unsigned map,unsigned last,
+FS_TEXT static int count_free(disk_reader read,unsigned map,unsigned last,
     unsigned swap,unsigned *out)
 {
   unsigned bit,word=0,free=0;unsigned char raw[2];
@@ -65,10 +65,10 @@ FS_TEXT static int count_free(cp32_disk_reader read,unsigned map,unsigned last,
   }
   *out=free;return 0;
 }
-FS_TEXT int minix_space_read(cp32_disk_reader read,unsigned capacity,
-    struct cp32_minix_space *out)
+FS_TEXT int minix_space_read(disk_reader read,unsigned capacity,
+    struct minix_space *out)
 {
-  struct cp32_minix_super s;struct cp32_minix_space info;int r;
+  struct minix_super s;struct minix_space info;int r;
   if(!out)return -SUPER_INVALID;
   cache_invalidate();r=minix_super_read(read,capacity,&s);if(r)return -r;
   info.zone_size=1024U<<s.log_zone_size;info.zones=s.zones-s.first_data_zone;

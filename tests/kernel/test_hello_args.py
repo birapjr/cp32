@@ -18,14 +18,14 @@ static void panic(const char *s,int n){(void)s;(void)n;assert(0);}
 #define HELLO_TEST_REQUEST 203
 #define IRAM_EXT
 struct minix_stat {unsigned size,mode;};
-static char cp32_shell_cwd[256]="/";
+static char shell_cwd[256]="/";
 static const char *expected_path="/boot/hello", *expected_name="hello";
 static int denied,missing,statfail,exitcode,suite_mode,suite_step,fail_step;
 static int opens,closes,runs,expected,fail;
 static char printed[4096],displayed[8192];
-static int cp32_shell_usb_only;
-static void shell_display(const char *s){if(!cp32_shell_usb_only)strcat(displayed,s);}
-static int cp32_shell_input_fd=-1,redirected;
+static int shell_usb_only;
+static void shell_display(const char *s){if(!shell_usb_only)strcat(displayed,s);}
+static int shell_input_fd=-1,redirected;
 static struct {int input;} app_state;
 static int fd_read(int fd,char *b,unsigned n){assert(fd==3 && n==64);memcpy(b,"file",4);return 4;}
 static int service_fail,ps_calls,mm_calls,disk_calls;
@@ -64,8 +64,8 @@ static int application_run(int read,void *ctx,uint32_t size,unsigned argc,
  }
  assert(!strcmp(argv[0],expected_name));
  if(argc==3) assert(!strcmp(argv[1],"one") && !strcmp(argv[2],"two"));
- app_state.input=cp32_shell_input_fd+1;
- if(redirected) {char b[64];assert(cp32_shell_input_fd==3 && shell_app_input(b,64)==4 && !memcmp(b,"file",4));}
+ app_state.input=shell_input_fd+1;
+ if(redirected) {char b[64];assert(shell_input_fd==3 && shell_app_input(b,64)==4 && !memcmp(b,"file",4));}
  runs++;*status=exitcode;return fail;
 }
 '''
@@ -100,7 +100,7 @@ int main(void){
  fail=0;expected_path="/boot/echo";expected_name="/boot/echo";expected=3;
  printed[0]=0;shell_launch("/boot/echo one two",0);
  assert(!strcmp(printed,"Application exit=0\r\n") && opens==closes);
- strcpy(cp32_shell_cwd,"/boot");expected_name="echo";
+ strcpy(shell_cwd,"/boot");expected_name="echo";
  printed[0]=0;shell_launch("echo one two",0);
  assert(!strcmp(printed,"Application exit=0\r\n"));
  for(int repeat=0;repeat<12;repeat++) {
@@ -119,7 +119,7 @@ int main(void){
  printed[0]=0;shell_launch("",0);assert(strstr(printed,"Usage: run"));
  printed[0]=0;shell_launch("echo 1 2 3 4 5 6 7 8 9",0);assert(strstr(printed,"Usage: run"));
  /* Bare commands use /boot independently of cwd; slash bypasses lookup. */
- strcpy(cp32_shell_cwd,"/elsewhere");expected_path="/boot/echo";
+ strcpy(shell_cwd,"/elsewhere");expected_path="/boot/echo";
  expected_name="echo";expected=3;printed[0]=0;
  shell_launch("echo one two",2);
  assert(!strcmp(printed,"Application exit=0\r\n") && opens==closes);
@@ -133,7 +133,7 @@ int main(void){
  assert(!strcmp(printed,"Command not found\r\n"));missing=0;
  denied=1;printed[0]=0;shell_launch("/boot/echo",2);
  assert(!strcmp(printed,"File is not executable\r\n"));denied=0;
- strcpy(cp32_shell_cwd,"/boot");expected_name="echo";
+ strcpy(shell_cwd,"/boot");expected_name="echo";
  const char *path;
  strcpy(words,"echo '<' \\<");assert(!shell_redirect(words,&path) && !path);
  strcpy(words,"echo < 'readme'");assert(!shell_redirect(words,&path) && !strcmp(path,"readme"));
@@ -141,21 +141,21 @@ int main(void){
  strcpy(words,"echo <");assert(shell_redirect(words,&path)==-1);
  strcpy(words,"echo < readme extra");assert(shell_redirect(words,&path)==-1);
  redirected=1;printed[0]=0;shell_launch("echo < readme",0);
- assert(!strcmp(printed,"Application exit=0\r\n") && cp32_shell_input_fd==-1 && opens==closes);
+ assert(!strcmp(printed,"Application exit=0\r\n") && shell_input_fd==-1 && opens==closes);
  fail=-1;printed[0]=0;shell_launch("echo < readme",0);
- assert(cp32_shell_input_fd==-1 && opens==closes);fail=0;redirected=0;
+ assert(shell_input_fd==-1 && opens==closes);fail=0;redirected=0;
  printed[0]=0;exitcode=-7;shell_launch("echo",0);assert(!strcmp(printed,"Application exit=-7\r\n"));
 
  expected_path="/boot/hello";expected_name="hello";expected=2;exitcode=0;
- strcpy(cp32_shell_cwd,"/");suite_mode=1;fail_step=-1;suite_step=0;printed[0]=displayed[0]=0;
+ strcpy(shell_cwd,"/");suite_mode=1;fail_step=-1;suite_step=0;printed[0]=displayed[0]=0;
  shell_hello("--t");
- assert(!cp32_shell_usb_only && !strcmp(displayed,"\r\n.....\r\n[TEST ALL PASS]\r\n"));
+ assert(!shell_usb_only && !strcmp(displayed,"\r\n.....\r\n[TEST ALL PASS]\r\n"));
  assert(suite_step==5 && ps_calls==1 && mm_calls==1 && disk_calls==0 && opens==closes);
  assert(strstr(printed,"[TEST ALL PASS]") && strstr(printed,"Hello exit=0"));
  for(int step=0;step<4;step++) {
   fail_step=step;suite_mode=4;suite_step=0;printed[0]=displayed[0]=0;
   shell_hello("--t");
-  assert(!cp32_shell_usb_only && !strncmp(displayed,"\r\n",2));
+  assert(!shell_usb_only && !strncmp(displayed,"\r\n",2));
   for(int dot=0;dot<step;dot++)assert(displayed[2+dot]=='.');
   assert(!strcmp(displayed+2+step,"\r\n[TEST FAIL]\r\n"));
   assert(suite_step==step+2 && opens==closes && ps_calls==1);

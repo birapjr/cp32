@@ -2,11 +2,11 @@
  * CLOCK supplies current seconds at the FS broker boundary. No RTC assumption. */
 #include "fproc.h"
 
-FS_TEXT int fproc_utime(struct cp32_fproc *p,cp32_disk_reader read,
-    cp32_disk_writer write,unsigned capacity,const char *name,
+FS_TEXT int fproc_utime(struct fproc *p,disk_reader read,
+    disk_writer write,unsigned capacity,const char *name,
     unsigned atime,unsigned mtime,unsigned now,int current)
 {
-  char path[256];struct cp32_minix_super super;struct minix_stat info;
+  char path[256];struct minix_super super;struct minix_stat info;
   unsigned number,values[3],i,j,at,rights;unsigned char raw[12];int r;
   if(!p || !p->pid)return -9;
   if(!name || !*name)return -2;

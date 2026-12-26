@@ -12,9 +12,9 @@ phys_bytes data_base;
 int sig_procs;
 volatile int k_reenter;
 /* V12 live context restore experiment; deliberately disabled during bring-up. */
-volatile int cp32_context_restore_gate;
+volatile int context_restore_gate;
 /* Separate gate for the first live scheduler handoff experiment. */
-volatile int cp32_context_handoff_gate;
+volatile int context_handoff_gate;
 struct proc *proc_ptr;
 extern struct proc *current_proc;
 unsigned lost_ticks;

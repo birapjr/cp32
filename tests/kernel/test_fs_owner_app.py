@@ -7,7 +7,7 @@ source=r'''
 #include <setjmp.h>
 #include <string.h>
 #include "io.h"
-int app_main(unsigned,char **,char **,const struct cp32_app_services *);
+int app_main(unsigned,char **,char **,const struct app_services *);
 static int mode,opens,forks,waits,reads,closes,writes;static unsigned mask=0022;
 static char cwd[16]="/";static jmp_buf done;
 static void quit(int n){longjmp(done,n+1);}
@@ -30,7 +30,7 @@ static int file(unsigned op,int fd,void *p,unsigned n){
 }
 int main(int argc,char **argv){
  mode=argc>1 ? argv[1][0]-'0':0;
- struct cp32_app_services s={.version=mode==6 ? 35:36,.write=output,.exit=quit,.read=input,.file=file};
+ struct app_services s={.version=mode==6 ? 35:36,.write=output,.exit=quit,.read=input,.file=file};
  char *args[]={"hello","--fs-owner",0};int exited=setjmp(done);
  if(!exited){int r=app_main(2,args,0,&s);
   if(mode==2)assert(r==232 && !forks && writes==2);

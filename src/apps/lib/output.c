@@ -4,7 +4,7 @@ int output_init(struct output *s,int fd)
 {
   s->used=0;s->fd=fd;s->error=0;
   if(fd!=1 && fd!=2) {
-    cp32_errno=EBADF;s->error=1;return -1;
+    errno=EBADF;s->error=1;return -1;
   }
   return 0;
 }
@@ -20,7 +20,7 @@ int flush(struct output *s)
     for(i=0;i<s->used;i++)s->buffer[i]=s->buffer[i+(unsigned)n];
   }
   if(n<0 || s->used) {
-    if(n>=0)cp32_errno=EIO;
+    if(n>=0)errno=EIO;
     s->error=1;return -1;
   }
   return 0;

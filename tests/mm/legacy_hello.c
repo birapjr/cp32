@@ -13,7 +13,7 @@ static __attribute__((noinline)) int option(unsigned argc,char **argv,const char
   return !name[i] && !argv[1][i];
 }
 /* Short, repeatable hardware acceptance for writable file descriptors. */
-static int fork_test(const struct cp32_app_services *s,int exec_child)
+static int fork_test(const struct app_services *s,int exec_child)
 {
   volatile unsigned local=17;
   unsigned original=s->getpid();
@@ -39,16 +39,16 @@ static int fork_test(const struct cp32_app_services *s,int exec_child)
   }
   if(!getcwd(cwd,sizeof(cwd)) || cwd[0]!='/' || cwd[1] || umask(0022)!=0022)return 106;
   if(s->getpid()!=(int)original || local!=17 || *memory!=23 || started!=1)return 97;
-  if(waitpid(pid+1,&status,0)!=-1 || cp32_errno!=10)return 98;
+  if(waitpid(pid+1,&status,0)!=-1 || errno!=10)return 98;
   if(waitpid(pid,&status,0)!=pid || status!=(exec_child ? 0:7<<8))return 99;
-  if(waitpid(-1,&status,0)!=-1 || cp32_errno!=10)return 100;
+  if(waitpid(-1,&status,0)!=-1 || errno!=10)return 100;
   if(read(fd,&value,1)!=1 || value!=expected[1] || close(fd))return 101;
   if(s->sbrk(-16)==(void *)-1)return 102;
   return write(1,"Fork memory/file/wait OK\n",25)==25 ? 0:103;
 }
 /* Several exited children remain independently collectable. Short command
  * for the Cardputer keyboard; run twice to check parent-exit cleanup. */
-static int wait_test(const struct cp32_app_services *s)
+static int wait_test(const struct app_services *s)
 {
   int pids[8],i,pid,status;unsigned seen=0;
   for(i=0;i<8;i++) {
@@ -56,7 +56,7 @@ static int wait_test(const struct cp32_app_services *s)
     if(!pid)s->exit(i+1);
     pids[i]=pid;
   }
-  if(fork()!=-1 || cp32_errno!=11)return 108;
+  if(fork()!=-1 || errno!=11)return 108;
   if(waitpid(pids[3],&status,WNOHANG)!=pids[3] || status!=(4<<8))return 109;
   pid=fork();if(pid<0)return 110;if(!pid)s->exit(42);
   if(waitpid(pid,&status,0)!=pid || status!=(42<<8))return 111;
@@ -67,12 +67,12 @@ static int wait_test(const struct cp32_app_services *s)
     if(j==8 || j==3 || (seen&(1U<<j)) || status!=((j+1)<<8))return 112;
     seen|=1U<<j;
   }
-  if(waitpid(-1,&status,0)!=-1 || cp32_errno!=10)return 113;
+  if(waitpid(-1,&status,0)!=-1 || errno!=10)return 113;
   /* Leave one status behind: parent exit must discard it. */
   pid=fork();if(pid<0)return 114;if(!pid)s->exit(0);
   return write(1,"Wait children OK\n",17)==17 ? 0:115;
 }
-static __attribute__((noinline)) int tree_test(const struct cp32_app_services *s,int depth)
+static __attribute__((noinline)) int tree_test(const struct app_services *s,int depth)
 {
   volatile int local=depth;
   int pid=fork(),status;
@@ -86,13 +86,13 @@ static __attribute__((noinline)) int tree_test(const struct cp32_app_services *s
     } else if(tree_test(s,depth+1))s->exit(118);
     s->exit(9);
   }
-  if(waitpid(0,&status,WNOHANG)!=-1 || cp32_errno!=10)return 120;
+  if(waitpid(0,&status,WNOHANG)!=-1 || errno!=10)return 120;
   return local!=depth || waitpid(-pid,&status,0)!=pid || status!=(9<<8);
 }
 static int io_check(void)
 {
   char data[64];int fd,n;unsigned at=0,j;
-  struct cp32_app_stat st;
+  struct app_stat st;
   fd=open("/wtest");if(fd<0)return 31;
   if(fstat(fd,&st) || st.size!=1026)return 32;
   while((n=read(fd,data,sizeof(data)))>0) {
@@ -108,12 +108,12 @@ static int io_check(void)
 }
 static int io_test(void)
 {
-  char data[64];int fd,copy,other,r;unsigned i;struct cp32_app_stat st;
+  char data[64];int fd,copy,other,r;unsigned i;struct app_stat st;
   fd=open_flags("/wtest",O_RDWR|O_CREAT|O_EXCL,0600);
   if(fd<0)return 20;
   if(write(fd,"old",3)!=3 || (copy=dup(fd))<0)return 21;
   other=open_flags("/wtest",O_WRONLY|O_TRUNC,0);
-  if(other<0 || read(other,data,1)!=-1 || cp32_errno!=EBADF || close(other))return 22;
+  if(other<0 || read(other,data,1)!=-1 || errno!=EBADF || close(other))return 22;
   if(fstat(fd,&st) || st.size || lseek(fd,0,0))return 23;
   if(write(copy,"CP32",4)!=4 || lseek(fd,0,1)!=4)return 24;
   for(i=0;i<64;i++)data[i]='x';
@@ -122,11 +122,11 @@ static int io_test(void)
   if(lseek(fd,1024,0)!=1024 || write(copy,"Z",1)!=1)return 27;
   other=open_flags("/wtest",O_WRONLY|O_APPEND,0);
   if(other<0 || lseek(other,0,0) || write(other,"!",1)!=1 || close(other))return 28;
-  if(lseek(fd,0,2)!=1026 || open_flags("/wtest",O_WRONLY|O_CREAT|O_EXCL,0600)!=-1 || cp32_errno!=EEXIST)return 29;
+  if(lseek(fd,0,2)!=1026 || open_flags("/wtest",O_WRONLY|O_CREAT|O_EXCL,0600)!=-1 || errno!=EEXIST)return 29;
   if(close(fd) || close(copy))return 30;
   r=io_check();if(r)return r;
   fd=open("/wtest");
-  if(fd<0 || write(fd,"bad",3)!=-1 || cp32_errno!=EBADF)return 35;
+  if(fd<0 || write(fd,"bad",3)!=-1 || errno!=EBADF)return 35;
   /* Intentionally leave fd open: normal exit must reclaim it. */
   return 0;
 }
@@ -146,8 +146,8 @@ static int full_rename_test(void)
   if(mkdir("/rt",0700) || mkdir("/rt/a",0700) || mkdir("/rt/b",0700))return 195;
   if(chdir("/rt/a") || rename("/rt/a","/rt/b"))return 196;
   if(!getcwd(cwd,sizeof(cwd)) || cwd[4]!='b')return 197;
-  if(rename("/rt","/rt/b/bad")!=-1 || cp32_errno!=EINVAL)return 198;
-  if(rename("/rt/b","/rt")!=-1 || cp32_errno!=ENOTEMPTY)return 199;
+  if(rename("/rt","/rt/b/bad")!=-1 || errno!=EINVAL)return 198;
+  if(rename("/rt/b","/rt")!=-1 || errno!=ENOTEMPTY)return 199;
   if(rename("/rt","/ru") || !getcwd(cwd,sizeof(cwd)) || cwd[2]!='u')return 200;
   if(rename("/ru/b","/rv") || chdir("..") || !getcwd(cwd,sizeof(cwd)) || cwd[1])return 201;
   if(rmdir("/rv") || rmdir("/ru"))return 202;
@@ -155,8 +155,8 @@ static int full_rename_test(void)
 }
 static int growth_test(void)
 {
-  char name[]="/gtest/n00";struct cp32_app_fsinfo a,b;
-  struct cp32_app_stat st;struct cp32_app_dirent entry;int fd,r;unsigned i,n=0;
+  char name[]="/gtest/n00";struct app_fsinfo a,b;
+  struct app_stat st;struct app_dirent entry;int fd,r;unsigned i,n=0;
   if(fsinfo(&a) || a.free_zones<2 || a.free_inodes<3)return 180;
   if(mkdir("/gtest",0700))return 181;
   fd=open_flags("/gtest/base",O_CREAT|O_EXCL|O_RDWR,0600);
@@ -182,7 +182,7 @@ static int growth_test(void)
 }
 static int space_test(void)
 {
-  struct cp32_app_fsinfo a,b,c;int fd;
+  struct app_fsinfo a,b,c;int fd;
   if(fsinfo(&a) || a.zone_size!=1024 || a.name_max!=14 || !a.free_inodes || !a.free_zones)return 170;
   fd=open_flags("/stest",O_RDWR|O_CREAT|O_EXCL,0600);
   if(fd<0 || fsinfo(&b) || b.free_inodes+1!=a.free_inodes || b.free_zones!=a.free_zones)return 171;
@@ -206,21 +206,21 @@ static int position_test(void)
   for(i=0;i<18;i++)if(b[i]!=data[i])return 167;
   if(pread(reader,b,62,7168)!=62)return 166;
   for(i=0;i<62;i++)if(b[i]!=data[i+18])return 167;
-  if(pwrite(reader,"x",1,0)!=-1 || cp32_errno!=EBADF || pread(fd,b,1,-1)!=-1 || cp32_errno!=EINVAL)return 168;
+  if(pwrite(reader,"x",1,0)!=-1 || errno!=EBADF || pread(fd,b,1,-1)!=-1 || errno!=EINVAL)return 168;
   if(unlink("/ptest") || pread(fd,b,2,0)!=2 || b[0]!='y' || b[1]!='o' || close(fd) || close(alias) || close(reader))return 169;
   return 0;
 }
 static int fchmod_test(void)
 {
-  struct cp32_app_stat a,b;int fd,reader;char data[2];
+  struct app_stat a,b;int fd,reader;char data[2];
   fd=open_flags("/htest",O_RDWR|O_CREAT|O_EXCL,0600);
   if(fd<0 || write(fd,"ok",2)!=2 || (reader=open("/htest"))<0 || fstat(fd,&a))return 150;
   umask(0777);
   if(fchmod(reader,0440) || fstat(fd,&b) || b.mode!=0100440 || b.inode!=a.inode || b.size!=2 || lseek(fd,0,1)!=2)return 151;
-  if(open_flags("/htest",O_WRONLY,0)!=-1 || cp32_errno!=EACCES)return 152;
+  if(open_flags("/htest",O_WRONLY,0)!=-1 || errno!=EACCES)return 152;
   if(unlink("/htest") || fchmod(reader,0600) || fstat(fd,&b) || b.mode!=0100600 || b.links)return 153;
-  if(fchmod(reader,01000)!=-1 || cp32_errno!=EINVAL || read(reader,data,2)!=2 || data[0]!='o' || data[1]!='k')return 154;
-  if(close(fd) || close(reader) || fchmod(reader,0600)!=-1 || cp32_errno!=EBADF)return 155;
+  if(fchmod(reader,01000)!=-1 || errno!=EINVAL || read(reader,data,2)!=2 || data[0]!='o' || data[1]!='k')return 154;
+  if(close(fd) || close(reader) || fchmod(reader,0600)!=-1 || errno!=EBADF)return 155;
   umask(0022);
   if(mkdir("/htest",0700) || (fd=opendir("/htest"))<0 || fchmod(fd,0750) || fstat(fd,&b) || b.mode!=0040750 || close(fd) || rmdir("/htest"))return 156;
   return 0;
@@ -232,18 +232,18 @@ static int dupfd_test(void)
   if(fd!=3 || write(fd,"hi",2)!=2 || fcntl(fd,F_SETFD,1))return 140;
   a=fcntl(fd,F_DUPFD,5);b=fcntl(fd,F_DUPFD,5);
   if(a!=5 || b!=6 || fcntl(a,F_GETFD,0) || fcntl(fd,F_GETFD,0)!=1)return 141;
-  if(fcntl(fd,F_DUPFD,5)!=-1 || cp32_errno!=EMFILE)return 142;
+  if(fcntl(fd,F_DUPFD,5)!=-1 || errno!=EMFILE)return 142;
   c=fcntl(fd,F_DUPFD,0);if(c!=4)return 143;
-  if(fcntl(fd,F_DUPFD,7)!=-1 || cp32_errno!=EINVAL)return 144;
+  if(fcntl(fd,F_DUPFD,7)!=-1 || errno!=EINVAL)return 144;
   if(lseek(a,0,0) || read(b,data,1)!=1 || data[0]!='h' || read(c,data,1)!=1 || data[0]!='i')return 145;
   if(fcntl(a,F_SETFL,O_APPEND) || !(fcntl(fd,F_GETFL,0)&O_APPEND))return 146;
-  if(close(a) || fcntl(a,F_DUPFD,0)!=-1 || cp32_errno!=EBADF || fcntl(fd,F_DUPFD,4)!=5)return 147;
+  if(close(a) || fcntl(a,F_DUPFD,0)!=-1 || errno!=EBADF || fcntl(fd,F_DUPFD,4)!=5)return 147;
   if(unlink("/ftest") || close(fd) || close(a) || close(b) || close(c))return 148;
   return 0;
 }
 static int dup2_test(void)
 {
-  struct cp32_app_stat a,b;char data[2];int src,target,alias,reader;
+  struct app_stat a,b;char data[2];int src,target,alias,reader;
   src=open_flags("/qtest",O_RDWR|O_CREAT|O_EXCL,0600);
   target=open_flags("/qold",O_RDWR|O_CREAT|O_EXCL,0600);
   if(src!=3 || target!=4 || write(src,"hi",2)!=2 || (alias=dup(src))!=5 || (reader=open("/qtest"))!=6)return 131;
@@ -251,18 +251,18 @@ static int dup2_test(void)
   if(fcntl(target,F_SETFD,FD_CLOEXEC) || unlink("/qold") || dup2(src,target)!=target || fcntl(target,F_GETFD,0))return 133;
   if(fstat(src,&a) || fstat(target,&b) || a.inode!=b.inode || lseek(target,0,1)!=2)return 134;
   if(lseek(alias,0,0) || write(target,"yo",2)!=2 || read(reader,data,2)!=2 || data[0]!='y' || data[1]!='o')return 135;
-  if(dup2(99,target)!=-1 || cp32_errno!=EBADF || fstat(target,&b) || b.inode!=a.inode)return 136;
-  if(close(reader) || dup2(reader,target)!=-1 || cp32_errno!=EBADF || dup2(src,reader)!=reader)return 137;
+  if(dup2(99,target)!=-1 || errno!=EBADF || fstat(target,&b) || b.inode!=a.inode)return 136;
+  if(close(reader) || dup2(reader,target)!=-1 || errno!=EBADF || dup2(src,reader)!=reader)return 137;
   if(fcntl(target,F_SETFL,O_APPEND) || !(fcntl(src,F_GETFL,0)&O_APPEND))return 138;
   if(unlink("/qtest") || close(src) || close(target) || close(alias) || close(reader))return 139;
   return 0;
 }
 static int resize_test(void)
 {
-  struct cp32_app_stat st;char b[64];int fd,copy,reader;unsigned i;
+  struct app_stat st;char b[64];int fd,copy,reader;unsigned i;
   fd=open_flags("/ztest",O_RDWR|O_CREAT|O_EXCL,0600);
   if(fd<0 || write(fd,"hello",5)!=5 || (copy=dup(fd))<0 || (reader=open("/ztest"))<0)return 120;
-  if(ftruncate(reader,0)!=-1 || cp32_errno!=EBADF)return 121;
+  if(ftruncate(reader,0)!=-1 || errno!=EBADF)return 121;
   if(ftruncate(copy,2) || lseek(fd,0,1)!=5 || fstat(reader,&st) || st.size!=2)return 122;
   if(ftruncate(fd,8193) || lseek(copy,0,1)!=5 || lseek(reader,0,0) || read(reader,b,64)!=64 || b[0]!='h' || b[1]!='e')return 123;
   for(i=2;i<64;i++)if(b[i])return 124;
@@ -270,21 +270,21 @@ static int resize_test(void)
   if(lseek(fd,8192,0)!=8192 || write(fd,"X",1)!=1 || unlink("/ztest") || ftruncate(copy,0))return 126;
   if(fstat(reader,&st) || st.size || st.links || ftruncate(fd,16) || lseek(reader,0,0) || read(reader,b,16)!=16)return 127;
   for(i=0;i<16;i++)if(b[i])return 128;
-  if(ftruncate(fd,-1)!=-1 || cp32_errno!=EINVAL || ftruncate(fd,263*1024+1)!=-1 || cp32_errno!=EFBIG)return 129;
+  if(ftruncate(fd,-1)!=-1 || errno!=EINVAL || ftruncate(fd,263*1024+1)!=-1 || errno!=EFBIG)return 129;
   if(close(fd) || close(copy) || close(reader))return 130;
   return 0;
 }
 static int rename_test(void)
 {
-  struct cp32_app_stat a,b;char data[2];int fd;
+  struct app_stat a,b;char data[2];int fd;
   if(mkdir("/ntest",0700) || chdir("/ntest"))return 110;
   fd=open_flags("a",O_RDWR|O_CREAT|O_EXCL,0600);
   if(fd<0 || write(fd,"hi",2)!=2 || fstat(fd,&a))return 111;
-  if(rename_noreplace("a","b") || stat("a",&b)!=-1 || cp32_errno!=ENOENT)return 112;
+  if(rename_noreplace("a","b") || stat("a",&b)!=-1 || errno!=ENOENT)return 112;
   if(stat("b",&b) || b.inode!=a.inode || b.links!=1 || b.size!=2)return 113;
-  if(rename_noreplace("b","/readme")!=-1 || cp32_errno!=EEXIST)return 114;
+  if(rename_noreplace("b","/readme")!=-1 || errno!=EEXIST)return 114;
   if(mkdir("sub",0700) || rename_noreplace("b","sub/c"))return 115;
-  if(stat("b",&b)!=-1 || cp32_errno!=ENOENT || stat("sub/c",&b) || b.inode!=a.inode || b.links!=1)return 116;
+  if(stat("b",&b)!=-1 || errno!=ENOENT || stat("sub/c",&b) || b.inode!=a.inode || b.links!=1)return 116;
   if(lseek(fd,0,0) || write(fd,"yo",2)!=2 || lseek(fd,0,0) || read(fd,data,2)!=2 || data[0]!='y' || data[1]!='o')return 117;
   if(link("sub/c","alias") || rename_noreplace("sub/c","alias") || stat("sub/c",&b) || b.links!=2 || rename_noreplace("alias","alias"))return 118;
   if(unlink("sub/c") || unlink("alias") || close(fd) || rmdir("sub") || chdir("/") || rmdir("ntest"))return 119;
@@ -292,77 +292,77 @@ static int rename_test(void)
 }
 static int rmdir_test(void)
 {
-  struct cp32_app_stat st;int fd;
+  struct app_stat st;int fd;
   if(mkdir("/rtest",0700) || chdir("/rtest") || mkdir("sub",0700))return 100;
-  if(rmdir("/rtest")!=-1 || cp32_errno!=EBUSY)return 101;
-  if(rmdir(".")!=-1 || cp32_errno!=EINVAL)return 102;
-  if(chdir("/") || rmdir("rtest")!=-1 || cp32_errno!=ENOTEMPTY)return 103;
+  if(rmdir("/rtest")!=-1 || errno!=EBUSY)return 101;
+  if(rmdir(".")!=-1 || errno!=EINVAL)return 102;
+  if(chdir("/") || rmdir("rtest")!=-1 || errno!=ENOTEMPTY)return 103;
   fd=opendir("rtest/sub");
-  if(fd<0 || rmdir("rtest/sub")!=-1 || cp32_errno!=EBUSY || close(fd))return 104;
+  if(fd<0 || rmdir("rtest/sub")!=-1 || errno!=EBUSY || close(fd))return 104;
   if(rmdir("rtest/sub") || stat("rtest",&st) || st.links!=2)return 105;
-  if(rmdir("rtest") || stat("rtest",&st)!=-1 || cp32_errno!=ENOENT)return 106;
-  if(rmdir("/")!=-1 || cp32_errno!=EBUSY)return 107;
-  if(rmdir("readme")!=-1 || cp32_errno!=ENOTDIR)return 108;
+  if(rmdir("rtest") || stat("rtest",&st)!=-1 || errno!=ENOENT)return 106;
+  if(rmdir("/")!=-1 || errno!=EBUSY)return 107;
+  if(rmdir("readme")!=-1 || errno!=ENOTDIR)return 108;
   if(mkdir("rtest",0700) || rmdir("rtest"))return 109;
   return 0;
 }
 static int chmod_test(void)
 {
-  struct cp32_app_stat before,after;char data[2];int fd;
+  struct app_stat before,after;char data[2];int fd;
   if(chdir("/boot"))return 90;
   fd=open_flags("../mtest",O_RDWR|O_CREAT|O_EXCL,0600);
   if(fd<0)return 91;
   if(write(fd,"ok",2)!=2 || link("../mtest","malias") || fstat(fd,&before))return 92;
   umask(0777);
   if(chmod("malias",0444) || stat("../mtest",&after) || after.mode!=0100444 || after.inode!=before.inode || after.links!=2 || after.size!=2)return 93;
-  if(open_flags("../mtest",O_WRONLY,0)!=-1 || cp32_errno!=EACCES)return 94;
-  if(chmod("../mtest",0) || open("malias")!=-1 || cp32_errno!=EACCES)return 95;
+  if(open_flags("../mtest",O_WRONLY,0)!=-1 || errno!=EACCES)return 94;
+  if(chmod("../mtest",0) || open("malias")!=-1 || errno!=EACCES)return 95;
   if(lseek(fd,0,0) || write(fd,"yo",2)!=2 || lseek(fd,0,0) || read(fd,data,2)!=2 || data[0]!='y' || data[1]!='o')return 96;
   if(chmod("malias",0640) || fstat(fd,&after) || after.mode!=0100640)return 97;
-  if(chmod("malias",01000)!=-1 || cp32_errno!=EINVAL)return 98;
+  if(chmod("malias",01000)!=-1 || errno!=EINVAL)return 98;
   if(unlink("../mtest") || unlink("malias") || close(fd) || chdir("/"))return 99;
   return 0;
 }
 static int link_test(void)
 {
-  struct cp32_app_stat a,b;char data[2];int fd,other;
+  struct app_stat a,b;char data[2];int fd,other;
   if(chdir("/boot"))return 80;
   fd=open_flags("../ltest",O_RDWR|O_CREAT|O_EXCL,0600);
   if(fd<0)return 81;
   if(write(fd,"hi",2)!=2 || link("../ltest","lalias"))return 82;
   if(stat("../ltest",&a) || stat("lalias",&b) || a.inode!=b.inode || a.links!=2 || b.links!=2)return 83;
-  if(link("../ltest","lalias")!=-1 || cp32_errno!=EEXIST)return 84;
+  if(link("../ltest","lalias")!=-1 || errno!=EEXIST)return 84;
   other=open_flags("lalias",O_RDWR,0);
   if(other<0 || write(other,"yo",2)!=2 || lseek(fd,0,0) || read(fd,data,2)!=2 || data[0]!='y' || data[1]!='o')return 85;
   if(unlink("../ltest") || fstat(other,&b) || b.links!=1)return 86;
-  if(link("../ltest","missing")!=-1 || cp32_errno!=ENOENT)return 87;
+  if(link("../ltest","missing")!=-1 || errno!=ENOENT)return 87;
   if(unlink("lalias") || fstat(fd,&a) || a.links || lseek(other,0,0) || read(other,data,2)!=2 || data[0]!='y' || data[1]!='o')return 88;
   if(close(fd) || close(other) || chdir("/"))return 89;
   return 0;
 }
 static int mkdir_test(void)
 {
-  struct cp32_app_stat parent,child,dot;int fd;
+  struct app_stat parent,child,dot;int fd;
   umask(0077);
   if(mkdir("/dtest",0777))return 70;
   if(stat("/dtest",&parent) || (parent.mode&0777)!=0700 || parent.links!=2)return 71;
-  if(mkdir("/dtest",0777)!=-1 || cp32_errno!=EEXIST)return 72;
+  if(mkdir("/dtest",0777)!=-1 || errno!=EEXIST)return 72;
   if(chdir("/dtest") || mkdir("sub",0755))return 73;
   if(stat("sub",&child) || (child.mode&0777)!=0700 || stat("sub/.",&dot) || dot.inode!=child.inode)return 74;
   if(stat("sub/..",&dot) || dot.inode!=parent.inode || dot.links!=3)return 75;
   fd=creat("sub/a",0666);
   if(fd<0 || write(fd,"ok",2)!=2 || close(fd))return 76;
-  if(mkdir("sub/a/x",0777)!=-1 || cp32_errno!=ENOTDIR)return 77;
+  if(mkdir("sub/a/x",0777)!=-1 || errno!=ENOTDIR)return 77;
   if(unlink("sub/a") || chdir("/"))return 78;
   return 0;
 }
 static int unlink_test(void)
 {
-  struct cp32_app_stat old,now;char b[4];int fd,alias,reader,fresh;
+  struct app_stat old,now;char b[4];int fd,alias,reader,fresh;
   fd=open_flags("/utest",O_RDWR|O_CREAT|O_EXCL,0600);
   if(fd<0)return 60;
   if(write(fd,"old",3)!=3 || fstat(fd,&old) || (alias=dup(fd))<0 || (reader=open("/utest"))<0)return 61;
-  if(unlink("/utest") || stat("/utest",&now)!=-1 || cp32_errno!=ENOENT)return 62;
+  if(unlink("/utest") || stat("/utest",&now)!=-1 || errno!=ENOENT)return 62;
   if(fstat(fd,&now) || now.links || now.inode!=old.inode)return 63;
   fresh=open_flags("/utest",O_RDWR|O_CREAT|O_EXCL,0600);
   if(fresh<0 || write(fresh,"new",3)!=3 || fstat(fresh,&now) || now.inode==old.inode)return 64;
@@ -377,11 +377,11 @@ static int unlink_test(void)
 static int state_test(int child)
 {
   char cwd[256],data[4];int fd,copy;
-  struct cp32_app_stat st;
+  struct app_stat st;
   if(child) {
     if(!getcwd(cwd,sizeof(cwd)) || cwd[0]!='/' || cwd[1]!='b' || cwd[2]!='o' || cwd[3]!='o' || cwd[4]!='t' || cwd[5])return 51;
     if(umask(0022)!=0077)return 52;
-    if(read(4,data,1)!=-1 || cp32_errno!=EBADF)return 53;
+    if(read(4,data,1)!=-1 || errno!=EBADF)return 53;
     if(lseek(3,0,1)!=2 || lseek(3,0,0) || write(3,"!",1)!=1)return 54;
     if(fstat(3,&st) || st.size!=3 || (st.mode&0777)!=0600)return 55;
     if(lseek(3,0,0) || read(3,data,3)!=3 || data[0]!='o' || data[1]!='k' || data[2]!='!')return 56;
@@ -395,13 +395,13 @@ static int state_test(int child)
   if(fcntl(copy,F_SETFL,O_APPEND) || fcntl(fd,F_GETFL,0)!=(O_RDWR|O_APPEND))return 44;
   {
     const char *args[]={"hello","--state-child",0};
-    if(execv("/missing",args)!=-1 || cp32_errno!=ENOENT || fcntl(copy,F_GETFD,0)!=1)return 45;
+    if(execv("/missing",args)!=-1 || errno!=ENOENT || fcntl(copy,F_GETFD,0)!=1)return 45;
     execv("hello",args); /* relative to the child's /boot, not shell cwd */
   }
   return 46;
 }
 #endif
-int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_services *s)
+int app_main(unsigned argc,char **argv,char **envp,const struct app_services *s)
 {
   unsigned i,n;
 
@@ -413,7 +413,7 @@ int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_service
     if(io_init(s))return 79;
     fd=open("/readme");if(fd<0)return 1;
     if(fsync(fd) || close(fd) || sync())return 2;
-    if(fsync(fd)!=-1 || cp32_errno!=EBADF)return 3;
+    if(fsync(fd)!=-1 || errno!=EBADF)return 3;
     return write(1,"Sync OK\n",8)==8 ? 0:4;
   }
   if(option(argc,argv,"--rename")) {
@@ -499,7 +499,7 @@ int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_service
     if(!r)write(1,"File IO OK\n",11);
     else {
       /* Preserve errno before writing the diagnostic itself. */
-      unsigned error=cp32_errno;
+      unsigned error=errno;
       char message[]="File IO stage=00 errno=00\n";
       message[14]='0'+r/10;message[15]='0'+r%10;
       message[24]='0'+error%10;message[23]='0'+(error/10)%10;
@@ -524,8 +524,8 @@ int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_service
     int pid;char a[8];
     const char *next[]={"hello","--exec-child",0};
     if(io_init(s) || !s->getpid || (pid=s->getpid())<=0)return 1;
-    if(execv("/missing",next)!=-1 || cp32_errno!=ENOENT || s->getpid()!=pid)return 1;
-    if(execv("/readme",next)!=-1 || cp32_errno!=EACCES)return 1;
+    if(execv("/missing",next)!=-1 || errno!=ENOENT || s->getpid()!=pid)return 1;
+    if(execv("/readme",next)!=-1 || errno!=EACCES)return 1;
     if(option(argc,argv,"--exec-fail"))return write(1,"Exec failure recovery OK\n",24)==24 ? 0:1;
     if(open("/readme")!=3 || read(3,a,5)!=5)return 1;
     /* Pass the original PID as an argv string; next image verifies identity. */
@@ -546,25 +546,25 @@ int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_service
     int fd[4],k;char a[8],b[8];
     if(io_init(s))return 1;
     for(k=0;k<4;k++)if((fd[k]=open("/readme"))!=k+3)return 1;
-    if(open("/readme")!=-1 || cp32_errno!=EMFILE)return 1;
+    if(open("/readme")!=-1 || errno!=EMFILE)return 1;
     if(read(fd[0],a,5)!=5 || read(fd[1],b,5)!=5)return 1;
     for(k=0;k<5;k++)if(a[k]!=b[k])return 1;
     if(lseek(fd[0],0,1)!=5 || lseek(fd[1],0,1)!=5 ||
        lseek(fd[0],-1,2)!=60 || read(fd[0],a,8)!=1 || a[0]!='\n' ||
        read(fd[0],a,8)!=0)return 1;
-    if(close(fd[0]) || close(fd[0])!=-1 || cp32_errno!=EBADF)return 1;
-    if(open("/missing")!=-1 || cp32_errno!=ENOENT)return 1;
-    if(open("/boot")!=-1 || cp32_errno!=EISDIR)return 1;
+    if(close(fd[0]) || close(fd[0])!=-1 || errno!=EBADF)return 1;
+    if(open("/missing")!=-1 || errno!=ENOENT)return 1;
+    if(open("/boot")!=-1 || errno!=EISDIR)return 1;
     /* Deliberately leave three handles to exercise normal-exit cleanup. */
     return write(1,"File API OK\n",12)==12 ? 0 : 1;
   }
   if(option(argc,argv,"--errno")) {
     char byte;
     if(io_init(s)) return 1;
-    if(read(1,&byte,1)!=-1 || cp32_errno!=EBADF ||
-       write(1,0,1)!=-1 || cp32_errno!=EFAULT ||
-       readline(&byte,1)!=-1 || cp32_errno!=EINVAL ||
-       write(1,0,0)!=0 || cp32_errno!=EINVAL) return 1;
+    if(read(1,&byte,1)!=-1 || errno!=EBADF ||
+       write(1,0,1)!=-1 || errno!=EFAULT ||
+       readline(&byte,1)!=-1 || errno!=EINVAL ||
+       write(1,0,0)!=0 || errno!=EINVAL) return 1;
     return write(1,"I/O errno OK\n",13)==13 ? 0 : 1;
   }
   if(option(argc,argv,"--line")) {

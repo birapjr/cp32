@@ -11,30 +11,30 @@ static __attribute__((noinline)) int option(unsigned argc,char **argv,const char
   return !name[i] && !argv[1][i];
 }
 /* Retain exits until the real process table fills, then collect/reuse slots. */
-static int zombie_test(const struct cp32_app_services *s)
+static int zombie_test(const struct app_services *s)
 {
   int ids[32],count=0,pid,status,i;
   while(count<32) {
     pid=fork();
-    if(pid<0){if(cp32_errno!=11)return 231;break;}
+    if(pid<0){if(errno!=11)return 231;break;}
     if(!pid)s->exit(count);
     ids[count++]=pid;
   }
   if(count<9 || count==32)return 232;
   pid=ids[count-1];
-  if(kill(pid,0) || waitpid(pid,(int *)1,0)!=-1 || cp32_errno!=14 ||
+  if(kill(pid,0) || waitpid(pid,(int *)1,0)!=-1 || errno!=14 ||
      kill(pid,0))return 233;
   if(waitpid(pid,&status,0)!=pid || status!=((count-1)<<8) ||
-     kill(pid,0)!=-1 || cp32_errno!=3)return 234;
+     kill(pid,0)!=-1 || errno!=3)return 234;
   pid=fork();if(pid<0)return 235;if(!pid)s->exit(77);
   if(waitpid(pid,&status,0)!=pid || status!=(77<<8))return 236;
   for(i=count-2;i>=0;i--)if(waitpid(ids[i],&status,0)!=ids[i] || status!=(i<<8))return 237;
-  if(wait(&status)!=-1 || cp32_errno!=10)return 238;
+  if(wait(&status)!=-1 || errno!=10)return 238;
   pid=fork();if(pid<0)return 239;if(!pid)s->exit(55);
   if(waitpid(pid,&status,0)!=pid || status!=(55<<8))return 240;
   return write(1,"Zombie wait OK\n",15)==15 ? 0:241;
 }
-int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_services *s)
+int app_main(unsigned argc,char **argv,char **envp,const struct app_services *s)
 {
   unsigned i,n;
   if(!s || s->version<1 || s->version>36 || !s->write || !s->exit || started)return 1;

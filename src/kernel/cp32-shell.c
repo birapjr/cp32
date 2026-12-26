@@ -12,22 +12,22 @@
 #include "../apps/hello/abi.h"
 #include <string.h>
 #include <minix/com.h>
-#include <minix/cp32_mm.h>
+#include <minix/mm.h>
 #include <minix/callnr.h>
 #include <errno.h>
 extern int _sendrec(int dest, message *m);
-static int cp32_shell_input_fd=-1;
-static char cp32_tty_line[64];
-static struct cp32_fproc cp32_shell_state={.pid=2,.root_inode=1,.mask=0022,.cwd="/"};
-static struct cp32_fproc cp32_root_files;
-static struct cp32_fproc *cp32_active_files=&cp32_root_files;
-#define app_state (*cp32_active_files)
-#define cp32_shell_cwd cp32_shell_state.cwd
-static char cp32_shell_previous[MINIX_PATH_MAX+1];
-static unsigned cp32_tty_line_len;
-static char cp32_shell_output[256];
-static unsigned cp32_shell_output_len;
-static int cp32_shell_usb_only;
+static int shell_input_fd=-1;
+static char tty_line[64];
+static struct fproc shell_state={.pid=2,.root_inode=1,.mask=0022,.cwd="/"};
+static struct fproc root_files;
+static struct fproc *active_files=&root_files;
+#define app_state (*active_files)
+#define shell_cwd shell_state.cwd
+static char shell_previous[MINIX_PATH_MAX+1];
+static unsigned tty_line_len;
+static char shell_output[256];
+static unsigned shell_output_len;
+static int shell_usb_only;
 IRAM_EXT static int shell_tty_io(int operation, char *buffer, int count);
 
 /* TTY is the only runtime LCD owner. Batch command output in FS memory,
@@ -35,20 +35,20 @@ IRAM_EXT static int shell_tty_io(int operation, char *buffer, int count);
 IRAM_EXT static void shell_flush(void)
 {
   int result;
-  if (cp32_shell_output_len == 0) return;
-  result = shell_tty_io(DEV_WRITE, cp32_shell_output,
-                           cp32_shell_output_len);
-  if (result != (int)cp32_shell_output_len)
+  if (shell_output_len == 0) return;
+  result = shell_tty_io(DEV_WRITE, shell_output,
+                           shell_output_len);
+  if (result != (int)shell_output_len)
     panic("shell TTY write failed", result);
-  cp32_shell_output_len = 0;
+  shell_output_len = 0;
 }
 
 IRAM_EXT static void shell_display(const char *s)
 {
-  if(cp32_shell_usb_only)return;
+  if(shell_usb_only)return;
   while (*s) {
-    if (cp32_shell_output_len == sizeof(cp32_shell_output)) shell_flush();
-    cp32_shell_output[cp32_shell_output_len++] = *s++;
+    if (shell_output_len == sizeof(shell_output)) shell_flush();
+    shell_output[shell_output_len++] = *s++;
   }
 }
 
@@ -123,13 +123,13 @@ IRAM_EXT static int shell_disk_write(unsigned offset,const char *p,int n)
 #include "app-payload.h"
 IRAM_EXT __attribute__((noinline)) static void shell_update_apps(void)
 {
-  unsigned i,count=sizeof(cp32_update_entries)/sizeof(cp32_update_entries[0]);int r;
+  unsigned i,count=sizeof(update_entries)/sizeof(update_entries[0]);int r;
   shell_print("Updating /boot applications; keep power on.\r\n");
   for(i=0;i<=count;i++) {
-    shell_print(i==count ? "/readme":cp32_update_entries[i].path);shell_flush();
+    shell_print(i==count ? "/readme":update_entries[i].path);shell_flush();
     r=i==count ? update_readme(shell_disk_read,shell_disk_write,root_capacity()):
       update_one(shell_disk_read,shell_disk_write,
-                      root_capacity(),&cp32_update_entries[i]);
+                      root_capacity(),&update_entries[i]);
     if(r<0) {
       char number[4];unsigned error=-r;
       number[0]='0'+error/10;number[1]='0'+error%10;number[2]=0;
@@ -158,7 +158,7 @@ IRAM_EXT __attribute__((noinline)) static void shell_chmod(const char *args)
   name[n]=0;if(!n)goto usage;
   while(*args==' ' || *args=='\t')args++;
   if(*args)goto usage;
-  r=minix_abspath(cp32_shell_cwd,name,path);
+  r=minix_abspath(shell_cwd,name,path);
   if(!r)r=minix_chmod(shell_disk_read,shell_disk_write,
                           root_capacity(),path,mode);
   if(r<0) {
@@ -183,11 +183,11 @@ IRAM_EXT static void shell_rename(const char *args)
     name[n]=0;
     if(n==start || (n-start==1 && name[start]=='.') ||
        (n-start==2 && name[start]=='.' && name[start+1]=='.'))goto usage;
-    r=minix_abspath(cp32_shell_cwd,name,paths[k]);if(r)goto failure;
+    r=minix_abspath(shell_cwd,name,paths[k]);if(r)goto failure;
   }
   while(*args==' ' || *args=='\t')args++;
   if(*args)goto usage;
-  r=fproc_move(&cp32_shell_state,&app_state,cp32_shell_previous,shell_disk_read,shell_disk_write,
+  r=fproc_move(&shell_state,&app_state,shell_previous,shell_disk_read,shell_disk_write,
                       root_capacity(),paths[0],paths[1]);
 failure:
   if(r<0) {
@@ -212,7 +212,7 @@ IRAM_EXT __attribute__((noinline)) static void shell_copy(const char *args)
     name[n]=0;
     if(n==start || (n-start==1 && name[start]=='.') ||
        (n-start==2 && name[start]=='.' && name[start+1]=='.'))goto usage;
-    r=minix_abspath(cp32_shell_cwd,name,paths[k]);if(r)goto failure;
+    r=minix_abspath(shell_cwd,name,paths[k]);if(r)goto failure;
   }
   while(*args==' ' || *args=='\t')args++;
   if(*args)goto usage;
@@ -240,7 +240,7 @@ IRAM_EXT __attribute__((noinline)) static void shell_mkdir(const char *args)
   while(*args==' ' || *args=='\t')args++;
   if(*args || n==start || (n-start==1 && name[start]=='.') ||
      (n-start==2 && name[start]=='.' && name[start+1]=='.'))goto usage;
-  r=minix_abspath(cp32_shell_cwd,name,path);
+  r=minix_abspath(shell_cwd,name,path);
   if(!r)r=minix_mkdir(shell_disk_read,shell_disk_write,
                            root_capacity(),path);
   if(r<0) {
@@ -264,10 +264,10 @@ IRAM_EXT static void shell_remove(const char *args,int directory)
   while(*args==' ' || *args=='\t')args++;
   if(*args || n==start || (n-start==1 && name[start]=='.') ||
      (n-start==2 && name[start]=='.' && name[start+1]=='.'))goto usage;
-  r=minix_abspath(cp32_shell_cwd,name,path);
+  r=minix_abspath(shell_cwd,name,path);
   if(!r)r=directory ?
     minix_rmdir(shell_disk_read,shell_disk_write,
-                     root_capacity(),path,cp32_shell_cwd):
+                     root_capacity(),path,shell_cwd):
     minix_unlink(shell_disk_read,shell_disk_write,
                      root_capacity(),path);
   if(r<0) {
@@ -303,8 +303,8 @@ IRAM_EXT static void shell_link(const char *args)
     (n-start==2 && name[start]=='.' && name[start+1]=='.'))goto usage;
   while(*args==' ' || *args=='\t')args++;
   if(*args)goto usage;
-  r=minix_abspath(cp32_shell_cwd,source,path);
-  if(!r)r=minix_abspath(cp32_shell_cwd,name,destination);
+  r=minix_abspath(shell_cwd,source,path);
+  if(!r)r=minix_abspath(shell_cwd,name,destination);
   if(!r)r=minix_link(shell_disk_read,shell_disk_write,
                               root_capacity(),path,destination);
   if(r<0) {
@@ -332,7 +332,7 @@ IRAM_EXT __attribute__((noinline)) static void shell_truncate(const char *args)
   }
   while(*args==' ' || *args=='\t')args++;
   if(!digits || *args)goto usage;
-  r=minix_abspath(cp32_shell_cwd,name,path);
+  r=minix_abspath(shell_cwd,name,path);
   if(!r)r=minix_truncate(shell_disk_read,shell_disk_write,
                              root_capacity(),path,length);
   if(r<0) {
@@ -358,7 +358,7 @@ IRAM_EXT __attribute__((noinline)) static void shell_append(const char *args)
   name[length]=0;if(!length || !*args)goto usage;args++;
   for(n=0;n<=64 && args[n];n++){}
   if(!n || n>64)goto usage;
-  r=minix_abspath(cp32_shell_cwd,name,path);
+  r=minix_abspath(shell_cwd,name,path);
   if(!r)r=minix_append(shell_disk_read,shell_disk_write,
                            root_capacity(),path,args,n);
   if(r<0) {
@@ -389,7 +389,7 @@ IRAM_EXT __attribute__((noinline)) static void shell_create(const char *args)
   if(*args)args++;
   for(n=0;n<=64 && args[n];n++){}
   if(n>64)goto usage;
-  r=minix_abspath(cp32_shell_cwd,name,path);
+  r=minix_abspath(shell_cwd,name,path);
   if(!r)r=minix_create(shell_disk_read,shell_disk_write,
                            root_capacity(),path,args,n);
   if(r<0) {
@@ -422,7 +422,7 @@ IRAM_EXT __attribute__((noinline)) static void shell_patch(const char *args)
   args++; /* remaining text is literal, including additional spaces */
   for(n=0;args[n] && n<=64;n++){}
   if(!n || n>64)goto usage;
-  r=minix_abspath(cp32_shell_cwd,name,path);
+  r=minix_abspath(shell_cwd,name,path);
   if(!r)r=minix_patch(shell_disk_read,shell_disk_write,
                           root_capacity(),path,offset,args,n);
   if(r<0) {
@@ -441,7 +441,7 @@ usage:
 
 IRAM_EXT __attribute__((noinline)) static void shell_df(void)
 {
-  struct cp32_minix_space info;int r;
+  struct minix_space info;int r;
   r=minix_space_read(shell_disk_read,root_capacity(),&info);
   if(r){shell_print("Space read failed: ");shell_print_u32((uint32_t)-r);}
   else {
@@ -456,7 +456,7 @@ IRAM_EXT __attribute__((noinline)) static void shell_stat(const char *path)
 {
   struct minix_stat info;
   char full[MINIX_PATH_MAX+1];
-  int result = minix_abspath(cp32_shell_cwd,path,full);
+  int result = minix_abspath(shell_cwd,path,full);
   if (!result) result = minix_stat(shell_disk_read, root_capacity(), full, &info);
   if (result) {
     shell_print("Stat failed: ");
@@ -478,7 +478,7 @@ IRAM_EXT __attribute__((noinline)) static void shell_stat(const char *path)
 
 IRAM_EXT __attribute__((noinline)) static void shell_fsinfo(void)
 {
-  struct cp32_minix_super super;
+  struct minix_super super;
   int result = minix_super_read(shell_disk_read,
                                     root_capacity(), &super);
   switch (result) {
@@ -497,10 +497,10 @@ IRAM_EXT __attribute__((noinline)) static void shell_fsinfo(void)
 
 IRAM_EXT static void shell_ls(const char *path)
 {
-  struct cp32_dir dir=DIR_INIT;
-  struct cp32_dirent entry;
+  struct dir dir=DIR_INIT;
+  struct dirent entry;
   char full[MINIX_PATH_MAX+1];
-  int result = minix_abspath(cp32_shell_cwd,path,full);
+  int result = minix_abspath(shell_cwd,path,full);
   if (!result) {
     result=opendir(shell_disk_read,root_capacity(),full,&dir);
   }
@@ -525,7 +525,7 @@ IRAM_EXT static int shell_disk_check(void)
 {
 #if !ROOT_RAM
   /* Real media diagnostics are read-only; never overwrite a mounted volume. */
-  struct cp32_minix_super super;
+  struct minix_super super;
   cache_invalidate();
   return minix_super_read(shell_disk_read,root_capacity(),&super) ? EIO:OK;
 #else
@@ -660,7 +660,7 @@ IRAM_EXT __attribute__((noinline)) static void shell_wc(const char *args)
   } else if(args[0]=='-') goto usage;
   if(!*args) goto usage;
   if(!flags) flags=7;
-  result=minix_abspath(cp32_shell_cwd,args,full);
+  result=minix_abspath(shell_cwd,args,full);
   if(!result) {
     fd=shell_open_file(full);
     if(fd<0) result=fd;
@@ -757,47 +757,47 @@ IRAM_EXT void shell_app_files_reset(void)
 IRAM_EXT int shell_app_files_start(unsigned pid)
 {
   int r;
-  cp32_shell_state.input=cp32_shell_input_fd+1;
-  r=fproc_clone(&app_state,&cp32_shell_state,pid);
-  cp32_shell_state.input=0; /* shell launch owns the original redirect handle */
+  shell_state.input=shell_input_fd+1;
+  r=fproc_clone(&app_state,&shell_state,pid);
+  shell_state.input=0; /* shell launch owns the original redirect handle */
   return r;
 }
 /* FS serializes registry changes with its file/cache operations. MM invokes
  * clone_launch only while FS is blocked in the initial launch handshake. */
-IRAM_EXT int shell_clone_launch(struct cp32_fproc *dst,unsigned pid)
+IRAM_EXT int shell_clone_launch(struct fproc *dst,unsigned pid)
 {
   int r;
-  cp32_shell_state.input=cp32_shell_input_fd+1;
-  r=fproc_clone(dst,&cp32_shell_state,pid);
-  cp32_shell_state.input=0;
-  if(!r){dst->suspended=cp32_fproc_suspended;cp32_fproc_suspended=dst;}
+  shell_state.input=shell_input_fd+1;
+  r=fproc_clone(dst,&shell_state,pid);
+  shell_state.input=0;
+  if(!r){dst->suspended=fproc_suspended;fproc_suspended=dst;}
   return r ? fs_errno(r):0;
 }
 IRAM_EXT int shell_clone_process(struct proc *parent,struct proc *child)
 {
-  struct cp32_fork_state *lifecycle=child->p_files->lifecycle;
+  struct fork_state *lifecycle=child->p_files->lifecycle;
   int r=fproc_clone(child->p_files,parent->p_files,(unsigned)child->p_pid);
   child->p_files->lifecycle=lifecycle;
-  if(!r){child->p_files->suspended=cp32_fproc_suspended;cp32_fproc_suspended=child->p_files;}
+  if(!r){child->p_files->suspended=fproc_suspended;fproc_suspended=child->p_files;}
   return r ? fs_errno(r):0;
 }
 IRAM_EXT void runtime_select_fs(struct proc *p)
 {
-  struct cp32_fproc *next=p->p_files,**link=&cp32_fproc_suspended;
-  if(next==cp32_active_files)return;
+  struct fproc *next=p->p_files,**link=&fproc_suspended;
+  if(next==active_files)return;
   while(*link && *link!=next)link=&(*link)->suspended;
   if(!*link)panic("FS owner",NO_NUM);
   *link=next->suspended;
-  if(cp32_active_files->pid) {
-    cp32_active_files->suspended=cp32_fproc_suspended;
-    cp32_fproc_suspended=cp32_active_files;
+  if(active_files->pid) {
+    active_files->suspended=fproc_suspended;
+    fproc_suspended=active_files;
   }
-  cp32_active_files=next;next->suspended=0;
+  active_files=next;next->suspended=0;
 }
 IRAM_EXT void shell_drop_process(struct proc *p)
 {
-  struct cp32_fproc *files=p->p_files,**link=&cp32_fproc_suspended;
-  if(files==cp32_active_files)cp32_active_files=&cp32_root_files;
+  struct fproc *files=p->p_files,**link=&fproc_suspended;
+  if(files==active_files)active_files=&root_files;
   else {
     while(*link && *link!=files)link=&(*link)->suspended;
     if(!*link)panic("FS exit owner",NO_NUM);
@@ -805,34 +805,34 @@ IRAM_EXT void shell_drop_process(struct proc *p)
   }
   fproc_exit(files);files->suspended=0;
 }
-IRAM_EXT struct cp32_fproc *shell_app_files_current(void)
-{ return cp32_active_files; }
+IRAM_EXT struct fproc *shell_app_files_current(void)
+{ return active_files; }
 /* MINIX FS do_fork clones once. Each process retains this address across
  * image switches; the suspended list indexes inactive namespace records. */
-int shell_app_files_fork(struct cp32_fproc *child,unsigned pid)
+int shell_app_files_fork(struct fproc *child,unsigned pid)
 {
-  int r=fproc_clone(child,cp32_active_files,pid);
+  int r=fproc_clone(child,active_files,pid);
   if(r)return fs_errno(r);
-  cp32_active_files->suspended=cp32_fproc_suspended;
-  cp32_fproc_suspended=cp32_active_files;
-  cp32_active_files=child;
+  active_files->suspended=fproc_suspended;
+  fproc_suspended=active_files;
+  active_files=child;
   return 0;
 }
-void shell_app_files_exchange(struct cp32_fproc *other)
+void shell_app_files_exchange(struct fproc *other)
 {
-  struct cp32_fproc **link=&cp32_fproc_suspended;
+  struct fproc **link=&fproc_suspended;
   while(*link && *link!=other)link=&(*link)->suspended;
   if(!*link || !other->pid)panic("FS process owner",NO_NUM);
   *link=other->suspended;
-  cp32_active_files->suspended=cp32_fproc_suspended;
-  cp32_fproc_suspended=cp32_active_files;
-  cp32_active_files=other;other->suspended=0;
+  active_files->suspended=fproc_suspended;
+  fproc_suspended=active_files;
+  active_files=other;other->suspended=0;
 }
-void shell_app_files_restore(struct cp32_fproc *parent)
+void shell_app_files_restore(struct fproc *parent)
 {
-  struct cp32_fproc *child=cp32_active_files;
+  struct fproc *child=active_files;
   shell_app_files_exchange(parent);
-  cp32_fproc_suspended=child->suspended;
+  fproc_suspended=child->suspended;
   fproc_exit(child);
 }
 IRAM_EXT void shell_app_files_exec(void)
@@ -848,21 +848,21 @@ IRAM_EXT void shell_exec_close(int fd) {fd_close(fd);}
 #endif
 
 /* Both records are nine 32-bit unsigned fields in the same declared order. */
-typedef char cp32_stat_layout_check[(sizeof(struct cp32_app_stat)==
+typedef char stat_layout_check[(sizeof(struct app_stat)==
                                     sizeof(struct minix_stat)) ? 1 : -1];
 IRAM_EXT int shell_app_file(unsigned op,int fd,void *buffer,unsigned arg)
 {
 #if ROOT_RAM
-  cp32_disk_writer write=0;
+  disk_writer write=0;
 #else
-  cp32_disk_writer write=shell_disk_write;
+  disk_writer write=shell_disk_write;
 #endif
   if(op==APP_TIME || op==APP_STIME) {
     if(op==APP_STIME && app_state.euid)return -1;
     return shell_clock(op==APP_STIME,buffer);
   }
   if(op==APP_UTIME) {
-    struct cp32_app_utime_request *q=buffer;unsigned now;int r=shell_clock(0,&now);
+    struct app_utime_request *q=buffer;unsigned now;int r=shell_clock(0,&now);
     return r ? r:fproc_utime(&app_state,shell_disk_read,write,
       root_capacity(),q->path,q->atime,q->mtime,now,q->current);
   }
@@ -873,12 +873,12 @@ IRAM_EXT int shell_app_file(unsigned op,int fd,void *buffer,unsigned arg)
     return shell_disk_io(DEV_SYNC,0,0,0)==OK ? 0:-5;
   }
   if(op==APP_RENAME) {
-    struct cp32_app_link_request *q=buffer;
-    int r=fproc_move(&app_state,&cp32_shell_state,cp32_shell_previous,
+    struct app_link_request *q=buffer;
+    int r=fproc_move(&app_state,&shell_state,shell_previous,
       shell_disk_read,write,root_capacity(),q->source,q->destination);
     return r ? fs_errno(r):0;
   }
-  if(op==APP_RMDIR)return fproc_rmdir(&app_state,&cp32_shell_state,
+  if(op==APP_RMDIR)return fproc_rmdir(&app_state,&shell_state,
       shell_disk_read,write,root_capacity(),buffer);
   return fproc_file(&app_state,shell_disk_read,write,
                           root_capacity(),op,fd,buffer,arg);
@@ -1007,7 +1007,7 @@ IRAM_EXT static void shell_launch(const char *args,int mode)
    * The bootstrap environment currently has the single fixed PATH=/boot. */
   p=(char *)argv[0];
   while(*p && *p!='/') p++;
-  result=minix_abspath(mode==2 && !*p ? "/boot" : cp32_shell_cwd,
+  result=minix_abspath(mode==2 && !*p ? "/boot" : shell_cwd,
                            hello ? "/boot/hello" : argv[0],full);
   if(result) { shell_print("Invalid executable path\r\n"); return; }
   suite=argc==2 && !strcmp(argv[1],"--t") && !strcmp(full,"/boot/hello");
@@ -1025,13 +1025,13 @@ IRAM_EXT static void shell_launch(const char *args,int mode)
     return;
   }
   if(!result && input_path) {
-    result=minix_abspath(cp32_shell_cwd,input_path,full);
-    if(!result) cp32_shell_input_fd=shell_open_file(full);
-    if(result || cp32_shell_input_fd<0) {
+    result=minix_abspath(shell_cwd,input_path,full);
+    if(!result) shell_input_fd=shell_open_file(full);
+    if(result || shell_input_fd<0) {
       fd_close(fd);shell_print("Cannot open input\r\n");return;
     }
   }
-  if(suite){shell_flush();cp32_shell_usb_only=1;}
+  if(suite){shell_flush();shell_usb_only=1;}
   if(!result) result=application_run(shell_app_read,&fd,info.size,
                                         argc,argv,shell_app_output,&status);
   if(!result && suite) {
@@ -1040,7 +1040,7 @@ IRAM_EXT static void shell_launch(const char *args,int mode)
       if(status<0)result=-1;
     } else {shell_print("[TEST unavailable: update hello]\r\n");status=201;}
   }
-  if(cp32_shell_input_fd>=0) {fd_close(cp32_shell_input_fd);cp32_shell_input_fd=-1;}
+  if(shell_input_fd>=0) {fd_close(shell_input_fd);shell_input_fd=-1;}
   fd_close(fd);
   if(result) shell_print(hello ? "Hello load failed\r\n" : "Application load failed\r\n");
   else {
@@ -1050,7 +1050,7 @@ IRAM_EXT static void shell_launch(const char *args,int mode)
     shell_print("\r\n");
   }
   if(suite) {
-    cp32_shell_usb_only=0;
+    shell_usb_only=0;
     shell_display("\r\n");
     shell_display(!result && !status ? "[TEST ALL PASS]\r\n":"[TEST FAIL]\r\n");
   }
@@ -1073,7 +1073,7 @@ IRAM_EXT static void shell_show(const char *name,int mode,unsigned count,int byt
   unsigned i, n, printed = 0;
   int result, newline = 1;
   char full[MINIX_PATH_MAX+1];
-  result = minix_abspath(cp32_shell_cwd,name,full);
+  result = minix_abspath(shell_cwd,name,full);
   if (!result) {
     fd=shell_open_file(full);
     if(fd<0) result=fd;
@@ -1232,22 +1232,22 @@ IRAM_EXT __attribute__((noinline)) static void shell_cd(const char *path)
   char next[MINIX_PATH_MAX+1];
   int previous = strcmp(path, "-") == 0;
   int result;
-  if (previous && !cp32_shell_previous[0]) {
+  if (previous && !shell_previous[0]) {
     shell_print("No previous directory\r\n");
     return;
   }
-  strcpy(next, cp32_shell_cwd);
+  strcpy(next, shell_cwd);
   result = minix_chdir(shell_disk_read, root_capacity(),
-                           next, previous ? cp32_shell_previous : path);
+                           next, previous ? shell_previous : path);
   if (result) {
     shell_print("Directory change failed: ");
     shell_print_u32((unsigned)-result); shell_print("\r\n");
     return;
   }
-  strcpy(cp32_shell_previous, cp32_shell_cwd);
-  strcpy(cp32_shell_cwd, next);
+  strcpy(shell_previous, shell_cwd);
+  strcpy(shell_cwd, next);
   if (previous) {
-    shell_print(cp32_shell_cwd); shell_print("\r\n");
+    shell_print(shell_cwd); shell_print("\r\n");
   }
 }
 
@@ -1271,7 +1271,7 @@ IRAM_EXT __attribute__((noinline)) static void shell_cmp(const char *args)
   while(*args==' ' || *args=='\t') args++;
   if(*args) goto usage;
   for(i=0;i<2;i++) {
-    result=minix_abspath(cp32_shell_cwd,names[i],full);
+    result=minix_abspath(shell_cwd,names[i],full);
     if(result) goto done;
     fd[i]=shell_open_file(full);
     if(fd[i]<0) { result=fd[i]; goto done; }
@@ -1345,18 +1345,18 @@ IRAM_EXT __attribute__((noinline)) static void shell_touch(const char *name)
 {
   unsigned now;int r;char path[256];
 #if ROOT_RAM
-  cp32_disk_writer writer=0;
+  disk_writer writer=0;
 #else
-  cp32_disk_writer writer=shell_disk_write;
+  disk_writer writer=shell_disk_write;
 #endif
   r=shell_clock(0,&now);
-  if(!r)r=fproc_utime(&cp32_shell_state,shell_disk_read,writer,
+  if(!r)r=fproc_utime(&shell_state,shell_disk_read,writer,
                            root_capacity(),name,0,0,now,1);
 #if !ROOT_RAM
   if(r==-2 && *name) {
-    r=minix_abspath(cp32_shell_cwd,name,path);
+    r=minix_abspath(shell_cwd,name,path);
     if(!r)r=minix_create(shell_disk_read,writer,root_capacity(),path,0,0);
-    if(!r)r=fproc_utime(&cp32_shell_state,shell_disk_read,writer,
+    if(!r)r=fproc_utime(&shell_state,shell_disk_read,writer,
                              root_capacity(),name,0,0,now,1);
   }
 #else
@@ -1468,7 +1468,7 @@ IRAM_EXT static void shell_command(const char *line)
   } else if (strcmp(line, "stat") == 0) {
     shell_print("Usage: stat pathname\r\n");
   } else if (strcmp(line, "pwd") == 0) {
-    shell_print(cp32_shell_cwd); shell_print("\r\n");
+    shell_print(shell_cwd); shell_print("\r\n");
   } else if (strcmp(line, "cd") == 0 ||
              (line[0]=='c' && line[1]=='d' && line[2]==' ')) {
     shell_cd(line[2] ? line+3 : "/");
@@ -1599,17 +1599,17 @@ IRAM_EXT void tty_read_client(void)
     for (i = 0; i < count; i++) {
       char ch = input[i];
       if (ch == '\n') {
-        cp32_tty_line[cp32_tty_line_len] = '\0';
-        usbj_print("[TTY line="); usbj_print(cp32_tty_line); usbj_print("]\r\n");
+        tty_line[tty_line_len] = '\0';
+        usbj_print("[TTY line="); usbj_print(tty_line); usbj_print("]\r\n");
         if (overflow) shell_print("Command too long\r\n");
-        else shell_command(cp32_tty_line);
+        else shell_command(tty_line);
         shell_display("$ ");
         shell_flush();
-        cp32_tty_line_len = 0;
+        tty_line_len = 0;
         overflow = 0;
       } else if (ch >= 0x20 && ch <= 0x7E) {
-        if (cp32_tty_line_len < sizeof(cp32_tty_line) - 1)
-          cp32_tty_line[cp32_tty_line_len++] = ch;
+        if (tty_line_len < sizeof(tty_line) - 1)
+          tty_line[tty_line_len++] = ch;
         else overflow = 1;
       }
     }

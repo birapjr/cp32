@@ -30,7 +30,7 @@ struct proc {
  int runtime_owned;
 };
 static struct proc procs[7],*current_proc,*proc_ptr;
-static volatile struct proc *cp32_irq_return_proc;
+static volatile struct proc *irq_return_proc;
 static int k_reenter;
 static int runtime_is_app(const struct proc *p){return p && p->runtime_owned;}
 static void application_exit(int status){(void)status;assert(0);}
@@ -38,12 +38,12 @@ static void application_exit(int status){(void)status;assert(0);}
 tests = r'''
 static void setup(unsigned n){
  memset(procs,0,sizeof(procs));current_proc=proc_ptr=procs+n;
- current_proc->runtime_owned=1;k_reenter=0;cp32_irq_return_proc=procs+1;
+ current_proc->runtime_owned=1;k_reenter=0;irq_return_proc=procs+1;
 }
 static void denied(unsigned cause,unsigned pc,unsigned ps){
  struct proc before[7];memcpy(before,procs,sizeof(procs));
  assert(!application_fault(cause,pc,ps));
- assert(!memcmp(before,procs,sizeof(procs)) && cp32_irq_return_proc==procs+1);
+ assert(!memcmp(before,procs,sizeof(procs)) && irq_return_proc==procs+1);
 }
 int main(void){
  unsigned causes[]={0,6,9,28,29},signals[]={4,8,10,11,11};
@@ -55,7 +55,7 @@ int main(void){
   assert(p->p_reg.a[1]==p->p_reg.sp && p->p_reg.a[15]==p->p_reg.sp);
   for(int j=0;j<16;j++)if(j!=1 && j!=15)assert(!p->p_reg.a[j]);
   assert(!p->p_reg.sar && !p->p_reg.lbeg && !p->p_reg.lend && !p->p_reg.lcount);
-  assert(cp32_irq_return_proc==p && !p->p_flags);
+  assert(irq_return_proc==p && !p->p_flags);
  }
  setup(3);
  for(unsigned cause=0;cause<40;cause++)if(cause!=0 && cause!=6 && cause!=9 && cause!=28 && cause!=29)denied(cause,APP_TEXT,0x110);

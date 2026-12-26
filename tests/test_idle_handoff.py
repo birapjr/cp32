@@ -43,10 +43,10 @@ struct proc {
     struct { uintptr_t pc, sp; } p_reg;
 };
 struct proc *proc_ptr, *current_proc;
-volatile struct proc *cp32_last_selected_fs;
-volatile int cp32_context_restore_gate;
+volatile struct proc *last_selected_fs;
+volatile int context_restore_gate;
 volatile int k_reenter;
-volatile uint32_t cp32_timer_irq_ticks;
+volatile uint32_t timer_irq_ticks;
 static jmp_buf exit_idle;
 static unsigned delays, restores, console_polls;
 static uintptr_t running_stack;
@@ -86,8 +86,8 @@ static int idle_keeps_owner(int owner_number, int paused)
         fs.p_reg.sp = 0x3FCD6D20;
     }
     proc_ptr = current_proc = &owner;
-    cp32_last_selected_fs = &fs; /* Retained from an earlier IRQ selection. */
-    cp32_context_restore_gate = 1;
+    last_selected_fs = &fs; /* Retained from an earlier IRQ selection. */
+    context_restore_gate = 1;
     k_reenter = 0;
     delays = restores = console_polls = 0;
     restore_owner = restore_frame = NIL_PROC;
@@ -111,7 +111,7 @@ static int selection_does_not_restore(void)
     struct proc fs = { FS_PROC_NR, 0, { 0x40378410, 0x3FCD6D50 } };
     proc_ptr = &fs; /* pick_proc() has published its choice. */
     current_proc = &owner;
-    cp32_context_restore_gate = 1;
+    context_restore_gate = 1;
     k_reenter = 0;
     restores = 0;
     running_stack = owner.p_reg.sp;

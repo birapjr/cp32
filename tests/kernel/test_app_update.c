@@ -21,7 +21,7 @@ int main(int argc,char **argv) {
  assert(argc==2);FILE *f=fopen(argv[1],"rb");assert(f);
  assert(fread(original,1,sizeof(original),f)==sizeof(original));fclose(f);
  for(unsigned i=0;i<sizeof(payload);i++)payload[i]=(unsigned char)(i*13);
- struct cp32_update_entry entry={"/boot/new",payload,sizeof(payload)};
+ struct update_entry entry={"/boot/new",payload,sizeof(payload)};
  struct minix_stat st;
  reset();assert(!update_one(read_disk,write_disk,sizeof(disk),&entry));
  assert(!minix_stat(read_disk,sizeof(disk),entry.path,&st) && st.size==sizeof(payload) && (st.mode&0777)==0555);
@@ -62,11 +62,11 @@ int main(int argc,char **argv) {
  fail=calls+1;assert(update_readme(read_disk,write_disk,sizeof(disk))<0);
 #ifdef TEST_PAYLOAD
  reset();
- for(unsigned i=0;i<sizeof(cp32_update_entries)/sizeof(cp32_update_entries[0]);i++)
-   assert(update_one(read_disk,write_disk,sizeof(disk),&cp32_update_entries[i])>=0);
+ for(unsigned i=0;i<sizeof(update_entries)/sizeof(update_entries[0]);i++)
+   assert(update_one(read_disk,write_disk,sizeof(disk),&update_entries[i])>=0);
  cache_invalidate();calls=0;
- for(unsigned i=0;i<sizeof(cp32_update_entries)/sizeof(cp32_update_entries[0]);i++)
-   assert(update_one(read_disk,write_disk,sizeof(disk),&cp32_update_entries[i])==1);
+ for(unsigned i=0;i<sizeof(update_entries)/sizeof(update_entries[0]);i++)
+   assert(update_one(read_disk,write_disk,sizeof(disk),&update_entries[i])==1);
  assert(!calls);
 #endif
  puts("application updater: install, verify/skip, replacement, hardlink/directory rejection and fault retry pass");

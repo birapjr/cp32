@@ -2,10 +2,10 @@
  * the write. This first write milestone uses synchronous device completion
  * instead of dirty buffers. Allocation, timestamps and POSIX write follow. */
 #include "fs.h"
-FS_TEXT int minix_patch(cp32_disk_reader read,cp32_disk_writer write,
+FS_TEXT int minix_patch(disk_reader read,disk_writer write,
     unsigned capacity,const char *path,unsigned offset,const char *bytes,unsigned n)
 {
-  struct cp32_minix_file file;
+  struct minix_file file;
   struct minix_stat info;
   unsigned zone,physical[2],length[2],count=0,done=0,i;int r;
   if(!read || !write || !path || !bytes || !n || n>64)

@@ -5,7 +5,7 @@
  * success; do not mix direct break changes with this allocator. Single-threaded.
  * malloc(0)/exhaustion returns NULL. free(NULL) is harmless. Reused bytes are
  * unspecified. Blocks have 16-byte alignment; free does not shrink the break. */
-int heap_init(const struct cp32_app_services *services);
+int heap_init(const struct app_services *services);
 void *malloc(unsigned size);
 void free(void *pointer);
 /* calloc checks multiplication overflow and clears reused storage.

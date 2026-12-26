@@ -6,7 +6,7 @@
 #include "fork.h"
 #include "application.h"
 #include "../fs/fproc.h"
-#include <minix/cp32_mm.h>
+#include <minix/mm.h>
 #include <minix/com.h>
 #include "../apps/hello/abi.h"
 static int app_endpoint=-1;
@@ -25,7 +25,7 @@ static volatile unsigned application_io_pins;
 IRAM_EXT unsigned application_window_busy(void)
 { return application_io_pins; }
 extern struct proc *current_proc;
-extern volatile struct proc *cp32_irq_return_proc;
+extern volatile struct proc *irq_return_proc;
 extern int _sendrec(int, message *);
 
 /* MINIX forkexit.c uses bounded PIDs independent of reusable table slots.
@@ -50,7 +50,7 @@ IRAM_EXT static int application_pid(void)
 IRAM_EXT static int application_times(struct proc *caller,message *m)
 {
   uintptr_t p=(uintptr_t)m->m1_p1;
-  struct cp32_app_times t;
+  struct app_times t;
   int saved;
   if(m->m1_i2 || (unsigned)m->m1_i3!=sizeof(t))return -22;
   if(p<APP_DATA || p>APP_TOP || sizeof(t)>APP_TOP-p)return -14;
@@ -181,7 +181,7 @@ IRAM_EXT struct proc *application_fault(unsigned cause,unsigned pc,unsigned ps)
   }
   if(exec_frame(owner,(reg_t)application_exit,APP_TOP-16,0)!=OK)return NIL_PROC;
   owner->p_fault_pc=pc;owner->p_fault_cause=cause;owner->p_exitstatus=signal;
-  cp32_irq_return_proc=owner;
+  irq_return_proc=owner;
   return owner;
 }
 
@@ -208,7 +208,7 @@ IRAM_EXT static unsigned application_fault_take(struct proc *owner)
   return signal;
 }
 
-static const struct cp32_app_services services={36,application_write,application_exit,application_getpid,application_getppid,application_sbrk,application_read,application_file};
+static const struct app_services services={36,application_write,application_exit,application_getpid,application_getppid,application_sbrk,application_read,application_file};
 
 /* Transactional foreground exec. Stage all bytes in MM-owned temporary memory
  * while the child is blocked in SENDREC; publish only after every read succeeds.
@@ -222,8 +222,8 @@ static const struct cp32_app_services services={36,application_write,application
 IRAM_EXT __attribute__((noinline)) static int application_replace(struct proc *child,message *request,
                                             uint32_t *floor,uint32_t *brk)
 {
-  struct cp32_app_exec_request copy;
-  struct cp32_image image;
+  struct app_exec_request copy;
+  struct image image;
   const char *argv[9],*env[]={"HOME=/","PATH=/boot","USER=root"};
   uintptr_t p=(uintptr_t)request->m1_p1;
   unsigned i,n=0,size,base;
@@ -290,11 +290,11 @@ IRAM_EXT __attribute__((noinline)) static int application_replace(struct proc *c
   return r;
 }
 
-IRAM_EXT int application_run(cp32_image_reader read,void *context,
-    uint32_t size,unsigned argc,const char *const argv[],cp32_app_output output,int *status)
+IRAM_EXT int application_run(image_reader read,void *context,
+    uint32_t size,unsigned argc,const char *const argv[],app_output output,int *status)
 {
   static const char *const environment[]={"HOME=/", "PATH=/boot", "USER=root"};
-  struct cp32_image image;
+  struct image image;
   struct proc *child;
   uint32_t sp;
   message m,resume;

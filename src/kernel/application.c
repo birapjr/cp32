@@ -10,7 +10,7 @@ static int app_busy;
 static volatile unsigned application_io_pins;
 static struct proc *application_io_owner;
 extern struct proc *current_proc;
-extern volatile struct proc *cp32_irq_return_proc;
+extern volatile struct proc *irq_return_proc;
 extern int _sendrec(int,message *);
 IRAM_EXT unsigned application_window_busy(void){return application_io_pins;}
 IRAM_EXT struct proc *application_window_owner(void){return application_io_owner;}
@@ -92,15 +92,15 @@ IRAM_EXT struct proc *application_fault(unsigned cause,unsigned pc,unsigned ps)
     case 9:signal=SIGBUS;break;case 28:case 29:signal=SIGSEGV;break;default:return NIL_PROC;}
   if(exec_frame(owner,(reg_t)application_exit,APP_TOP-16,0)!=OK)return NIL_PROC;
   owner->p_fault_pc=pc;owner->p_fault_cause=cause;owner->p_exitstatus=signal;
-  cp32_irq_return_proc=owner;return owner;
+  irq_return_proc=owner;return owner;
 }
-static const struct cp32_app_services services={38,application_write,application_exit,application_getpid,application_getppid,application_sbrk,application_read,application_file};
+static const struct app_services services={38,application_write,application_exit,application_getpid,application_getppid,application_sbrk,application_read,application_file};
 /* FS stages a complete executable into MM's allocation. It does not allocate
  * through MM (which is awaiting this reply), change a frame, or publish a task. */
-IRAM_EXT static int application_stage(struct cp32_runtime_exec *q)
+IRAM_EXT static int application_stage(struct runtime_exec *q)
 {
-  struct cp32_image image;const char *argv[9],*env[]={"HOME=/","PATH=/boot","USER=root"};
-  struct cp32_app_exec_request *copy=&q->request;
+  struct image image;const char *argv[9],*env[]={"HOME=/","PATH=/boot","USER=root"};
+  struct app_exec_request *copy=&q->request;
   uint32_t sp;unsigned i,n=0,size;int fd,r;const char *name,*scan;
   unsigned char *stage=(unsigned char *)(uintptr_t)(q->backing<<CLICK_SHIFT);
   if(copy->path[255])return -36;
@@ -126,11 +126,11 @@ IRAM_EXT static int application_span(const void *buffer,unsigned n)
   uintptr_t p=(uintptr_t)buffer;
   return p>=APP_DATA && p<=APP_TOP && n<=APP_TOP-p;
 }
-IRAM_EXT int application_run(cp32_image_reader read,void *context,
-    uint32_t size,unsigned argc,const char *const argv[],cp32_app_output output,int *status)
+IRAM_EXT int application_run(image_reader read,void *context,
+    uint32_t size,unsigned argc,const char *const argv[],app_output output,int *status)
 {
   static const char *const environment[]={"HOME=/","PATH=/boot","USER=root"};
-  struct cp32_image image;struct cp32_runtime_launch launch;message m;
+  struct image image;struct runtime_launch launch;message m;
   uint32_t sp;unsigned i;int r,source;struct proc *caller;const char *name,*scan;
   if(!argc || !argv || !output || !status || current_proc!=proc_addr(FS_PROC_NR) || app_busy)return -1;
   app_busy=1;
@@ -162,10 +162,10 @@ IRAM_EXT int application_run(cp32_image_reader read,void *context,
       trace_launch(LAUNCH_FS_DROP,m.m1_i1);
     }else{
       caller=source==MM_PROC_NR ? (m.m_type==MM_FS_EXEC ?
-        ((struct cp32_runtime_exec *)m.m1_p1)->caller:proc_addr(m.m1_i1)):proc_addr(source);
+        ((struct runtime_exec *)m.m1_p1)->caller:proc_addr(m.m1_i1)):proc_addr(source);
       r=runtime_is_app(caller) ? application_pin(caller):-3;
       if(!r){
-        if(source==MM_PROC_NR && m.m_type==MM_FS_EXEC)r=application_stage((struct cp32_runtime_exec *)m.m1_p1);
+        if(source==MM_PROC_NR && m.m_type==MM_FS_EXEC)r=application_stage((struct runtime_exec *)m.m1_p1);
         else if(source==MM_PROC_NR && m.m_type==MM_FS_READ)
           r=m.m1_i2<0 || m.m1_i2>64 || !application_span(m.m1_p1,m.m1_i2) ? -14:shell_app_poll(m.m1_p1,m.m1_i2);
         else if(source!=MM_PROC_NR && m.m_type==APP_FILE)r=application_file_request(&m);

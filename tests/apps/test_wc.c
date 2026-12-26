@@ -1,7 +1,7 @@
 #include <assert.h>
 #include <string.h>
 #include "io.h"
-int app_main(unsigned,char **,char **,const struct cp32_app_services *);
+int app_main(unsigned,char **,char **,const struct app_services *);
 static const char *text="one two\nthree\tlast";
 static unsigned at,used;static char output[128];static int mode;
 static int input(char *p,unsigned n) {
@@ -14,7 +14,7 @@ static int write_text(const char *p,unsigned n) {
  assert(used+n<sizeof(output));memcpy(output+used,p,n);used+=n;return n;
 }
 int main(int argc,char **argv) {
- struct cp32_app_services s={5,write_text,0,0,0,0,input,0};
+ struct app_services s={5,write_text,0,0,0,0,input,0};
  char *args[]={"wc",0,0};unsigned count=1;
  if(argc>1)mode=argv[1][0]-'0';
  if(mode==3){args[1]="-cw";count=2;}

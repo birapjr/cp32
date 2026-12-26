@@ -12,7 +12,7 @@ static __attribute__((noinline)) int option(unsigned argc,char **argv,const char
   return !name[i] && !argv[1][i];
 }
 /* Current process-lifecycle acceptance checks. */
-static int fork_test(const struct cp32_app_services *s,int exec_child)
+static int fork_test(const struct app_services *s,int exec_child)
 {
   volatile unsigned local=17;
   unsigned original=s->getpid();
@@ -38,16 +38,16 @@ static int fork_test(const struct cp32_app_services *s,int exec_child)
   }
   if(!getcwd(cwd,sizeof(cwd)) || cwd[0]!='/' || cwd[1] || umask(0022)!=0022)return 106;
   if(s->getpid()!=(int)original || local!=17 || *memory!=23 || started!=1)return 97;
-  if(waitpid(pid+1,&status,0)!=-1 || cp32_errno!=10)return 98;
+  if(waitpid(pid+1,&status,0)!=-1 || errno!=10)return 98;
   if(waitpid(pid,&status,0)!=pid || status!=(exec_child ? 0:7<<8))return 99;
-  if(waitpid(-1,&status,0)!=-1 || cp32_errno!=10)return 100;
+  if(waitpid(-1,&status,0)!=-1 || errno!=10)return 100;
   if(read(fd,&value,1)!=1 || value!=expected[1] || close(fd))return 101;
   if(s->sbrk(-16)==(void *)-1)return 102;
   return write(1,"Fork memory/file/wait OK\n",25)==25 ? 0:103;
 }
 /* Several exited children remain independently collectable. Short command
  * for the Cardputer keyboard; run twice to check parent-exit cleanup. */
-static int wait_test(const struct cp32_app_services *s)
+static int wait_test(const struct app_services *s)
 {
   int pids[8],i,pid,status;unsigned seen=0;
   for(i=0;i<8;i++) {
@@ -55,7 +55,7 @@ static int wait_test(const struct cp32_app_services *s)
     if(!pid)s->exit(i+1);
     pids[i]=pid;
   }
-  if(fork()!=-1 || cp32_errno!=11)return 108;
+  if(fork()!=-1 || errno!=11)return 108;
   if(waitpid(pids[3],&status,WNOHANG)!=pids[3] || status!=(4<<8))return 109;
   pid=fork();if(pid<0)return 110;if(!pid)s->exit(42);
   if(waitpid(pid,&status,0)!=pid || status!=(42<<8))return 111;
@@ -66,14 +66,14 @@ static int wait_test(const struct cp32_app_services *s)
     if(j==8 || j==3 || (seen&(1U<<j)) || status!=((j+1)<<8))return 112;
     seen|=1U<<j;
   }
-  if(wait(0)!=-1 || cp32_errno!=10)return 113;
+  if(wait(0)!=-1 || errno!=10)return 113;
   /* Leave one status behind: parent exit must discard it. */
   pid=fork();if(pid<0)return 114;if(!pid)s->exit(0);
   return write(1,"Wait children OK\n",17)==17 ? 0:115;
 }
 /* Exhaust backing images, exchange the deepest live pair, then unwind every
  * private continuation. Repeat to verify that released resources are reusable. */
-static __attribute__((noinline)) int depth_test(const struct cp32_app_services *s)
+static __attribute__((noinline)) int depth_test(const struct app_services *s)
 {
   int round,first=0;
   if(s->version<35 || io_init(s))return 90;
@@ -84,7 +84,7 @@ static __attribute__((noinline)) int depth_test(const struct cp32_app_services *
       pid=fork();
       if(!pid){level++;owner=s->getpid();continue;}
       if(pid<0) {
-        if(level<3 || (cp32_errno!=11 && cp32_errno!=12))s->exit(222);
+        if(level<3 || (errno!=11 && errno!=12))s->exit(222);
         if(yield())s->exit(223);
         s->exit(level);
       }
@@ -104,7 +104,7 @@ static __attribute__((noinline)) int depth_test(const struct cp32_app_services *
   }
   return write(1,"Fork depth OK\n",14)==14 ? 0:229;
 }
-static __attribute__((noinline)) int tree_test(const struct cp32_app_services *s,int depth)
+static __attribute__((noinline)) int tree_test(const struct app_services *s,int depth)
 {
   volatile int local=depth;
   int pid=fork(),status;
@@ -116,17 +116,17 @@ static __attribute__((noinline)) int tree_test(const struct cp32_app_services *s
     if(depth<2 && tree_test(s,depth+1))s->exit(118);
     s->exit(9);
   }
-  if(waitpid(0,&status,WNOHANG)!=-1 || cp32_errno!=10)return 120;
+  if(waitpid(0,&status,WNOHANG)!=-1 || errno!=10)return 120;
   return local!=depth || waitpid(-pid,&status,0)!=pid || status!=(9<<8);
 }
 /* Exercise actual tick charging and child accumulation, without a long command.
  * Bound the CPU-work check by uptime so a broken counter reports an error. */
-static int times_test(const struct cp32_app_services *s)
+static int times_test(const struct app_services *s)
 {
-  struct cp32_app_times before,after,now;
+  struct app_times before,after,now;
   volatile unsigned work=0;
   int pid,status;unsigned i;
-  if(times(0)!=-1 || cp32_errno!=EFAULT || times(&before))return 121;
+  if(times(0)!=-1 || errno!=EFAULT || times(&before))return 121;
   pid=fork();if(pid<0)return 122;
   if(!pid) {
     if(times(&before) || before.children_user || before.children_system)s->exit(123);
@@ -157,7 +157,7 @@ static __attribute__((noreturn,noinline)) void trigger_fault(int kind)
   (void)kind;__builtin_trap();
 #endif
 }
-static int fault_test(const struct cp32_app_services *s)
+static int fault_test(const struct app_services *s)
 {
   volatile unsigned local=77;
   int fd,pid,status,i;char byte;
@@ -175,7 +175,7 @@ static int fault_test(const struct cp32_app_services *s)
   if(close(fd))return 135;
   return write(1,"Fault recovery OK\n",18)==18 ? 0:136;
 }
-static int yield_test(const struct cp32_app_services *s,int mode)
+static int yield_test(const struct app_services *s,int mode)
 {
   volatile unsigned local=17;
   unsigned *memory=(unsigned *)s->sbrk(16),original=s->getpid();
@@ -196,7 +196,7 @@ static int yield_test(const struct cp32_app_services *s,int mode)
   if(waitpid(pid,&status,WNOHANG)!=0 || status!=123)return 147;
   if(mode==1){write(1,"Yield exit OK\n",14);return 0;}
   if(mode==2){const char *args[]={"echo","Yield exec parent",0};execv("/boot/echo",args);return 148;}
-  if(fork()!=-1 || cp32_errno!=11 || local!=17 || *memory!=23 || started!=1)return 149;
+  if(fork()!=-1 || errno!=11 || local!=17 || *memory!=23 || started!=1)return 149;
   if(s->sbrk(16)==(void *)-1 || yield())return 150;
   if(local!=17 || *memory!=23 || started!=1 || lseek(fd,0,1)!=2 ||
      !getcwd(cwd,sizeof(cwd)) || cwd[0]!='/' || cwd[1])return 151;
@@ -204,7 +204,7 @@ static int yield_test(const struct cp32_app_services *s,int mode)
      s->sbrk(0)!=(void *)(memory+8) || s->sbrk(-32)==(void *)-1)return 152;
   return write(1,"Yield pair OK\n",14)==14 ? 0:153;
 }
-static __attribute__((noinline)) int mask_test(const struct cp32_app_services *s)
+static __attribute__((noinline)) int mask_test(const struct app_services *s)
 {
     unsigned mask=SIGTERM_MASK|SIGKILL_MASK,old=99,pending;
     int pid,status;
@@ -231,12 +231,12 @@ static __attribute__((noinline)) int mask_test(const struct cp32_app_services *s
   }
 /* A grandchild signals a saved parent image. The root verifies termination
  * instead of allowing the parent's post-fork continuation to run. */
-static __attribute__((noinline)) int group_signals_test(const struct cp32_app_services *s)
+static __attribute__((noinline)) int group_signals_test(const struct app_services *s)
 {
   int round,pid,status,grand,parent;unsigned mask=1U<<(SIGTERM-1),pending;
   if(s->version<34 || io_init(s))return 90;
-  if(kill(-2147483647-1,0)!=-1 || cp32_errno!=22 ||
-     kill(-9999,0)!=-1 || cp32_errno!=3)return 210;
+  if(kill(-2147483647-1,0)!=-1 || errno!=22 ||
+     kill(-9999,0)!=-1 || errno!=3)return 210;
   if(signal(SIGUSR2,SIG_IGN)<0)return 211;
   for(round=0;round<4;round++) {
     pid=fork();if(pid<0)return 212;
@@ -264,9 +264,9 @@ static __attribute__((noinline)) int group_signals_test(const struct cp32_app_se
   s->write("Group signals OK\n",17);return 0;
 }
 
-static __attribute__((noinline)) int signals_test(const struct cp32_app_services *s)
+static __attribute__((noinline)) int signals_test(const struct app_services *s)
 {
-    cp32_sigset_t mask, pending;
+    sigset_t mask, pending;
     int pid,status;
     if(s->version<33 || io_init(s))return 90;
     if (sigfillset(&mask) || sigismember(&mask,SIGKILL)!=1 ||
@@ -284,7 +284,7 @@ static __attribute__((noinline)) int signals_test(const struct cp32_app_services
        waitpid(pid,&status,0)!=pid || status!=SIGUSR1)return 197;
     return write(1,"Signal sets OK\n",15)==15 ? 0:199;
   }
-int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_services *s)
+int app_main(unsigned argc,char **argv,char **envp,const struct app_services *s)
 {
   unsigned i,n;
 
@@ -318,7 +318,7 @@ int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_service
     int pid,status,signal,round,fd;char byte;
     if(s->version<30 || io_init(s))return 90;
     fd=open("/boot/hello");if(fd<0)return 159;
-    if(kill(s->getpid(),0) || kill(-2147483647-1,9)!=-1 || cp32_errno!=22)return 160;
+    if(kill(s->getpid(),0) || kill(-2147483647-1,9)!=-1 || errno!=22)return 160;
     for(round=0;round<3;round++) {
       signal=round==0 ? SIGKILL:SIGTERM;
       pid=fork();if(pid<0)return 161;
@@ -332,7 +332,7 @@ int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_service
           kill(pid,signal)))return 164;
       if(kill(pid,0) || waitpid(pid,&status,0)!=pid ||
          !WIFSIGNALED(status) || WTERMSIG(status)!=signal)return 165;
-      if(kill(pid,0)!=-1 || cp32_errno!=3 || lseek(fd,0,1)!=round+1)return 166;
+      if(kill(pid,0)!=-1 || errno!=3 || lseek(fd,0,1)!=round+1)return 166;
     }
     if(close(fd))return 167;
     return write(1,"Kill wait OK\n",13)==13 ? 0:168;
@@ -380,8 +380,8 @@ int app_main(unsigned argc,char **argv,char **envp,const struct cp32_app_service
     int pid;char a[8];
     const char *next[]={"hello","--exec-child",0};
     if(io_init(s) || !s->getpid || (pid=s->getpid())<=0)return 1;
-    if(execv("/missing",next)!=-1 || cp32_errno!=ENOENT || s->getpid()!=pid)return 1;
-    if(execv("/boot",next)!=-1 || cp32_errno!=EACCES)return 1;
+    if(execv("/missing",next)!=-1 || errno!=ENOENT || s->getpid()!=pid)return 1;
+    if(execv("/boot",next)!=-1 || errno!=EACCES)return 1;
     if(option(argc,argv,"--exec-fail"))return write(1,"Exec failure recovery OK\n",24)==24 ? 0:1;
     if(open("/boot/hello")!=3 || read(3,a,5)!=5)return 1;
     /* Pass the original PID as an argv string; next image verifies identity. */

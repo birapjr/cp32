@@ -26,7 +26,7 @@ pre=r'''
 typedef uintptr_t reg_t;
 struct proc {struct {reg_t a[16],pc,psw,sp,sar,lbeg,lend,lcount;} p_reg;int p_flags,p_pid;unsigned short p_exitstatus;union {struct {reg_t p_heap_floor,p_heap_break;};struct {reg_t p_fault_pc,p_fault_cause;};};};
 static struct proc procs[NR_PROCS],*current_proc,*proc_ptr;
-static volatile struct proc *cp32_irq_return_proc;
+static volatile struct proc *irq_return_proc;
 #define proc_addr(n) (procs+(n))
 static int app_busy,app_endpoint,k_reenter,printed;
 static void application_exit(int n){(void)n;assert(0);}
@@ -38,12 +38,12 @@ test=r'''
 static void setup(void){
  memset(procs,0xa5,sizeof(procs));procs[3].p_flags=0;
  app_busy=1;app_endpoint=3;k_reenter=0;procs[3].p_exitstatus=0;
- current_proc=proc_ptr=procs+3;cp32_irq_return_proc=procs+1;
+ current_proc=proc_ptr=procs+3;irq_return_proc=procs+1;
 }
 static void denied(unsigned cause,unsigned pc,unsigned ps){
  struct proc before=procs[3];unsigned sig=procs[3].p_exitstatus;
  assert(!application_fault(cause,pc,ps));
- assert(!memcmp(&before,&procs[3],sizeof(before)) && procs[3].p_exitstatus==sig && cp32_irq_return_proc==procs+1);
+ assert(!memcmp(&before,&procs[3],sizeof(before)) && procs[3].p_exitstatus==sig && irq_return_proc==procs+1);
 }
 int main(void){
  unsigned causes[]={0,6,9,28,29},signals[]={4,8,10,11,11};
@@ -55,7 +55,7 @@ int main(void){
   assert(p->p_reg.a[1]==p->p_reg.sp && p->p_reg.a[15]==p->p_reg.sp && !p->p_reg.a[2]);
   for(int i=0;i<16;i++)if(i!=1 && i!=15)assert(!p->p_reg.a[i]);
   assert(!p->p_reg.sar && !p->p_reg.lbeg && !p->p_reg.lend && !p->p_reg.lcount);
-  assert(!p->p_flags && cp32_irq_return_proc==p);
+  assert(!p->p_flags && irq_return_proc==p);
  }
  for(unsigned n=0;n<40;n++)if(n!=0 && n!=6 && n!=9 && n!=28 && n!=29){setup();denied(n,APP_TEXT,0x110);}
  setup();denied(0,APP_TEXT-1,0x110);denied(0,APP_TEXT_END,0x110);
@@ -95,7 +95,7 @@ class Halt(Exception):pass
 for entry in ['irq_kernel','irq_user']:
  for sp in [0,1,0x3fcef800,0xffffffff]:
   for cause in [0,6,9,28,29]:
-   m=Machine();m.global_set('cp32_user_probe_mode',0)
+   m=Machine();m.global_set('user_probe_mode',0)
    m.reg[1]=sp;m.sr['exccause']=cause;m.sr['epc1']=CONSTANTS['APP_TEXT']+32
    target=0x3fc82000;expected=[0]*16;expected[1]=expected[15]=CONSTANTS['APP_TOP']-16
    def dispatch(cpu,name):
@@ -109,7 +109,7 @@ for entry in ['irq_kernel','irq_user']:
    assert all(m.sr[x]==0 for x in ['sar','lbeg','lend','lcount'])
  # Kernel/outside-app PC must bypass recovery entirely. C policy rejection halts too.
  for pc,reject in [(0x40371000,False),(CONSTANTS['APP_TEXT_END'],False),(CONSTANTS['APP_TEXT'],True)]:
-  m=Machine();m.global_set('cp32_user_probe_mode',0);m.sr.update(exccause=28,excvaddr=0,epc1=pc)
+  m=Machine();m.global_set('user_probe_mode',0);m.sr.update(exccause=28,excvaddr=0,epc1=pc)
   def dispatch(cpu,name):
    if name=='application_fault':assert reject;cpu.reg[2]=0;return
    assert name=='exception_dump' and cpu.reg[2:6]==[28,0,pc,0x110];raise Halt
@@ -126,7 +126,7 @@ app=r'''
 #include <setjmp.h>
 #include <string.h>
 #include "io.h"
-int app_main(unsigned,char **,char **,const struct cp32_app_services *);
+int app_main(unsigned,char **,char **,const struct app_services *);
 static int mode,forks,opens,position,waits,writes,closed,triggered;
 static jmp_buf done;
 void simulated_fault(int kind){assert(kind==(mode==5 ? 0:mode-1));triggered=1;longjmp(done,1);}
@@ -143,7 +143,7 @@ static int file(unsigned op,int fd,void *p,unsigned n){
 }
 int main(int argc,char **argv){
  mode=argc>1 ? argv[1][0]-'0':0;
- struct cp32_app_services s={.version=28,.read=rd,.write=wr,.exit=quit,.file=file};
+ struct app_services s={.version=28,.read=rd,.write=wr,.exit=quit,.file=file};
  char *args[]={"hello",mode==5 ? "--crash":"--fault",0};
  if(!setjmp(done)){assert(!app_main(2,args,0,&s));assert(!mode && forks==4 && waits==4 && writes==1 && closed==1);}
  else {assert(triggered && mode);if(mode==5)assert(!forks && !opens);else assert(forks==mode && waits==mode-1 && opens==2 && !closed);}

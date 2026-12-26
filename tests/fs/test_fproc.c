@@ -6,14 +6,14 @@
 static unsigned char disk[65536];
 static int rd(unsigned off,char *p,int n){assert(off+(unsigned)n<=sizeof(disk));memcpy(p,disk+off,n);return n;}
 static int wr(unsigned off,const char *p,int n){assert(off+(unsigned)n<=sizeof(disk));memcpy(disk+off,p,n);return n;}
-static int call(struct cp32_fproc *p,unsigned op,int fd,void *b,unsigned n)
+static int call(struct fproc *p,unsigned op,int fd,void *b,unsigned n)
 {return fproc_file(p,rd,wr,sizeof(disk),op,fd,b,n);}
 int main(int argc,char **argv)
 {
  assert(argc==2);FILE *f=fopen(argv[1],"rb");assert(f);assert(fread(disk,1,sizeof(disk),f)==sizeof(disk));fclose(f);
- struct cp32_fproc parent={.pid=1,.root_inode=1,.cwd="/",.mask=0022,.uid=7,.euid=8,.gid=9,.egid=10},child={0},other={0};
- struct cp32_app_open_request q={"/state",O_CREAT|O_RDWR|O_EXCL,0666};
- struct cp32_app_stat st;char buf[256];
+ struct fproc parent={.pid=1,.root_inode=1,.cwd="/",.mask=0022,.uid=7,.euid=8,.gid=9,.egid=10},child={0},other={0};
+ struct app_open_request q={"/state",O_CREAT|O_RDWR|O_EXCL,0666};
+ struct app_stat st;char buf[256];
  assert(call(&parent,APP_OPEN_MODE,0,&q,sizeof(q))==3);
  assert(call(&parent,APP_FSTAT,3,&st,sizeof(st))==0 && (st.mode&0777)==0644);
  assert(call(&parent,APP_WRITE,3,"abc",3)==3);
@@ -45,7 +45,7 @@ int main(int argc,char **argv)
  fproc_exit(&child);assert(!child.pid && call(&child,APP_READ,3,buf,1)==-9);
  assert(call(&parent,APP_SEEK_CUR,3,0,0)==4);
  /* Independent opens reuse the same numeric fd without sharing offsets. */
- assert(!fproc_clone(&other,&(struct cp32_fproc){.pid=4,.root_inode=1,.mask=0022,.cwd="/"},5));
+ assert(!fproc_clone(&other,&(struct fproc){.pid=4,.root_inode=1,.mask=0022,.cwd="/"},5));
  assert(call(&other,APP_OPEN,0,"/state",7)==3);
  assert(call(&other,APP_SEEK_CUR,3,0,0)==0);
  fproc_exit(&other);
@@ -58,7 +58,7 @@ int main(int argc,char **argv)
  while(count)fd_close(held[--count]);
  assert(!fproc_clone(&child,&parent,7));fproc_exit(&child);
  fproc_exit(&parent);
- parent=(struct cp32_fproc){.pid=1,.root_inode=1,.cwd="/"};
+ parent=(struct fproc){.pid=1,.root_inode=1,.cwd="/"};
  assert(call(&parent,APP_OPEN,0,"/readme",8)==3);
  count=0;while((fd=fd_open(rd,sizeof(disk),"/readme"))>=0)held[count++]=fd;
  assert(count==7 && call(&parent,APP_DUP2,3,0,4)==-24 && !parent.fds[1]);
@@ -73,19 +73,19 @@ int main(int argc,char **argv)
  assert(call(&parent,APP_DUP2,6,0,6)==6 && call(&parent,APP_GETFD,6,0,0)==1);
  fproc_exec(&parent);assert(!parent.fds[3] && parent.fds[0]);
  fproc_exit(&parent);
- parent=(struct cp32_fproc){.pid=1,.root_inode=1,.cwd="/"};
- q=(struct cp32_app_open_request){"/hold",0,0755};
+ parent=(struct fproc){.pid=1,.root_inode=1,.cwd="/"};
+ q=(struct app_open_request){"/hold",0,0755};
  assert(!call(&parent,APP_MKDIR,0,&q,sizeof(q)));
- other=(struct cp32_fproc){.pid=8,.root_inode=1,.cwd="/hold"};
- struct cp32_fproc nearest={.pid=9,.root_inode=1,.cwd="/",.suspended=&other};
- cp32_fproc_suspended=&nearest;
+ other=(struct fproc){.pid=8,.root_inode=1,.cwd="/hold"};
+ struct fproc nearest={.pid=9,.root_inode=1,.cwd="/",.suspended=&other};
+ fproc_suspended=&nearest;
  assert(fproc_rmdir(&parent,0,rd,wr,sizeof(disk),"/hold")==-16);
  assert(!fproc_move(&parent,0,0,rd,wr,sizeof(disk),"/hold","/moved"));
  assert(!strcmp(other.cwd,"/moved") && !strcmp(nearest.cwd,"/"));
- q=(struct cp32_app_open_request){"/source",0,0755};
+ q=(struct app_open_request){"/source",0,0755};
  assert(!call(&parent,APP_MKDIR,0,&q,sizeof(q)));
  assert(fproc_move(&parent,0,0,rd,wr,sizeof(disk),"/source","/moved")==-FILE_BUSY);
- cp32_fproc_suspended=0;
+ fproc_suspended=0;
  assert(!fproc_rmdir(&parent,0,rd,wr,sizeof(disk),"/source"));
  assert(!fproc_rmdir(&parent,0,rd,wr,sizeof(disk),"/moved"));
  for(unsigned i=0;i<OPEN_MAX;i++)assert(fd_open(rd,sizeof(disk),"/readme")== (int)i);

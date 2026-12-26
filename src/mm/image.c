@@ -7,11 +7,11 @@ IRAM_EXT static uint32_t u32(const unsigned char *p)
 }
 IRAM_EXT static unsigned u16(const unsigned char *p)
 { return p[0]|((unsigned)p[1]<<8); }
-IRAM_EXT int image_read(cp32_image_reader read,void *context,
-                                uint32_t size,struct cp32_image *out)
+IRAM_EXT int image_read(image_reader read,void *context,
+                                uint32_t size,struct image *out)
 {
   unsigned char h[52], p[32];
-  struct cp32_image next;
+  struct image next;
   uint32_t phoff, end[2];
   unsigned i;
   if(!read || !out || size<sizeof(h)) return -1;
@@ -26,7 +26,7 @@ IRAM_EXT int image_read(cp32_image_reader read,void *context,
   if(phoff<52 || phoff>size || size-phoff<64) return -1;
   next.entry=u32(h+24);
   for(i=0;i<2;i++) {
-    struct cp32_image_segment *s=i ? &next.data : &next.text;
+    struct image_segment *s=i ? &next.data : &next.text;
     uint32_t align, limit=i ? APP_STACK : APP_TEXT_END;
     if(read(context,phoff+i*32,p,sizeof(p))) return -2;
     s->offset=u32(p+4); s->address=u32(p+8);
@@ -56,10 +56,10 @@ IRAM_EXT static void clear_image(unsigned char *text,unsigned char *data)
 
 /* MINIX exec.c load_seg/zeroing responsibility, staging into an inactive
  * slot only. The runtime owner supplies the writable instruction alias. */
-IRAM_EXT int image_load(cp32_image_reader read,void *context,
-    uint32_t size,unsigned char *text,unsigned char *data,struct cp32_image *out)
+IRAM_EXT int image_load(image_reader read,void *context,
+    uint32_t size,unsigned char *text,unsigned char *data,struct image *out)
 {
-  struct cp32_image next;
+  struct image next;
   unsigned i;
   int result;
   if(!text || !data || !out) return -1;
@@ -67,7 +67,7 @@ IRAM_EXT int image_load(cp32_image_reader read,void *context,
   if(result) return result;
   clear_image(text,data);
   for(i=0;i<2;i++) {
-    const struct cp32_image_segment *s=i ? &next.data : &next.text;
+    const struct image_segment *s=i ? &next.data : &next.text;
     unsigned char *dest=i ? data : text;
     uint32_t offset=0;
     while(offset<s->filesz) {

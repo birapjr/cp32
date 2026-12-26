@@ -4,7 +4,7 @@
  * No heap allocation, private MMIO or application execution is involved. */
 #include "app-update.h"
 
-IRAM_EXT static int matches(int fd,const struct cp32_update_entry *entry)
+IRAM_EXT static int matches(int fd,const struct update_entry *entry)
 {
   char data[64];unsigned at=0,i;int n;
   while(at<entry->size) {
@@ -16,8 +16,8 @@ IRAM_EXT static int matches(int fd,const struct cp32_update_entry *entry)
   }
   return 1;
 }
-IRAM_EXT int update_one(cp32_disk_reader read,cp32_disk_writer write,
-    unsigned capacity,const struct cp32_update_entry *entry)
+IRAM_EXT int update_one(disk_reader read,disk_writer write,
+    unsigned capacity,const struct update_entry *entry)
 {
   struct minix_stat st;int r,fd;unsigned at,n;
   if(!entry || !entry->path || !entry->bytes || !entry->size || !write)
@@ -53,7 +53,7 @@ done:
 
 /* MINIX create-only semantics: never truncate user-maintained documentation.
  * The bounded creator verifies data before publishing the directory entry. */
-IRAM_EXT int update_readme(cp32_disk_reader read,cp32_disk_writer write,
+IRAM_EXT int update_readme(disk_reader read,disk_writer write,
     unsigned capacity)
 {
   static const char text[]="CP32 MINIX V2 filesystem.\nApplications are in /boot.\n";

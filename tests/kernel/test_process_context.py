@@ -7,7 +7,7 @@ import test_fork as f
 # Reuse the production scenarios, but additionally snapshot every process's
 # ownership addresses across each exchange. The old copy-and-swap design fails.
 compat=f.compat.replace('int r=fork_handoff(p,m);',r'''
-struct cp32_fproc *files[NR_PROCS];struct cp32_fork_state *states[NR_PROCS];
+struct fproc *files[NR_PROCS];struct fork_state *states[NR_PROCS];
 unsigned backing[NR_PROCS];
 for(int n=3;n<NR_PROCS;n++) {
  files[n]=procs[n].p_files;
@@ -24,7 +24,7 @@ for(int n=3;n<NR_PROCS;n++) {
   assert(!procs[n].p_shadow || procs[n].p_shadow==backing[n]);
  }
 }
-assert(cp32_active_files==(*p)->p_files && active_state==(*p)->p_files->lifecycle);
+assert(active_files==(*p)->p_files && active_state==(*p)->p_files->lifecycle);
 ''')
 with tempfile.TemporaryDirectory() as d:
  p=Path(d);(p/'test.c').write_text(f.pre+f.proc+f.fs+f.bridge+f.source+compat+f.historic(f.test).replace(' puts("fork:', ''' fork_reset();assert(!root_inuse);

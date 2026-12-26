@@ -46,9 +46,9 @@ typedef uintptr_t vir_bytes;
 typedef uintptr_t phys_bytes;
 typedef struct { int m_source, m_type, payload; } message;
 #define MESS_SIZE sizeof(message)
-typedef struct { reg_t a[16], pc, psw, sp, sar, lbeg, lend, lcount; } cp32_user_frame_t;
+typedef struct { reg_t a[16], pc, psw, sp, sar, lbeg, lend, lcount; } user_frame_t;
 struct proc {
-  cp32_user_frame_t p_reg;
+  user_frame_t p_reg;
   unsigned user_time, sys_time;
   int p_nr, p_flags, p_getfrom, p_sendto, p_int_blocked, p_int_held;
   int p_blocked_frame_valid, p_blocked_frame_result;
@@ -57,7 +57,7 @@ struct proc {
   message *p_messbuf;
 };
 static struct proc *runtime_pin;
-static struct proc *cp32_partial_slice;
+static struct proc *partial_slice;
 static int runtime_can_run(struct proc *p) { return !runtime_pin || p->p_nr<=LOW_USER || p==runtime_pin; }
 static struct proc proc[NR_TASKS+NR_PROCS], *pproc_addr[NR_TASKS+NR_PROCS];
 #define BEG_PROC_ADDR proc
@@ -68,7 +68,7 @@ static struct proc proc[NR_TASKS+NR_PROCS], *pproc_addr[NR_TASKS+NR_PROCS];
 #define isrxhardware(n) ((n)==ANY || (n)==HARDWARE)
 #define isidlehardware(n) ((n)==IDLE || (n)==HARDWARE)
 static struct proc *proc_ptr, *current_proc, *bill_ptr;
-static struct proc *cp32_irq_return_proc, *cp32_last_selected_fs, *cp32_blocked_return_proc;
+static struct proc *irq_return_proc, *last_selected_fs, *blocked_return_proc;
 static struct proc *rdy_head[NQ], *rdy_tail[NQ];
 static int k_reenter, switching, irq_mask;
 static struct proc *held_head, *held_tail;
@@ -86,7 +86,7 @@ static int mem_copy(int src, vir_bytes a, int dst, vir_bytes b, size_t n) {
 }
 static void phys_copy(phys_bytes a, phys_bytes b, size_t n) { memcpy((void*)b,(void*)a,n); }
 static void trace_ipc(int op, int endpoint) { (void)op; (void)endpoint; }
-static int user_frame_contract_valid(const cp32_user_frame_t *f) {
+static int user_frame_contract_valid(const user_frame_t *f) {
   return f && f->pc && f->sp && !(f->sp&15) && f->a[1]==f->sp && f->a[15];
 }
 '''
@@ -95,7 +95,7 @@ start=PRELUDE.index('static int user_frame_contract_valid')
 PRELUDE=PRELUDE[:start]+extract_function(ROOT/'src/kernel/irq_frame.h', 'user_frame_contract_valid')+'\n'
 TESTS = r'''
 static void reset(void) {
-  cp32_partial_slice=NIL_PROC;
+  partial_slice=NIL_PROC;
   memset(proc,0,sizeof(proc)); memset(rdy_head,0,sizeof(rdy_head)); memset(rdy_tail,0,sizeof(rdy_tail));
   for (int i=0;i<NR_TASKS+NR_PROCS;i++) {
     pproc_addr[i]=&proc[i]; proc[i].p_nr=i-NR_TASKS; proc[i].p_flags=P_SLOT_FREE;
@@ -109,13 +109,13 @@ static void reset(void) {
     p->p_reg.a[15]=0; /* optimized call0 code may save zero here */ p->p_reg.sar=17+i;
     p->p_reg.lbeg=123; p->p_reg.lend=456; p->p_reg.lcount=11+i;
   }
-  cp32_context_restore_gate=cp32_context_handoff_gate=cp32_blocked_handoff_gate=1;
-  cp32_user_probe_mode=0; cp32_blocked_return_proc=NIL_PROC; cp32_last_selected_fs=NIL_PROC;
+  context_restore_gate=context_handoff_gate=blocked_handoff_gate=1;
+  user_probe_mode=0; blocked_return_proc=NIL_PROC; last_selected_fs=NIL_PROC;
   proc_ptr=current_proc=bill_ptr=proc_addr(IDLE);
 }
 static void invoke(struct proc *p,int op,int endpoint,message *m) {
   unready(p); proc_ptr=current_proc=p;
-  cp32_user_frame_t frame=p->p_reg;
+  user_frame_t frame=p->p_reg;
   frame.a[2]=op; frame.a[3]=(reg_t)endpoint; frame.a[4]=(reg_t)m;
   reg_t oldpc=frame.pc;
   assert(task_ipc_dispatch(p,&frame,1)==OK);
@@ -124,7 +124,7 @@ static void invoke(struct proc *p,int op,int endpoint,message *m) {
   assert(p->p_reg.sp==frame.sp && p->p_reg.sar==frame.sar && p->p_reg.lcount==frame.lcount);
   assert(irq_return_frame_check());
   assert(ipc_state_check()); assert(ready_queue_check());
-  if (p->p_flags) assert(cp32_irq_return_proc!=p);
+  if (p->p_flags) assert(irq_return_proc!=p);
 }
 static void exchange(int receiver_first, int endpoint) {
   reset();
@@ -151,7 +151,7 @@ static void exchange(int receiver_first, int endpoint) {
   assert(fs->p_reg.pc==savedpc && request.m_source==endpoint && request.payload==0x5678);
   assert(proc_is_ready_queued(fs));
   invoke(tty,RECEIVE,ANY,&incoming);
-  assert(cp32_irq_return_proc==fs); /* Real saved caller is selected for resume. */
+  assert(irq_return_proc==fs); /* Real saved caller is selected for resume. */
 }
 static void suspended_tty_read(int revive_first) {
   reset();
@@ -277,7 +277,7 @@ static void task_queue_fairness(void) {
   }
 }
 int main(void) {
-  cp32_user_frame_t valid={0};valid.pc=0x40374360;valid.sp=0x3fce5000;valid.a[1]=valid.sp;
+  user_frame_t valid={0};valid.pc=0x40374360;valid.sp=0x3fce5000;valid.a[1]=valid.sp;
   assert(user_frame_contract_valid(&valid)); /* a15 zero is valid */
   valid.a[15]=0x12345678;assert(user_frame_contract_valid(&valid));
   valid.a[1]++;assert(!user_frame_contract_valid(&valid));valid.a[1]--;

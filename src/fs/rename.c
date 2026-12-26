@@ -18,12 +18,12 @@ FS_TEXT static int rebase(char *cwd,const char *old,const char *next,int commit)
   }
   return 0;
 }
-FS_TEXT int fproc_move(struct cp32_fproc *p,struct cp32_fproc *other,
-    char *previous,cp32_disk_reader read,cp32_disk_writer write,unsigned capacity,
+FS_TEXT int fproc_move(struct fproc *p,struct fproc *other,
+    char *previous,disk_reader read,disk_writer write,unsigned capacity,
     const char *source,const char *destination)
 {
   char old[256],next[256],parent[256];struct minix_stat st,target,cwd;
-  unsigned i,start=0;int r,isdir;struct cp32_fproc *saved;
+  unsigned i,start=0;int r,isdir;struct fproc *saved;
   if(!source || !destination)return -SUPER_INVALID;
   if(!*source || !*destination)return -FILE_NOT_FOUND;
   if(!write)return -FILE_READONLY;
@@ -55,26 +55,26 @@ FS_TEXT int fproc_move(struct cp32_fproc *p,struct cp32_fproc *other,
         r=minix_stat(read,capacity,other->cwd,&cwd);if(r)return r;
         if(cwd.inode==target.inode)return -FILE_BUSY;
       }
-      for(saved=cp32_fproc_suspended;saved;saved=saved->suspended) {
+      for(saved=fproc_suspended;saved;saved=saved->suspended) {
         r=minix_stat(read,capacity,saved->cwd,&cwd);if(r)return r;
         if(cwd.inode==target.inode)return -FILE_BUSY;
       }
     } else if(r && r!=-FILE_NOT_FOUND)return r;
     r=rebase(p->cwd,old,next,0);if(r)return r;
     if(other && other->pid){r=rebase(other->cwd,old,next,0);if(r)return r;}
-    for(saved=cp32_fproc_suspended;saved;saved=saved->suspended){r=rebase(saved->cwd,old,next,0);if(r)return r;}
+    for(saved=fproc_suspended;saved;saved=saved->suspended){r=rebase(saved->cwd,old,next,0);if(r)return r;}
     r=rebase(previous,old,next,0);if(r)return r;
   }
   r=minix_move(read,write,capacity,old,next);if(r || !isdir)return r;
   rebase(p->cwd,old,next,1);
   if(other && other->pid)rebase(other->cwd,old,next,1);
-  for(saved=cp32_fproc_suspended;saved;saved=saved->suspended)rebase(saved->cwd,old,next,1);
+  for(saved=fproc_suspended;saved;saved=saved->suspended)rebase(saved->cwd,old,next,1);
   rebase(previous,old,next,1);return 0;
 }
 
 #else
-FS_TEXT int fproc_move(struct cp32_fproc *p,struct cp32_fproc *other,
-    char *previous,cp32_disk_reader read,cp32_disk_writer write,unsigned capacity,
+FS_TEXT int fproc_move(struct fproc *p,struct fproc *other,
+    char *previous,disk_reader read,disk_writer write,unsigned capacity,
     const char *source,const char *destination)
 { (void)p;(void)other;(void)previous;(void)read;(void)write;(void)capacity;
   (void)source;(void)destination;return -FILE_READONLY; }

@@ -29,7 +29,7 @@ static int file(unsigned op,int fd,void *pointer,unsigned arg){
  case APP_CHDIR:return 0;
  case APP_OPEN:assert(!strcmp(pointer,"/boot/hello"));return mode==3 ? -2:3;
  case APP_PREAD:{
-  struct cp32_app_position_request *q=pointer;assert(fd==3 && arg==sizeof(*q));
+  struct app_position_request *q=pointer;assert(fd==3 && arg==sizeof(*q));
   for(unsigned i=0;i<q->count;i++)q->data[i]=(char)(q->offset+i);
   pre_reads++;return mode==4 && pre_reads==3 ? -5:(int)q->count;
  }
@@ -38,7 +38,7 @@ static int file(unsigned op,int fd,void *pointer,unsigned arg){
  case APP_SEEK_CUR:assert(fd==3 && !arg);return position;
  case APP_GETCWD:strcpy(pointer,mode==1 ? "/boot":"/");return 0;
  case APP_EXEC:{
-  struct cp32_app_exec_request *q=pointer;assert(q->argc==5);execs++;
+  struct app_exec_request *q=pointer;assert(q->argc==5);execs++;
   static const char expected[]="hello\0--exec-child\0" "3\0" "101\0" "100\0";
   assert(!memcmp(q->args,expected,sizeof(expected)-1));
   if(execs==1){assert(!strcmp(q->path,"/boot/.cp32-noexec"));return -2;}
@@ -52,7 +52,7 @@ static int file(unsigned op,int fd,void *pointer,unsigned arg){
 }
 int main(int argc,char **argv){
  mode=argc>1 ? argv[1][0]-'0':0;
- struct cp32_app_services s={.version=37,.write=output,.exit=quit,.getpid=getpid,
+ struct app_services s={.version=37,.write=output,.exit=quit,.getpid=getpid,
   .getppid=getppid,.read=input,.file=file};
  char *args[]={"hello","--io-exec",0};
  char *child[]={"hello","--exec-child","3","101","100",0};

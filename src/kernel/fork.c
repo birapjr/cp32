@@ -13,10 +13,10 @@
 #include "fork.h"
 #include "../fs/fproc.h"
 #include <minix/com.h>
-#include <minix/cp32_mm.h>
+#include <minix/mm.h>
 #define IMAGE_BYTES 32768U
 #define IMAGE_BASE (APP_TEXT-0x6f0000U)
-struct cp32_fork_state {
+struct fork_state {
   struct proc *parent,*owner;
   int depth;
   unsigned backing; /* this process owns this allocation until its exit */
@@ -24,8 +24,8 @@ struct cp32_fork_state {
   message resume; /* parent IPC to complete after the child next yields/exits */
 
 };
-static struct cp32_fork_state root_state;
-static struct cp32_fork_state *active_state=&root_state;
+static struct fork_state root_state;
+static struct fork_state *active_state=&root_state;
 static struct proc *image_owner;
 #define forked (*active_state)
 extern int _sendrec(int,message *);
@@ -40,9 +40,9 @@ IRAM_EXT static void fork_free(unsigned base)
 /* Each fork allocation contains a stable child FS and lifecycle record.
  * Process pointers own these records even when image backing ownership swaps.
  * Exit records live in the process table; no continuation is copied on handoff. */
-IRAM_EXT static struct cp32_fork_state *fork_previous(unsigned base)
+IRAM_EXT static struct fork_state *fork_previous(unsigned base)
 {
-  return (struct cp32_fork_state *)((base<<CLICK_SHIFT)+IMAGE_BYTES+sizeof(struct cp32_fproc));
+  return (struct fork_state *)((base<<CLICK_SHIFT)+IMAGE_BYTES+sizeof(struct fproc));
 }
 IRAM_EXT int fork_pid_used(int pid)
 {
@@ -118,7 +118,7 @@ IRAM_EXT int process_group(int pid,int create)
 IRAM_EXT int fork_start(struct proc **active,int pid)
 {
   struct proc *parent=*active,*child=NIL_PROC;
-  struct cp32_fproc *files;
+  struct fproc *files;
   unsigned base;unsigned char *image;
   int r,n,saved;
   message m;
@@ -129,7 +129,7 @@ IRAM_EXT int fork_start(struct proc **active,int pid)
   m.m1_i1=(IMAGE_BYTES+sizeof(*files)+sizeof(forked)+(1U<<CLICK_SHIFT)-1)>>CLICK_SHIFT;
   if(_sendrec(MM_PROC_NR,&m)!=OK || m.m_source!=MM_PROC_NR || m.m_type!=OK || !m.m1_i1)return -12;
   base=(unsigned)m.m1_i1;image=(unsigned char *)(uintptr_t)(base<<CLICK_SHIFT);
-  files=(struct cp32_fproc *)(image+IMAGE_BYTES);
+  files=(struct fproc *)(image+IMAGE_BYTES);
   /* Parent is blocked in SENDREC, and no application can run during staging. */
   memcpy((void *)(uintptr_t)(forked.backing<<CLICK_SHIFT),(void *)IMAGE_BASE,IMAGE_BYTES);
   memcpy(image,(void *)IMAGE_BASE,IMAGE_BYTES);
@@ -162,7 +162,7 @@ IRAM_EXT int fork_start(struct proc **active,int pid)
  * images here; kernel/server processes are never broadcast targets. Queue every
  * group member before cleanup can change the tree. Ancestors receive pending
  * delivery before their saved continuation is published. */
-IRAM_EXT static int fork_signal_ready(struct cp32_fork_state *f)
+IRAM_EXT static int fork_signal_ready(struct fork_state *f)
 {
   unsigned ready;int sig;
   if(!f->owner)return 0;
@@ -180,7 +180,7 @@ IRAM_EXT static int fork_signal_match(int selector,int pid,int group,int caller_
   return selector>0 ? selector==pid:selector==-1 ||
     group==(selector==0 ? caller_group:-selector);
 }
-IRAM_EXT static int fork_signal_queue(struct cp32_fork_state *f,int pid,
+IRAM_EXT static int fork_signal_queue(struct fork_state *f,int pid,
     int selector,unsigned signal,int group)
 {
   int n,count=0;unsigned bit=signal ? 1U<<(signal-1):0;
@@ -199,7 +199,7 @@ IRAM_EXT static int fork_signal_queue(struct cp32_fork_state *f,int pid,
 IRAM_EXT int fork_signal_target(struct proc *active,int pid,unsigned signal)
 {
   int n,action,count=0,owner=active->p_pid,group=process_group(owner,0);
-  unsigned bit;struct cp32_fork_state *f=&forked,*target;
+  unsigned bit;struct fork_state *f=&forked,*target;
   if(pid==(-2147483647-1) || signal>15)return -22;
   /* Retain immediate self/direct-child delivery for positive PID calls. */
   target=pid==active->p_pid ? &forked:
@@ -291,7 +291,7 @@ IRAM_EXT int image_activate(struct proc *to)
 IRAM_EXT int fork_handoff(struct proc **active,const message *request)
 {
   struct proc *from=*active,*to;
-  struct cp32_fork_state *old;
+  struct fork_state *old;
   int lock,result,r;
   if(application_window_busy())return -16;
   if(forked.live_child){to=forked.live_child;result=0;}
@@ -357,7 +357,7 @@ IRAM_EXT int fork_wait(int pid,void *status,unsigned options)
   }
   if(n==NR_PROCS) {
     if(forked.live_child) {
-      struct cp32_fork_state *child=forked.live_child->p_files->lifecycle;
+      struct fork_state *child=forked.live_child->p_files->lifecycle;
       int group=child->owner->p_app_group ? child->owner->p_app_group:1;
       if((!bygroup && (pid==-1 || pid==forked.live_child->p_pid)) || (bygroup && -pid==group)) {
         if(p && (p<APP_DATA || p>APP_TOP || sizeof(int)>APP_TOP-p))return -14;

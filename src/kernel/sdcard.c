@@ -4,7 +4,7 @@
 #include <esp32s3/sd_spi2.h>
 #include "../drivers/spi_fifo.h"
 #endif
-static struct cp32_sd card;
+static struct sd card;
 IRAM_EXT static uint32_t cycles(void)
 { uint32_t n;__asm__ volatile("rsr.ccount %0":"=a"(n));return n; }
 IRAM_EXT static void delay_cycles(uint32_t n)
@@ -38,7 +38,7 @@ IRAM_EXT static uint32_t spi_read(unsigned offset)
 { return *(volatile uint32_t *)(SD_SPI2_BASE+offset); }
 IRAM_EXT static void spi_write(unsigned offset,uint32_t value)
 { *(volatile uint32_t *)(SD_SPI2_BASE+offset)=value; }
-static struct cp32_spi_fifo controller={spi_read,spi_write,cycles,2400000,0};
+static struct spi_fifo controller={spi_read,spi_write,cycles,2400000,0};
 IRAM_EXT static uint8_t transfer(uint8_t out)
 {
   uint8_t in=0xff;
@@ -54,9 +54,9 @@ IRAM_EXT static int transport_error(void) {return controller.failed;}
 IRAM_EXT int sdcard_init(void)
 {
 #ifdef SD_SOFT
-  static const struct cp32_sd_bus bus={transfer,select_card,delay_ms,0,0,0};
+  static const struct sd_bus bus={transfer,select_card,delay_ms,0,0,0};
 #else
-  static const struct cp32_sd_bus bus={transfer,select_card,delay_ms,receive_bytes,transport_error,transmit_bytes};
+  static const struct sd_bus bus={transfer,select_card,delay_ms,receive_bytes,transport_error,transmit_bytes};
   int result;
 #endif
   static const unsigned pins[]={SD_GPIO_CS,SD_GPIO_MOSI,SD_GPIO_CLK,SD_GPIO_MISO};

@@ -7,7 +7,7 @@
 #include "proc.h"
 #include "launch_trace.h"
 
-extern volatile struct proc *cp32_irq_saved_owner;
+extern volatile struct proc *irq_saved_owner;
 
 static const char *const names[] = {
   "load", "accept", "alloc", "slot", "files", "publish", "reply",
@@ -16,11 +16,11 @@ static const char *const names[] = {
 };
 static unsigned runs;
 static volatile unsigned seen, ticks_left;
-static enum cp32_launch_step last_step;
+static enum launch_step last_step;
 static int sampled;
 static unsigned root_slot, child_slot;
 
-void trace_launch(enum cp32_launch_step step, unsigned value)
+void trace_launch(enum launch_step step, unsigned value)
 {
   unsigned bit = 1U << step;
   int saved;
@@ -99,7 +99,7 @@ void trace_launch_tick(void)
   const volatile struct proc *owner;
   if (!ticks_left || --ticks_left) return;
   sampled = 1;
-  owner = cp32_irq_saved_owner;
+  owner = irq_saved_owner;
   usbj_print("[CTX V207 stall=");
   usbj_print(names[last_step]);
   usbj_print(" owner=");

@@ -60,10 +60,10 @@
 #include "launch_trace.h"
 
 extern struct proc *current_proc;
-extern volatile struct proc *cp32_irq_saved_owner;
-extern volatile struct proc *cp32_irq_return_proc;
-extern volatile int cp32_context_handoff_gate;
-extern volatile int cp32_irq_dispatch_active;
+extern volatile struct proc *irq_saved_owner;
+extern volatile struct proc *irq_return_proc;
+extern volatile int context_handoff_gate;
+extern volatile int irq_dispatch_active;
 extern void kernel_idle_loop(void);
 
 extern void sched(void);
@@ -98,21 +98,21 @@ PRIVATE int sched_ticks = SCHED_RATE;           /* counter: when 0, call schedul
 PRIVATE struct proc *prev_ptr;                  /* last user process run by clock task */
 
 /* Count only interrupts dispatched to the registered TARGET0 handler. */
-volatile uint32_t cp32_timer_irq_ticks;
-volatile uint32_t cp32_clock_accounted_ticks;
-volatile uint32_t cp32_clock_alarm_expiries;
-volatile uint32_t cp32_clock_dispatch_count;
-volatile int cp32_clock_irq_bridge_enabled;
-volatile uint32_t cp32_clock_irq_bridge_calls;
-volatile uint32_t cp32_clock_irq_frame_aligned_calls;
-volatile uint32_t cp32_clock_irq_frame_stack_calls;
-volatile uint32_t cp32_handoff_owner_mismatch_count;
-volatile uint32_t cp32_handoff_blocked_target_count;
-volatile uint32_t cp32_irq_status_reports;
-volatile uint32_t cp32_irq_unknown_count;
+volatile uint32_t timer_irq_ticks;
+volatile uint32_t clock_accounted_ticks;
+volatile uint32_t clock_alarm_expiries;
+volatile uint32_t clock_dispatch_count;
+volatile int clock_irq_bridge_enabled;
+volatile uint32_t clock_irq_bridge_calls;
+volatile uint32_t clock_irq_frame_aligned_calls;
+volatile uint32_t clock_irq_frame_stack_calls;
+volatile uint32_t handoff_owner_mismatch_count;
+volatile uint32_t handoff_blocked_target_count;
+volatile uint32_t irq_status_reports;
+volatile uint32_t irq_unknown_count;
 
-typedef void (*cp32_irq_handler_t)(cp32_irq_frame_t *frame);
-PRIVATE cp32_irq_handler_t cp32_irq_handlers[32];
+typedef void (*irq_handler_t)(irq_frame_t *frame);
+PRIVATE irq_handler_t irq_handlers[32];
 
 extern char _stack_bottom[];
 extern char _stack_top[];
@@ -129,11 +129,11 @@ FORWARD _PROTOTYPE( void do_setsyn_alrm,  (message *m_ptr) );
 FORWARD _PROTOTYPE( int  clock_handler,   (int irq) );
 PUBLIC int clock_task_dispatch(int opcode);
 
-IRAM_EXT PUBLIC int irq_register(unsigned line, cp32_irq_handler_t handler)
+IRAM_EXT PUBLIC int irq_register(unsigned line, irq_handler_t handler)
 {
-  if (line >= 32 || handler == (cp32_irq_handler_t)0)
+  if (line >= 32 || handler == (irq_handler_t)0)
     return -1;
-  cp32_irq_handlers[line] = handler;
+  irq_handlers[line] = handler;
   return 0;
 }
 
@@ -159,18 +159,18 @@ IRAM_EXT PUBLIC void trace_exception_stack(unsigned kind)
 
 /* IRQ entry supplies INTERRUPT & INTENABLE. Dispatch each enabled pending
  * CPU line; keep enabled unregistered sources visible in unknown_count. */
-IRAM_EXT PUBLIC void irq_dispatch(cp32_irq_frame_t *frame, uint32_t pending)
+IRAM_EXT PUBLIC void irq_dispatch(irq_frame_t *frame, uint32_t pending)
 {
   unsigned line;
-  trace_exception_stack(cp32_irq_saved_owner != NIL_PROC &&
-      cp32_irq_saved_owner->p_nr > LOW_USER ? 4:1);
+  trace_exception_stack(irq_saved_owner != NIL_PROC &&
+      irq_saved_owner->p_nr > LOW_USER ? 4:1);
   for (line = 0; line < 32; line++) {
     uint32_t bit = 1u << line;
     if ((pending & bit) == 0) continue;
-    if (cp32_irq_handlers[line] != (cp32_irq_handler_t)0)
-      cp32_irq_handlers[line](frame);
+    if (irq_handlers[line] != (irq_handler_t)0)
+      irq_handlers[line](frame);
     else
-      cp32_irq_unknown_count++;
+      irq_unknown_count++;
   }
 }
 
@@ -180,20 +180,20 @@ IRAM_EXT PUBLIC void irq_dispatch(cp32_irq_frame_t *frame, uint32_t pending)
 IRAM_EXT PRIVATE void print_irq_status(void)
 {
 #if VERBOSE_DIAGNOSTICS
-  int owner = cp32_irq_saved_owner != NIL_PROC ? cp32_irq_saved_owner->p_nr : 9999;
+  int owner = irq_saved_owner != NIL_PROC ? irq_saved_owner->p_nr : 9999;
   int selected = proc_ptr != NIL_PROC ? proc_ptr->p_nr : 9999;
-  int handed_off = cp32_irq_saved_owner != NIL_PROC &&
-      proc_ptr != NIL_PROC && cp32_irq_saved_owner != proc_ptr;
-  usbj_print("[IRQ V68 count="); usbj_print_u32(cp32_timer_irq_ticks);
+  int handed_off = irq_saved_owner != NIL_PROC &&
+      proc_ptr != NIL_PROC && irq_saved_owner != proc_ptr;
+  usbj_print("[IRQ V68 count="); usbj_print_u32(timer_irq_ticks);
   usbj_print(" nest="); usbj_print_u32((uint32_t)k_reenter);
   usbj_print(" owner="); usbj_print_u32((uint32_t)owner);
   usbj_print(" selected="); usbj_print_u32((uint32_t)selected);
   usbj_print(" handoff="); usbj_print_u32((uint32_t)handed_off);
-  usbj_print(" gates="); usbj_print_u32((uint32_t)(cp32_clock_irq_bridge_enabled && cp32_context_handoff_gate));
-  usbj_print(" unknown="); usbj_print_u32(cp32_irq_unknown_count);
-  usbj_print(" clock-msgs="); usbj_print_u32(cp32_clock_dispatch_count);
+  usbj_print(" gates="); usbj_print_u32((uint32_t)(clock_irq_bridge_enabled && context_handoff_gate));
+  usbj_print(" unknown="); usbj_print_u32(irq_unknown_count);
+  usbj_print(" clock-msgs="); usbj_print_u32(clock_dispatch_count);
   usbj_print("]\r\n");
-  cp32_irq_status_reports++;
+  irq_status_reports++;
 #endif
 }
 
@@ -202,22 +202,22 @@ IRAM_EXT PRIVATE void print_irq_status(void)
  * samples prove a second delivery; later samples are limited to TIMER_TRACE_INTERVAL ticks.
  */
 #if VERBOSE_DIAGNOSTICS
-struct cp32_systimer_sample {
+struct systimer_sample {
   uint64_t counter;
   uint64_t target;
   uint32_t conf, raw, status;
 };
-PRIVATE struct cp32_systimer_sample cp32_systimer_before;
-PRIVATE struct cp32_systimer_sample cp32_systimer_after;
-PRIVATE uint64_t cp32_systimer_deadline;
-PRIVATE int cp32_systimer_sample_ready;
+PRIVATE struct systimer_sample systimer_before;
+PRIVATE struct systimer_sample systimer_after;
+PRIVATE uint64_t systimer_deadline;
+PRIVATE int systimer_sample_ready;
 
 IRAM_EXT PRIVATE int systimer_trace_due(void)
 {
-  return cp32_timer_irq_ticks <= 2 || (cp32_timer_irq_ticks % TIMER_TRACE_INTERVAL) == 0;
+  return timer_irq_ticks <= 2 || (timer_irq_ticks % TIMER_TRACE_INTERVAL) == 0;
 }
 
-IRAM_EXT PRIVATE void systimer_capture(struct cp32_systimer_sample *s)
+IRAM_EXT PRIVATE void systimer_capture(struct systimer_sample *s)
 {
   s->counter = systimer_unit0_read();
   s->target = systimer_target0_read();
@@ -234,9 +234,9 @@ IRAM_EXT PRIVATE void systimer_print_ticks(uint64_t ticks)
 }
 
 IRAM_EXT PRIVATE void systimer_print_sample(
-    const char *phase, const struct cp32_systimer_sample *s)
+    const char *phase, const struct systimer_sample *s)
 {
-  usbj_print("[SYSTIMER V44 n="); usbj_print_u32(cp32_timer_irq_ticks);
+  usbj_print("[SYSTIMER V44 n="); usbj_print_u32(timer_irq_ticks);
   usbj_print(phase);
   usbj_print(" now="); systimer_print_ticks(s->counter);
   usbj_print(" target="); systimer_print_ticks(s->target);
@@ -252,18 +252,18 @@ IRAM_EXT PRIVATE void systimer_report_return(void)
 #if VERBOSE_DIAGNOSTICS
   uint32_t intenable, pending, ps;
   struct proc *rp;
-  if (!cp32_systimer_sample_ready) return;
-  cp32_systimer_sample_ready = 0;
+  if (!systimer_sample_ready) return;
+  systimer_sample_ready = 0;
   __asm__ volatile("rsr %0, intenable" : "=a"(intenable));
   __asm__ volatile("rsr %0, interrupt" : "=a"(pending));
   __asm__ volatile("rsr %0, ps" : "=a"(ps));
-  rp = (struct proc *)(cp32_context_handoff_gate ?
-      cp32_irq_return_proc : cp32_irq_saved_owner);
+  rp = (struct proc *)(context_handoff_gate ?
+      irq_return_proc : irq_saved_owner);
 
-  systimer_print_sample(" before", &cp32_systimer_before);
-  systimer_print_sample(" after", &cp32_systimer_after);
+  systimer_print_sample(" before", &systimer_before);
+  systimer_print_sample(" after", &systimer_after);
   usbj_print("[SYSTIMER V44 return deadline=");
-  systimer_print_ticks(cp32_systimer_deadline);
+  systimer_print_ticks(systimer_deadline);
   usbj_print(" ena="); usbj_print_hex32(REG_READ(SYSTIMER_INT_ENA_REG));
   usbj_print(" ien="); usbj_print_hex32(intenable);
   usbj_print(" pending="); usbj_print_hex32(pending);
@@ -283,12 +283,12 @@ IRAM_EXT PRIVATE void trace_fs_return(void)
 {
 #if VERBOSE_DIAGNOSTICS
   static unsigned reports;
-  struct proc *rp = (struct proc *)cp32_irq_return_proc;
-  if (!cp32_context_handoff_gate || rp == NIL_PROC ||
+  struct proc *rp = (struct proc *)irq_return_proc;
+  if (!context_handoff_gate || rp == NIL_PROC ||
       rp->p_nr != FS_PROC_NR || reports >= 2) return;
   reports++;
   usbj_print("[CTX V44 FS-RETURN n="); usbj_print_u32(reports);
-  usbj_print(" tick="); usbj_print_u32(cp32_timer_irq_ticks);
+  usbj_print(" tick="); usbj_print_u32(timer_irq_ticks);
   usbj_print(" pc="); usbj_print_hex32(rp->p_reg.pc);
   usbj_print(" sp="); usbj_print_hex32(rp->p_reg.sp);
   usbj_print(" a0="); usbj_print_hex32(rp->p_reg.a[0]);
@@ -310,7 +310,7 @@ IRAM_EXT PRIVATE void trace_clock_receive(void)
   usbj_print("[CLOCK V44 received="); usbj_print_u32(received);
   usbj_print(" type="); usbj_print_u32((uint32_t)mc.m_type);
   usbj_print(" source="); usbj_print_u32((uint32_t)mc.m_source);
-  usbj_print(" tick="); usbj_print_u32(cp32_timer_irq_ticks);
+  usbj_print(" tick="); usbj_print_u32(timer_irq_ticks);
   usbj_print(" owner="); usbj_print_u32((uint32_t)proc_ptr->p_nr);
   usbj_print(" resumed=");
   usbj_print_u32((uint32_t)(proc_ptr == proc_addr(CLOCK) &&
@@ -356,7 +356,7 @@ IRAM_EXT PUBLIC void clock_task()
 IRAM_EXT PUBLIC int clock_task_dispatch(int opcode)
 {
   int saved_ps = lock_save();
-  cp32_clock_dispatch_count++;
+  clock_dispatch_count++;
   realtime += pending_ticks;
   pending_ticks = 0;
   restore_lock(saved_ps);
@@ -400,7 +400,7 @@ IRAM_EXT PRIVATE void do_clocktick()
           } else {
             cause_sig(proc_nr, SIGALRM);
           }
-          cp32_clock_alarm_expiries++;
+          clock_alarm_expiries++;
           rp->p_alarm = 0;
         }
         /* Track the nearest future alarm. */
@@ -608,16 +608,16 @@ IRAM_EXT PUBLIC void syn_alrm_task()
 IRAM_EXT static void clock_charge(unsigned ticks)
 {
   struct proc *owner=k_reenter>1 ? proc_addr(HARDWARE):
-    k_reenter==1 ? (struct proc *)cp32_irq_saved_owner:proc_ptr;
+    k_reenter==1 ? (struct proc *)irq_saved_owner:proc_ptr;
   struct proc *billed=bill_ptr;
   if(owner==NIL_PROC)owner=proc_addr(HARDWARE);
   /* Charge only the interrupted application's ticks against its slice.
    * Kernel work between two user returns must not rotate the next sibling
    * into the physical window. Account a batched tick crossing a boundary. */
-  cp32_partial_slice = k_reenter == 1 && owner->p_nr > LOW_USER &&
+  partial_slice = k_reenter == 1 && owner->p_nr > LOW_USER &&
       ticks < SCHED_RATE - ((unsigned)owner->user_time % SCHED_RATE)
       ? owner : NIL_PROC;
-  cp32_clock_accounted_ticks+=ticks;
+  clock_accounted_ticks+=ticks;
   owner->user_time+=ticks;
   if(billed!=NIL_PROC && owner!=billed && owner!=proc_addr(IDLE))
     billed->sys_time+=ticks;
@@ -646,15 +646,15 @@ int irq;
   /* The registered device handler owns acknowledgement: clearing the level
    * source before assembly reads INTERRUPT can hide it from dispatch. */
 #if VERBOSE_DIAGNOSTICS
-  if (systimer_trace_due()) systimer_capture(&cp32_systimer_before);
+  if (systimer_trace_due()) systimer_capture(&systimer_before);
 #endif
   {
     uint64_t deadline = systimer_target0_rearm();
 #if VERBOSE_DIAGNOSTICS
     if (systimer_trace_due()) {
-      cp32_systimer_deadline = deadline;
-      systimer_capture(&cp32_systimer_after);
-      cp32_systimer_sample_ready = 1;
+      systimer_deadline = deadline;
+      systimer_capture(&systimer_after);
+      systimer_sample_ready = 1;
     }
 #endif
   }
@@ -701,63 +701,63 @@ int irq;
 }
 
 /* Called from the level-1 handler; disabled until scheduler handoff is safe. */
-IRAM_EXT PUBLIC void timer_irq_dispatch(cp32_irq_frame_t *frame)
+IRAM_EXT PUBLIC void timer_irq_dispatch(irq_frame_t *frame)
 {
   static unsigned rfe_trace_count;
-  cp32_clock_irq_bridge_calls++;
+  clock_irq_bridge_calls++;
   if (frame == 0)
     return;
-  cp32_timer_irq_ticks++;
+  timer_irq_ticks++;
   trace_launch_tick();
   if ((((uintptr_t) frame) & 0x0Fu) == 0)
-    cp32_clock_irq_frame_aligned_calls++;
+    clock_irq_frame_aligned_calls++;
   if ((uintptr_t) frame >= (uintptr_t) _stack_bottom &&
       (uintptr_t) frame + sizeof(*frame) <= (uintptr_t) _stack_top)
-    cp32_clock_irq_frame_stack_calls++;
+    clock_irq_frame_stack_calls++;
 
   /* Run the MINIX clock path first; the separate handoff gate below controls
    * whether the selected process frame is handed back to the IRQ return path. */
-  if (cp32_clock_irq_bridge_enabled)
+  if (clock_irq_bridge_enabled)
     clock_handler(0);
   unhold();
 
   /* The clock path may schedule while outside the IRQ-owned return contract.
    * Reconcile once here, while publication is explicitly owned by this IRQ. */
   /* Quantum expiry must never bypass the validated IRQ handoff gate. */
-  if (cp32_context_handoff_gate && k_reenter <= 1 &&
+  if (context_handoff_gate && k_reenter <= 1 &&
       (rdy_head[TASK_Q] != NIL_PROC || rdy_head[SERVER_Q] != NIL_PROC ||
        rdy_head[USER_Q] != NIL_PROC)) {
-    cp32_irq_dispatch_active = 1;
+    irq_dispatch_active = 1;
     sched();
     /* sched()/pick_proc() has now produced the authoritative selection.
      * Capture it immediately; later clock bookkeeping may change the global
      * selection pointer before the assembly return contract is finalized. */
     if (proc_ptr != NIL_PROC && proc_ptr->p_nr == FS_PROC_NR &&
         proc_ptr->p_flags == 0) {
-      cp32_irq_return_proc = proc_ptr;
+      irq_return_proc = proc_ptr;
       current_proc = proc_ptr;
     }
   }
 
   /* The process handoff is deliberately a second gate.  This keeps the
    * validated clock/IRQ bridge testable without selecting another process. */
-  extern volatile int cp32_context_handoff_gate;
+  extern volatile int context_handoff_gate;
   extern struct proc *current_proc;
-  extern volatile struct proc *cp32_last_selected_fs;
-  extern volatile uint32_t cp32_sched_sequence;
+  extern volatile struct proc *last_selected_fs;
+  extern volatile uint32_t sched_sequence;
   static unsigned fs_publish_reported;
   static unsigned return_owner_reported;
   /* During the CP32 handoff probe, any runnable queue is eligible. The
    * previous TASK_Q-only gate starved synthetic user-range stress entries
    * after scheduler queue classification was corrected. */
-  if (cp32_context_handoff_gate &&
+  if (context_handoff_gate &&
       (current_proc == NIL_PROC || proc_ptr == NIL_PROC ||
        current_proc != proc_ptr))
-    cp32_handoff_owner_mismatch_count++;
-  if (cp32_context_handoff_gate && current_proc != NIL_PROC &&
+    handoff_owner_mismatch_count++;
+  if (context_handoff_gate && current_proc != NIL_PROC &&
       proc_ptr != NIL_PROC && current_proc == proc_ptr &&
       proc_ptr->p_flags != 0)
-    cp32_handoff_blocked_target_count++;
+    handoff_blocked_target_count++;
   /* The queue-selection pass above already performed the scheduling step.
    * Do not schedule a second time here: that would consume a newly selected
    * FS/user frame before the IRQ return path can publish it. */
@@ -765,105 +765,105 @@ IRAM_EXT PUBLIC void timer_irq_dispatch(cp32_irq_frame_t *frame)
   /* Preserve a runnable FS selection across the legacy clock/unhold path.
    * This is the bridge until the full assembly context switch replaces the
    * bring-up scheduler. */
-  if (cp32_last_selected_fs != NIL_PROC &&
-      cp32_last_selected_fs->p_flags == 0 &&
+  if (last_selected_fs != NIL_PROC &&
+      last_selected_fs->p_flags == 0 &&
       (proc_ptr == NIL_PROC || proc_ptr->p_nr == IDLE ||
        proc_ptr->p_nr == FS_PROC_NR)) {
-    proc_ptr = (struct proc *)cp32_last_selected_fs;
-    current_proc = (struct proc *)cp32_last_selected_fs;
-    cp32_irq_return_proc = cp32_last_selected_fs;
+    proc_ptr = (struct proc *)last_selected_fs;
+    current_proc = (struct proc *)last_selected_fs;
+    irq_return_proc = last_selected_fs;
     if (!fs_publish_reported) {
       fs_publish_reported = 1;
       usbj_print("[SCHED fs-publish flags=");
-      usbj_print_u32((uint32_t)cp32_last_selected_fs->p_flags);
+      usbj_print_u32((uint32_t)last_selected_fs->p_flags);
       usbj_print(" pc=");
-      usbj_print_hex32((uint32_t)cp32_last_selected_fs->p_reg.pc);
+      usbj_print_hex32((uint32_t)last_selected_fs->p_reg.pc);
       usbj_print(" sp=");
-      usbj_print_hex32((uint32_t)cp32_last_selected_fs->p_reg.sp);
+      usbj_print_hex32((uint32_t)last_selected_fs->p_reg.sp);
       usbj_print(" owner=");
-      usbj_print_u32((uint32_t)cp32_irq_return_proc->p_nr);
+      usbj_print_u32((uint32_t)irq_return_proc->p_nr);
       usbj_print("]\r\n");
     }
   }
   if (!return_owner_reported) {
     return_owner_reported = 1;
     usbj_print("[SCHED return-state owner=");
-    usbj_print_u32(cp32_irq_return_proc == NIL_PROC ? 0xFFFFFFFFu :
-                   (uint32_t)cp32_irq_return_proc->p_nr);
+    usbj_print_u32(irq_return_proc == NIL_PROC ? 0xFFFFFFFFu :
+                   (uint32_t)irq_return_proc->p_nr);
     usbj_print(" flags=");
-    usbj_print_u32(cp32_irq_return_proc == NIL_PROC ? 0xFFFFFFFFu :
-                   (uint32_t)cp32_irq_return_proc->p_flags);
+    usbj_print_u32(irq_return_proc == NIL_PROC ? 0xFFFFFFFFu :
+                   (uint32_t)irq_return_proc->p_flags);
     usbj_print(" selected=");
     usbj_print_u32(proc_ptr == NIL_PROC ? 0xFFFFFFFFu :
                    (uint32_t)proc_ptr->p_nr);
     usbj_print(" fs=");
-    usbj_print_u32(cp32_last_selected_fs == NIL_PROC ? 0xFFFFFFFFu :
-                   (uint32_t)cp32_last_selected_fs->p_nr);
+    usbj_print_u32(last_selected_fs == NIL_PROC ? 0xFFFFFFFFu :
+                   (uint32_t)last_selected_fs->p_nr);
     usbj_print("]\r\n");
   }
-  cp32_irq_dispatch_active = 0;
-  cp32_partial_slice = NIL_PROC;
+  irq_dispatch_active = 0;
+  partial_slice = NIL_PROC;
   /* The low-level IRQ return address for IDLE is an internal assembly loop.
    * Returning there bypasses kernel_idle_loop(), so future FS wakeups can
    * never be observed. Restore the C idle entry whenever IDLE is returned. */
-  if (cp32_irq_return_proc != NIL_PROC &&
-      cp32_irq_return_proc->p_nr == IDLE) {
-    cp32_irq_return_proc->p_reg.pc = (reg_t)kernel_idle_loop;
-    cp32_irq_return_proc->p_reg.psw = 0x100;
+  if (irq_return_proc != NIL_PROC &&
+      irq_return_proc->p_nr == IDLE) {
+    irq_return_proc->p_reg.pc = (reg_t)kernel_idle_loop;
+    irq_return_proc->p_reg.psw = 0x100;
   }
-  if (cp32_irq_return_proc == NIL_PROC ||
-      cp32_irq_return_proc->p_flags != 0) {
+  if (irq_return_proc == NIL_PROC ||
+      irq_return_proc->p_flags != 0) {
     #if VERBOSE_DIAGNOSTICS
     static unsigned rfe_overwrite_reports;
-    if (cp32_irq_return_proc != NIL_PROC &&
-        cp32_irq_return_proc->p_nr == FS_PROC_NR &&
+    if (irq_return_proc != NIL_PROC &&
+        irq_return_proc->p_nr == FS_PROC_NR &&
         (rfe_overwrite_reports++ == 0 ||
          (rfe_overwrite_reports % 1000) == 0)) {
       usbj_print("[RFE overwrite fs-flags=");
-      usbj_print_u32((uint32_t)cp32_irq_return_proc->p_flags);
+      usbj_print_u32((uint32_t)irq_return_proc->p_flags);
       usbj_print(" new=");
       usbj_print_u32((uint32_t)proc_ptr->p_nr);
       usbj_print("]\r\n");
     }
     #endif
-    cp32_irq_return_proc = proc_ptr;
+    irq_return_proc = proc_ptr;
   }
-  if (cp32_irq_return_proc != NIL_PROC &&
-      cp32_irq_return_proc->p_nr == FS_PROC_NR &&
+  if (irq_return_proc != NIL_PROC &&
+      irq_return_proc->p_nr == FS_PROC_NR &&
       irq_return_frame_check()) {
     static unsigned frame_check_reported;
     if (!frame_check_reported) {
       frame_check_reported = 1;
       usbj_print("[IRQ return-frame=1 owner=");
-      usbj_print_u32((uint32_t)cp32_irq_return_proc->p_nr);
+      usbj_print_u32((uint32_t)irq_return_proc->p_nr);
       usbj_print("]\r\n");
     }
   }
   #if VERBOSE_DIAGNOSTICS
   if (rfe_trace_count == 0) {
     usbj_print("[RFE publish target=");
-    usbj_print_u32((uint32_t)cp32_irq_return_proc->p_nr);
+    usbj_print_u32((uint32_t)irq_return_proc->p_nr);
     usbj_print(" current=");
     usbj_print_u32((uint32_t)current_proc->p_nr);
     usbj_print(" seq=");
-    usbj_print_u32(cp32_sched_sequence);
+    usbj_print_u32(sched_sequence);
     usbj_print("]\r\n");
   }
   /* This is intentionally adjacent to the scheduler call: it records the
    * frame selected for the assembly rfi path, without tracing every IRQ. */
-  if (cp32_irq_return_proc != NIL_PROC &&
+  if (irq_return_proc != NIL_PROC &&
       (rfe_trace_count++ == 0 || (rfe_trace_count % TIMER_TRACE_INTERVAL) == 0)) {
     usbj_print("[RFE target=");
-    usbj_print_u32((uint32_t)cp32_irq_return_proc->p_nr);
+    usbj_print_u32((uint32_t)irq_return_proc->p_nr);
     usbj_print(" current=");
     usbj_print_u32(current_proc == NIL_PROC ? 0xFFFFFFFFu :
                    (uint32_t)current_proc->p_nr);
     usbj_print(" seq=");
-    usbj_print_u32(cp32_sched_sequence);
+    usbj_print_u32(sched_sequence);
     usbj_print(" pc=");
-    usbj_print_hex32((uint32_t)cp32_irq_return_proc->p_reg.pc);
+    usbj_print_hex32((uint32_t)irq_return_proc->p_reg.pc);
     usbj_print(" ps=");
-    usbj_print_hex32((uint32_t)cp32_irq_return_proc->p_reg.psw);
+    usbj_print_hex32((uint32_t)irq_return_proc->p_reg.psw);
     usbj_print("]\r\n");
   }
   #endif
@@ -871,7 +871,7 @@ IRAM_EXT PUBLIC void timer_irq_dispatch(cp32_irq_frame_t *frame)
   trace_fs_return();
   systimer_report_return();
   /* Stable bring-up status: first IRQ, then every TIMER_TRACE_INTERVAL IRQs. */
-  if (cp32_irq_status_reports == 0 || (cp32_timer_irq_ticks % TIMER_TRACE_INTERVAL) == 0)
+  if (irq_status_reports == 0 || (timer_irq_ticks % TIMER_TRACE_INTERVAL) == 0)
     print_irq_status();
 }
 

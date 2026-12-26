@@ -7,7 +7,7 @@ code=r'''
 #include <string.h>
 #include <setjmp.h>
 #include "io.h"
-int app_main(unsigned,char **,char **,const struct cp32_app_services *);
+int app_main(unsigned,char **,char **,const struct app_services *);
 static int mode,forks,child,exists,dead,sig,writes,closed;static jmp_buf done;
 static int pid(void){return child ? 200+forks:100;}
 static void quit(int n){(void)n;assert(0);}
@@ -37,7 +37,7 @@ static int file(unsigned op,int fd,void *p,unsigned n){
 }
 int main(int argc,char **argv){
  mode=argc>1 ? argv[1][0]-'0':0;
- struct cp32_app_services s={.version=mode==3 ? 29:30,.read=input,.write=output,.exit=quit,.file=file,.getpid=pid};
+ struct app_services s={.version=mode==3 ? 29:30,.read=input,.write=output,.exit=quit,.file=file,.getpid=pid};
  char *args[]={"hello","--kill",0};int signal=setjmp(done);
  if(!signal){int r=app_main(2,args,0,&s);if(mode==3)assert(r==90 && !forks);else assert(!r && !mode && forks==3 && writes==1 && closed==1 && !exists);}
  else assert((mode==1 && signal==9 && forks==1) || (mode==2 && signal==15 && forks==3));

@@ -7,7 +7,7 @@ code=r'''
 #include <string.h>
 #include <setjmp.h>
 #include "io.h"
-int app_main(unsigned,char **,char **,const struct cp32_app_services *);
+int app_main(unsigned,char **,char **,const struct app_services *);
 static int mode,child,ignore,peer,writes,executed;static unsigned mask,pending;static jmp_buf done;
 static int pid(void){return child ? 101:100;}
 static void quit(int n){(void)n;assert(0);}
@@ -22,13 +22,13 @@ static int file(unsigned op,int fd,void *p,unsigned n){
  case APP_FORK:assert(ignore);peer=ignore;if(mode==1){child=1;pending=0;return 0;}return 101;
  case APP_YIELD:assert(child && ignore);return 0;
  case APP_WAITPID:assert(!child && fd==101);if(n)return 0;*(int *)p=0;return 101;
- case APP_EXEC:{struct cp32_app_exec_request *r=p;assert(mode==1 && ignore && !strcmp(r->path,"/boot/hello"));executed=1;longjmp(done,1);}
+ case APP_EXEC:{struct app_exec_request *r=p;assert(mode==1 && ignore && !strcmp(r->path,"/boot/hello"));executed=1;longjmp(done,1);}
  default:assert(0);return -1;
  }
 }
 int main(int argc,char **argv){
  mode=argc>1 ? argv[1][0]-'0':0;ignore=mode==2;
- struct cp32_app_services s={.version=mode==3 ? 31:32,.read=input,.write=output,.exit=quit,.file=file,.getpid=pid};
+ struct app_services s={.version=mode==3 ? 31:32,.read=input,.write=output,.exit=quit,.file=file,.getpid=pid};
  char *args[]={"hello",mode==2 ? "--igexec":"--ignore",0};
  if(!setjmp(done)){int r=app_main(2,args,0,&s);if(mode==3)assert(r==90);else if(mode==2)assert(!r && ignore && !writes);else assert(!r && !mode && writes==1 && !ignore && !pending);}
  else assert(mode==1 && executed && ignore);

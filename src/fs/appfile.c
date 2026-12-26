@@ -28,15 +28,15 @@ FS_TEXT int fs_errno(int r)
 
 /* MINIX remove_dir protects every live cwd. CP32's foreground owner supplies
  * the suspended shell record as well as the active application record. */
-FS_TEXT int fproc_rmdir(struct cp32_fproc *p,const struct cp32_fproc *guard,
-    cp32_disk_reader read,cp32_disk_writer write,unsigned capacity,const char *name)
+FS_TEXT int fproc_rmdir(struct fproc *p,const struct fproc *guard,
+    disk_reader read,disk_writer write,unsigned capacity,const char *name)
 {
 #if ROOT_RAM
   (void)p;(void)guard;(void)read;(void)write;(void)capacity;(void)name;
   return -30;
 #else
   char path[256];struct minix_stat target,cwd;int r;
-  struct cp32_fproc *saved;
+  struct fproc *saved;
   if(!p->pid)return -9;
   if(!*name)return -2;
   /* Reject literal terminal dot components before abspath normalizes them. */
@@ -53,7 +53,7 @@ FS_TEXT int fproc_rmdir(struct cp32_fproc *p,const struct cp32_fproc *guard,
     r=minix_stat(read,capacity,guard->cwd,&cwd);if(r)return fs_errno(r);
     if(target.inode==cwd.inode)return -16;
   }
-  for(saved=cp32_fproc_suspended;saved;saved=saved->suspended) {
+  for(saved=fproc_suspended;saved;saved=saved->suspended) {
     r=minix_stat(read,capacity,saved->cwd,&cwd);if(r)return fs_errno(r);
     if(target.inode==cwd.inode)return -16;
   }
@@ -62,28 +62,28 @@ FS_TEXT int fproc_rmdir(struct cp32_fproc *p,const struct cp32_fproc *guard,
 #endif
 }
 
-FS_TEXT int fproc_file(struct cp32_fproc *p,cp32_disk_reader read,cp32_disk_writer write,unsigned capacity,unsigned op,int fd,void *buffer,unsigned arg)
+FS_TEXT int fproc_file(struct fproc *p,disk_reader read,disk_writer write,unsigned capacity,unsigned op,int fd,void *buffer,unsigned arg)
 {
   int r,slot;
-  int *cp32_app_fds=p->fds;
+  int *app_fds=p->fds;
   unsigned position;
   if(!p->pid)return -9;
   if(op==APP_SYNC)return 0; /* device completion is brokered by FS */
   if(op==APP_PIPE) {
-    struct cp32_app_pipe_request *q=buffer;int raw[2],i,slot[2];
+    struct app_pipe_request *q=buffer;int raw[2],i,slot[2];
     if(!q)return -14;
-    for(i=0;i<FPROC_FDS;i++)if(!cp32_app_fds[i])break;
+    for(i=0;i<FPROC_FDS;i++)if(!app_fds[i])break;
     if(i==FPROC_FDS)return -24;slot[0]=i;
-    for(i++;i<FPROC_FDS;i++)if(!cp32_app_fds[i])break;
+    for(i++;i<FPROC_FDS;i++)if(!app_fds[i])break;
     if(i==FPROC_FDS)return -24;slot[1]=i;
     r=fd_make_pipe(&raw[0],&raw[1]);if(r)return fs_errno(r);
-    cp32_app_fds[slot[0]]=raw[0]+1;cp32_app_fds[slot[1]]=raw[1]+1;
+    app_fds[slot[0]]=raw[0]+1;app_fds[slot[1]]=raw[1]+1;
     p->cloexec&=~((1U<<slot[0])|(1U<<slot[1]));
     q->fds[0]=slot[0]+3;q->fds[1]=slot[1]+3;return 0;
   }
   if(op==APP_FSINFO) {
-    struct cp32_minix_space info;
-    typedef char layout[(sizeof(info)==sizeof(struct cp32_app_fsinfo)) ? 1:-1];
+    struct minix_space info;
+    typedef char layout[(sizeof(info)==sizeof(struct app_fsinfo)) ? 1:-1];
     (void)sizeof(layout);
     r=minix_space_read(read,capacity,&info);
     if(!r)memcpy(buffer,&info,sizeof(info));
@@ -97,7 +97,7 @@ FS_TEXT int fproc_file(struct cp32_fproc *p,cp32_disk_reader read,cp32_disk_writ
     r=fproc_dup2(p,fd,(int)arg);return r<0 ? fs_errno(r):r;
   }
   if(op==APP_RENAME) {
-    struct cp32_app_link_request *q=buffer;
+    struct app_link_request *q=buffer;
     int r=fproc_move(p,0,0,read,write,capacity,q->source,q->destination);
     return r ? fs_errno(r):0;
   }
@@ -106,7 +106,7 @@ FS_TEXT int fproc_file(struct cp32_fproc *p,cp32_disk_reader read,cp32_disk_writ
 #if ROOT_RAM
     return -30;
 #else
-    struct cp32_app_link_request *q=buffer;char source[256],destination[256];
+    struct app_link_request *q=buffer;char source[256],destination[256];
     if(!q->source[0] || !q->destination[0])return -2;
     r=minix_abspath(p->cwd,q->source,source);
     if(!r)r=minix_abspath(p->cwd,q->destination,destination);
@@ -119,7 +119,7 @@ FS_TEXT int fproc_file(struct cp32_fproc *p,cp32_disk_reader read,cp32_disk_writ
 #if ROOT_RAM
     return -30;
 #else
-    struct cp32_app_open_request *q=buffer;char path[256];
+    struct app_open_request *q=buffer;char path[256];
     if(q->flags)return -22;
     if(!q->path[0])return -2;
     r=minix_abspath(p->cwd,q->path,path);
@@ -165,22 +165,22 @@ FS_TEXT int fproc_file(struct cp32_fproc *p,cp32_disk_reader read,cp32_disk_writ
     return r ? fs_errno(r) : 0;
   }
   if(op==APP_OPEN_MODE) {
-    struct cp32_app_open_request *request=buffer;
+    struct app_open_request *request=buffer;
     char path[MINIX_PATH_MAX+1];
     if(!request->path[0])return -2;
-    for(slot=0;slot<APP_FILE_MAX;slot++)if(!cp32_app_fds[slot])break;
+    for(slot=0;slot<APP_FILE_MAX;slot++)if(!app_fds[slot])break;
     if(slot==APP_FILE_MAX)return -24;
     r=minix_abspath(p->cwd,request->path,path);
     if(r)return fs_errno(r);
     r=fd_open_mode(read,write,capacity,path,request->flags,request->mode&~p->mask);
     if(r<0)return fs_errno(r);
-    cp32_app_fds[slot]=r+1;p->cloexec&=~(1U<<slot);return slot+3;
+    app_fds[slot]=r+1;p->cloexec&=~(1U<<slot);return slot+3;
   }
   if(op==APP_OPEN || op==APP_OPENDIR) {
     char path[MINIX_PATH_MAX+1];
     struct minix_stat info;
     if(!*(char *)buffer)return -2;
-    for(slot=0;slot<APP_FILE_MAX;slot++)if(!cp32_app_fds[slot])break;
+    for(slot=0;slot<APP_FILE_MAX;slot++)if(!app_fds[slot])break;
     if(slot==APP_FILE_MAX)return -24;
     r=minix_abspath(p->cwd,buffer,path);
     if(r)return fs_errno(r);
@@ -197,19 +197,19 @@ FS_TEXT int fproc_file(struct cp32_fproc *p,cp32_disk_reader read,cp32_disk_writ
     if(r || !(info.mode & 0444)) {
       fd_close(fd);return r ? fs_errno(r) : -13;
     }
-    cp32_app_fds[slot]=fd+1;return slot+3;
+    app_fds[slot]=fd+1;return slot+3;
   }
-  if(fd<3 || fd>=3+APP_FILE_MAX || !cp32_app_fds[fd-3])return -9;
-  slot=fd-3;fd=cp32_app_fds[slot]-1;
+  if(fd<3 || fd>=3+APP_FILE_MAX || !app_fds[fd-3])return -9;
+  slot=fd-3;fd=app_fds[slot]-1;
   if(op==APP_FSYNC)return fd_file(fd) ? 0:-9;
   if(op==APP_DUP) {
-    for(slot=0;slot<APP_FILE_MAX;slot++)if(!cp32_app_fds[slot])break;
+    for(slot=0;slot<APP_FILE_MAX;slot++)if(!app_fds[slot])break;
     if(slot==APP_FILE_MAX)return -24;
     r=fd_dup(fd);if(r<0)return fs_errno(r);
-    cp32_app_fds[slot]=r+1;p->cloexec&=~(1U<<slot);return slot+3;
+    app_fds[slot]=r+1;p->cloexec&=~(1U<<slot);return slot+3;
   }
   if(op==APP_PREAD || op==APP_PWRITE) {
-    struct cp32_app_position_request *q=buffer;char data[64];
+    struct app_position_request *q=buffer;char data[64];
     if(q->count>64 || q->offset>0x7fffffffU || q->count>0x7fffffffU-q->offset)return -22;
     if(op==APP_PWRITE) {
       if(q->count)memcpy(data,q->data,q->count);
@@ -222,7 +222,7 @@ FS_TEXT int fproc_file(struct cp32_fproc *p,cp32_disk_reader read,cp32_disk_writ
 #if ROOT_RAM
     r=-FILE_READONLY;
 #else
-    const struct cp32_minix_file *f=fd_file(fd);
+    const struct minix_file *f=fd_file(fd);
     r=f ? fs_chmod_inode(f->read,write,&f->super,f->inode,arg):-FILE_BAD_FD;
 #endif
   } else if(op==APP_FTRUNCATE) {
@@ -237,13 +237,13 @@ FS_TEXT int fproc_file(struct cp32_fproc *p,cp32_disk_reader read,cp32_disk_writ
     r=fd_fstat(fd,&info);
     if(!r)memcpy(buffer,&info,sizeof(info));
   } else if(op==APP_READDIR) {
-    struct cp32_app_dirent entry;
+    struct app_dirent entry;
     memset(&entry,0,sizeof(entry));
     r=fd_readdir(fd,&entry.inode,entry.name);
     if(r==1)memcpy(buffer,&entry,sizeof(entry));
   } else if(op==APP_CLOSE) {
     r=fd_close(fd);
-    cp32_app_fds[slot]=0;p->cloexec&=~(1U<<slot);
+    app_fds[slot]=0;p->cloexec&=~(1U<<slot);
   } else if(op==APP_READ) {
     char data[64];
     if(arg>sizeof(data))return -22;
@@ -258,7 +258,7 @@ FS_TEXT int fproc_file(struct cp32_fproc *p,cp32_disk_reader read,cp32_disk_writ
 }
 
 /* Exec loader owns a private descriptor, outside the application fd namespace. */
-FS_TEXT int fproc_exec_open(struct cp32_fproc *p,cp32_disk_reader read,unsigned capacity,const char *name,unsigned *size)
+FS_TEXT int fproc_exec_open(struct fproc *p,disk_reader read,unsigned capacity,const char *name,unsigned *size)
 {
   char path[256];struct minix_stat info;int r,fd;
   if(!p->pid)return -9;
@@ -282,13 +282,13 @@ FS_TEXT int fproc_validate(unsigned op,char *buffer,unsigned n,uintptr_t base,ui
     return 0;
   }
   if(op==APP_UTIME) {
-    if(n!=sizeof(struct cp32_app_utime_request))return -22;
+    if(n!=sizeof(struct app_utime_request))return -22;
     if((p&3) || p<base || p>top || n>top-p)return -14;
-    if(buffer[255] || ((struct cp32_app_utime_request *)buffer)->current>1)return -22;
+    if(buffer[255] || ((struct app_utime_request *)buffer)->current>1)return -22;
     return 0;
   }
   if(op==APP_PIPE) {
-    if(n!=sizeof(struct cp32_app_pipe_request) || (p&3) || p<base || p>top || n>top-p)return -22;
+    if(n!=sizeof(struct app_pipe_request) || (p&3) || p<base || p>top || n>top-p)return -22;
     return 0;
   }
   if((op==APP_SYNC || op==APP_FSYNC) && (buffer || n))return -22;
@@ -299,13 +299,13 @@ FS_TEXT int fproc_validate(unsigned op,char *buffer,unsigned n,uintptr_t base,ui
     if((op==APP_GETCWD || op==APP_CHDIR) && (!n || n>256))return -22;
     if((op==APP_OPEN || op==APP_OPENDIR || op==APP_UNLINK || op==APP_RMDIR) && (!n || n>256)) return -36;
     if((op==APP_READ || op==APP_WRITE) && n>64) return -22;
-    if((op==APP_OPEN_MODE || op==APP_MKDIR || op==APP_CHMOD) && (n!=sizeof(struct cp32_app_open_request) || (p&3)))return -22;
-    if((op==APP_PREAD || op==APP_PWRITE) && (n!=sizeof(struct cp32_app_position_request) || (p&3)))return -22;
-    if(op==APP_FSINFO && n!=sizeof(struct cp32_app_fsinfo))return -22;
-    if(op==APP_FSTAT && n!=sizeof(struct cp32_app_stat))return -22;
-    if(op==APP_READDIR && n!=sizeof(struct cp32_app_dirent))return -22;
-    if(op==APP_STAT && n!=sizeof(struct cp32_app_stat_request))return -22;
-    if((op==APP_RENAME || op==APP_LINK || op==APP_RENAME_NOREPLACE) && n!=sizeof(struct cp32_app_link_request))return -22;
+    if((op==APP_OPEN_MODE || op==APP_MKDIR || op==APP_CHMOD) && (n!=sizeof(struct app_open_request) || (p&3)))return -22;
+    if((op==APP_PREAD || op==APP_PWRITE) && (n!=sizeof(struct app_position_request) || (p&3)))return -22;
+    if(op==APP_FSINFO && n!=sizeof(struct app_fsinfo))return -22;
+    if(op==APP_FSTAT && n!=sizeof(struct app_stat))return -22;
+    if(op==APP_READDIR && n!=sizeof(struct app_dirent))return -22;
+    if(op==APP_STAT && n!=sizeof(struct app_stat_request))return -22;
+    if((op==APP_RENAME || op==APP_LINK || op==APP_RENAME_NOREPLACE) && n!=sizeof(struct app_link_request))return -22;
     if(n && (p<base || p>top || n>top-p)) return -14;
     if((op==APP_OPEN || op==APP_OPENDIR || op==APP_CHDIR || op==APP_UNLINK || op==APP_RMDIR) && buffer[n-1]) return -22;
     if((op==APP_RENAME || op==APP_LINK || op==APP_RENAME_NOREPLACE) && (buffer[255] || buffer[511]))return -36;

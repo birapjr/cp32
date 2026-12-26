@@ -26,7 +26,7 @@ static void fixture(void) {
 }
 static unsigned char text[16384+2], data[12288+2];
 static void test_load(void) {
-  struct cp32_image image, old;
+  struct image image, old;
   unsigned total;
   memset(&old,0xa5,sizeof(old));
   memset(text,0xa5,sizeof(text)); memset(data,0xa5,sizeof(data)); calls=0;
@@ -50,7 +50,7 @@ static void test_load(void) {
   assert(!image_load(reader,0,size,text+1,data+1,&image));
 }
 int main(int argc,char **argv) {
-  struct cp32_image image, sentinel;
+  struct image image, sentinel;
   memset(&sentinel,0xa5,sizeof(sentinel));
   if(argc==2) {
     FILE *f=fopen(argv[1],"rb"); assert(f);

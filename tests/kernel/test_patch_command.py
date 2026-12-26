@@ -13,7 +13,7 @@ pre=r'''
 #define IRAM_EXT
 #define MINIX_PATH_MAX 255
 #define SUPER_IO 4
-static char cp32_shell_cwd[]="/",output[512],path_seen[256],text_seen[65];
+static char shell_cwd[]="/",output[512],path_seen[256],text_seen[65];
 static unsigned calls,offset_seen;static int result=5;
 static void shell_print(const char *p){strcat(output,p);}
 static void shell_print_u32(uint32_t v){char p[16];snprintf(p,sizeof(p),"%u",v);strcat(output,p);}
@@ -66,11 +66,11 @@ static int minix_unlink(int (*read)(unsigned,char *,int),int (*write)(unsigned,c
 '''
 pre += r'''
 static char dest_seen[256];
-static int cp32_shell_state,app_state;static char cp32_shell_previous[256];
+static int shell_state,app_state;static char shell_previous[256];
 static int fproc_move(int *p,int *other,char *previous,int (*read)(unsigned,char *,int),int (*write)(unsigned,const char *,int),
  unsigned capacity,const char *oldpath,const char *newpath){
  assert(read==shell_disk_read && write==shell_disk_write && capacity==65536);
- assert(p==&cp32_shell_state && other==&app_state && previous==cp32_shell_previous);
+ assert(p==&shell_state && other==&app_state && previous==shell_previous);
  calls++;strcpy(path_seen,oldpath);strcpy(dest_seen,newpath);return result;
 }
 '''
@@ -91,7 +91,7 @@ static int minix_mkdir(int (*read)(unsigned,char *,int),int (*write)(unsigned,co
 pre += r'''
 static int minix_rmdir(int (*read)(unsigned,char *,int),int (*write)(unsigned,const char *,int),
  unsigned capacity,const char *path,const char *cwd){
- assert(read==shell_disk_read && write==shell_disk_write && capacity==65536 && !strcmp(cwd,cp32_shell_cwd));
+ assert(read==shell_disk_read && write==shell_disk_write && capacity==65536 && !strcmp(cwd,shell_cwd));
  calls++;strcpy(path_seen,path);return result;
 }
 '''

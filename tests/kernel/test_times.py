@@ -25,7 +25,7 @@ static unsigned get_uptime(void){assert(locked);reads++;return 0xfffffff0U;}
 checks=r'''
 int main(void){
  struct proc caller={0x100000002ULL,3,4,5};
- struct cp32_app_times t;
+ struct app_times t;
  message m={0,sizeof(t),(char *)memory+1};
  memset(memory,0x55,sizeof(memory));
  assert(!application_times(&caller,&m) && !locked && reads==1);
@@ -49,7 +49,7 @@ app=r'''
 #include <string.h>
 #include <setjmp.h>
 #include "io.h"
-int app_main(unsigned,char **,char **,const struct cp32_app_services *);
+int app_main(unsigned,char **,char **,const struct app_services *);
 static int mode,calls,writes,forks,waits,exited;static jmp_buf done;
 static int rd(char *p,unsigned n){(void)p;(void)n;return 0;}
 static int wr(const char *p,unsigned n){assert(n==17 && !memcmp(p,"Times OK (60 Hz)\n",17));writes++;return n;}
@@ -57,15 +57,15 @@ static void quit(int status){exited=status;longjmp(done,1);}
 static int file(unsigned op,int fd,void *p,unsigned n){
  if(op==APP_FORK){forks++;return mode ? 0:123;}
  if(op==APP_WAITPID){assert(fd==123 && n==0);*(int *)p=0;waits++;return 123;}
- assert(op==APP_TIMES && !fd && p && n==sizeof(struct cp32_app_times));
- struct cp32_app_times *t=p;memset(t,0,sizeof(*t));calls++;
+ assert(op==APP_TIMES && !fd && p && n==sizeof(struct app_times));
+ struct app_times *t=p;memset(t,0,sizeof(*t));calls++;
  if(!mode){t->children_user=calls>1 ? 2:0;t->children_system=calls>1 ? 7:0;}
  else if(calls>2){t->user=mode==2 ? 0:2;t->uptime=mode==2 ? 181:2;}
  return 0;
 }
 int main(int argc,char **argv){
  mode=argc>1 ? argv[1][0]-'0':0;
- struct cp32_app_services s={.version=28,.read=rd,.write=wr,.exit=quit,.file=file};
+ struct app_services s={.version=28,.read=rd,.write=wr,.exit=quit,.file=file};
  char *args[]={"hello","--time",0};
  if(!setjmp(done)){assert(!app_main(2,args,0,&s));assert(!mode && writes==1 && waits==1);}
  else assert(mode && exited==(mode==2 ? 125:0) && !writes && !waits);
